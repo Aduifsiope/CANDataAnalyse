@@ -1,0 +1,302 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: PCU BMS
+VAL_TABLE_ Error_State 1 "故障" 0 "无故障" ;
+VAL_TABLE_ Current_State 1 "充电" 0 "放电" ;
+VAL_TABLE_ OverPackCurrent 1 "总电流过大" 0 "正常" ;
+VAL_TABLE_ OtherFault 1 "其他故障" 0 "正常" ;
+VAL_TABLE_ DC_DischargeFault 1 "Dc放电故障" 0 "正常" ;
+VAL_TABLE_ Fuse 1 "保险丝" 0 "正常" ;
+VAL_TABLE_ SC 1 "电池短路" 0 "正常" ;
+VAL_TABLE_ UnderSOC 1 "SOC过低" 0 "正常" ;
+VAL_TABLE_ OverSOC 1 "SOC过高" 0 "正常" ;
+VAL_TABLE_ TempUnbalance 1 "温度差" 0 "正常" ;
+VAL_TABLE_ CellVolUnbalance 1 "单节压差" 0 "正常" ;
+VAL_TABLE_ Cell_UV 1 "单节电压过低" 0 "正常" ;
+VAL_TABLE_ Cell_OV 1 "单节电压过高" 0 "正常" ;
+VAL_TABLE_ PACK_UV 1 "总压过低" 0 "正常" ;
+VAL_TABLE_ PACK_OV 1 "总压过高" 0 "正常" ;
+VAL_TABLE_ LoadConnectStatus 1 "有负载" 0 "无负载" ;
+VAL_TABLE_ CurrentStatus 4 "充电" 3 "慢充" 2 "放电" 1 "预充电" 0 "待机" ;
+VAL_TABLE_ ChgOnOff 1 "有充电机" 0 "无充电机" ;
+VAL_TABLE_ OnOFF 1 "打开" 0 "关闭" ;
+
+
+BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
+ SG_ Reserved1 : 0|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ OtherFault : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ DC_DischargeFault : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Fuse : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ SC : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ OverSOC : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ TempUnbalance : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ CellVolUnbalance : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ PACK_UV : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ OverPackCurrent : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ UnderSOC : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ PACK_OV : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ PackCal : 0|16@1+ (0.1,0) [0|6553.5] "AH" Vector__XXX
+ SG_ BMS_CellMinTemp : 0|8@1+ (1,-40) [-40|215] "℃" Vector__XXX
+ SG_ Reserved : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 577 CMOPATIBLE_2: 7 Vector__XXX
+ SG_ current : 48|16@1- (0.1,0) [0|0] "" Vector__XXX
+ SG_ Volt : 32|16@1+ (0.1,0) [0|0] "" Vector__XXX
+ SG_ Max_Allow_Volt : 0|16@1+ (0.1,0) [0|6553.5] "V" Vector__XXX
+ SG_ max_Allow_Chg : 16|16@1- (0.1,0) [0|0] "A" Vector__XXX
+
+BO_ 561 CMOPATIBLE_1: 5 Vector__XXX
+ SG_ Chager_Connect_Status : 3|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ minTemp : 32|8@1+ (1,-40) [-40|215] "" Vector__XXX
+ SG_ max_temp : 24|8@1+ (1,-40) [-40|215] "" Vector__XXX
+ SG_ SOH : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ SOC : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Load_Connect_Status : 7|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Battery_Status : 4|3@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Balance_Status : 2|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dsg_MOS_Status : 1|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ch_MOS_Status : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 518 BMS5: 8 Vector__XXX
+ SG_ Cell_UV : 43|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BAT_UV : 42|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Cell_DCR_Error : 41|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_DCR_Error : 40|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_Bannla_Error : 39|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_TempLost : 38|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Cell_TempLost : 37|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ MOS_OT : 36|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_UT : 35|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_OT : 34|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BAT_UT : 33|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BAT_OT : 32|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_Fuse_Error : 31|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_ChgMOS_Error : 30|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_DsgMOS_Error : 29|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_OC_hard : 28|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_CurrentLost : 27|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_OverFuckChargeCurrent : 26|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_OverChargeCurren : 25|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BMS_OverDischargeCurren : 24|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Chg_UV : 22|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Chg_OV : 21|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Cell_Drop_Error : 20|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Cell_Diff_Error : 19|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Cell_Lose_Copy_1 : 18|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ SOC_UV : 17|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Cell_OV : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Error_Level2_num_2 : 8|8@1- (1,0) [0|255] "个" Vector__XXX
+ SG_ Error_Level1_num : 0|8@1- (1,0) [0|255] "个" Vector__XXX
+
+BO_ 516 BMS4: 8 Vector__XXX
+ SG_ bing : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ chuang : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ BMS_CellMinCellSet : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ BMS_CellMinCell : 32|8@1+ (0.01,2) [0|255] "V" Vector__XXX
+ SG_ BMS_CellMaxCellSet : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ BMS_CellMaxCell : 16|8@1+ (0.01,2) [0|255] "V" Vector__XXX
+ SG_ BMS_CellDiffCell : 8|8@1+ (0.01,0) [0|255] "V" Vector__XXX
+ SG_ BMS_CellAvgCell : 0|8@1+ (0.01,2) [0|255] "V" Vector__XXX
+
+BO_ 515 BMS3: 8 Vector__XXX
+ SG_ Mos_Temp : 48|8@1- (1,-40) [-40|215] "℃" Vector__XXX
+ SG_ BMS_CellMaxTemp : 56|8@1+ (1,-40) [-40|215] "℃" Vector__XXX
+ SG_ BMS_CellAvgTemp : 40|8@1+ (1,-40) [-40|215] "℃" Vector__XXX
+ SG_ Dis_Cap : 24|16@1+ (1,0) [0|633.35] "mAh" Vector__XXX
+ SG_ CC : 8|16@1+ (1,0) [0|0] "次" Vector__XXX
+ SG_ SOH : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 514 BMS2: 8 Vector__XXX
+ SG_ MaxFeedbackCurrent : 48|16@1+ (0.01,0) [-327|327] "A" Vector__XXX
+ SG_ MaxAllowDischargeCurrent : 32|16@1+ (0.01,0) [0|6553.5] "A" Vector__XXX
+ SG_ MaxAllowChgCurrent : 16|16@1- (0.01,0) [-326|327] "A" Vector__XXX
+ SG_ MaxAllowChgVoltage : 0|16@1+ (0.01,0) [0|6553.5] "V" Vector__XXX
+
+BO_ 513 BMS1: 8 BMS
+ SG_ Current_State : 32|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RM : 48|16@1+ (1,0) [0|6553.5] "mAH" Vector__XXX
+ SG_ PackVoltage : 16|16@1+ (0.01,0) [0|6553.5] "V" Vector__XXX
+ SG_ PackCurrent : 33|15@1- (0.01,0) [-3276.8|3276.7] "A" Vector__XXX
+ SG_ CurrentStatus : 4|3@1+ (1,0) [0|7] ""  PCU
+ SG_ SOC : 8|8@1+ (1,0) [0|255] ""  PCU
+ SG_ LoadConnectStatus : 7|1@1+ (1,0) [0|1] ""  PCU
+ SG_ ChgConnectStatus : 3|1@1+ (1,0) [0|1] ""  PCU
+ SG_ Balance : 2|1@1+ (1,0) [0|1] ""  PCU
+ SG_ DmosStatus : 1|1@1+ (1,0) [0|1] ""  PCU
+ SG_ CmosStatus : 0|1@1+ (1,0) [0|1] ""  PCU
+
+
+
+CM_ BO_ 3221225472 "This is a message for not used signals, created by Vector CANdb++ DBC OLE DB Provider.";
+CM_ SG_ 3221225472 PackCal "电池总容量";
+CM_ SG_ 3221225472 BMS_CellMinTemp "BMS最低温度";
+CM_ SG_ 3221225472 Reserved "保留";
+CM_ BO_ 518 "电池故障状态";
+CM_ SG_ 518 Cell_UV "电芯单体过放保护";
+CM_ SG_ 518 BAT_UV "电池组过放保护";
+CM_ SG_ 518 Cell_DCR_Error "电芯内阻过高";
+CM_ SG_ 518 BMS_DCR_Error "电池内阻过高";
+CM_ SG_ 518 BMS_Bannla_Error "BMS均衡电路损坏";
+CM_ SG_ 518 BMS_TempLost "BMS温度丢失";
+CM_ SG_ 518 Cell_TempLost "电芯温度丢失";
+CM_ SG_ 518 MOS_OT "MOS过温保护";
+CM_ SG_ 518 BMS_UT "BMS温度过低";
+CM_ SG_ 518 BMS_OT "BMS温度过高";
+CM_ SG_ 518 BAT_UT "电池温度过低";
+CM_ SG_ 518 BAT_OT "电池温度过高";
+CM_ SG_ 518 BMS_Fuse_Error "熔断器损坏";
+CM_ SG_ 518 BMS_ChgMOS_Error "充电MOS损坏";
+CM_ SG_ 518 BMS_DsgMOS_Error "放电MOS损坏";
+CM_ SG_ 518 BMS_OC_hard "放电硬件过流保护";
+CM_ SG_ 518 BMS_CurrentLost "电芯电流丢失";
+CM_ SG_ 518 BMS_OverFuckChargeCurrent "回馈电流过高";
+CM_ SG_ 518 BMS_OverChargeCurren "充电电流过高";
+CM_ SG_ 518 BMS_OverDischargeCurren "放电电流过高";
+CM_ SG_ 518 Chg_UV "充电器电压过低";
+CM_ SG_ 518 Chg_OV "充电器电压过高";
+CM_ SG_ 518 Cell_Drop_Error "电芯失效";
+CM_ SG_ 518 Cell_Diff_Error "电芯压差过大";
+CM_ SG_ 518 Cell_Lose_Copy_1 "电芯电压丢失（断连）";
+CM_ SG_ 518 SOC_UV "电芯电压过低/Soc过低";
+CM_ SG_ 518 Cell_OV "电芯电压过高";
+CM_ SG_ 518 Error_Level2_num_2 "电池二级故障数量";
+CM_ SG_ 518 Error_Level1_num "电池一极故障数量";
+CM_ BO_ 516 "BMS广播报文2";
+CM_ SG_ 516 bing "电池并数";
+CM_ SG_ 516 chuang "电池串数";
+CM_ SG_ 516 BMS_CellMinCellSet "BMS最小单节电压所在节数";
+CM_ SG_ 516 BMS_CellMinCell "BMS最小单节电压";
+CM_ SG_ 516 BMS_CellMaxCellSet "BMS最大单节电压所在节数";
+CM_ SG_ 516 BMS_CellMaxCell "BMS最大单节电压";
+CM_ SG_ 516 BMS_CellDiffCell "BMS压差";
+CM_ SG_ 516 BMS_CellAvgCell "BMS平均电压";
+CM_ BO_ 515 "BMS报文3";
+CM_ SG_ 515 Mos_Temp "MOS温度";
+CM_ SG_ 515 BMS_CellMaxTemp "BMS最高温度";
+CM_ SG_ 515 BMS_CellAvgTemp "BMS平均温度";
+CM_ SG_ 515 CC "循环次数";
+CM_ SG_ 515 SOH "SOH";
+CM_ BO_ 514 "BMS广播报文2";
+CM_ SG_ 514 MaxFeedbackCurrent "最大回馈电流";
+CM_ SG_ 514 MaxAllowDischargeCurrent "最大允许放电电流";
+CM_ SG_ 514 MaxAllowChgCurrent "当前最大允许充电电流";
+CM_ SG_ 514 MaxAllowChgVoltage "当前最大允许充电电压";
+CM_ BO_ 513 "BMS广播报文1";
+CM_ SG_ 513 Current_State "充放电状态";
+CM_ SG_ 513 RM "剩余容量";
+CM_ SG_ 513 PackVoltage "总电压";
+CM_ SG_ 513 PackCurrent "总电流";
+CM_ SG_ 513 CurrentStatus "当前状态";
+CM_ SG_ 513 SOC "SOC";
+CM_ SG_ 513 LoadConnectStatus "负载连接状态";
+CM_ SG_ 513 ChgConnectStatus "充电机连接状态";
+CM_ SG_ 513 Balance "均衡";
+CM_ SG_ 513 DmosStatus "放电MOS状态管";
+CM_ SG_ 513 CmosStatus "充电MOS状态管";
+BA_DEF_ SG_  "GenSigSendType" ENUM  "Cyclic","OnWrite","OnWriteWithRepetition","OnChange","OnChangeWithRepetition","IfActive","IfActiveWithRepetition","NoSigSendType";
+BA_DEF_ SG_  "GenSigInactiveValue" INT 0 0;
+BA_DEF_ BO_  "GenMsgCycleTime" INT 0 0;
+BA_DEF_ BO_  "GenMsgSendType" ENUM  "Cyclic","not_used","not_used","not_used","not_used","Cyclic","not_used","IfActive","NoMsgSendType";
+BA_DEF_ BU_  "NmStationAddress" HEX 0 0;
+BA_DEF_  "DBName" STRING ;
+BA_DEF_  "BusType" STRING ;
+BA_DEF_ BU_  "NodeLayerModules" STRING ;
+BA_DEF_ BU_  "ECU" STRING ;
+BA_DEF_ BU_  "CANoeJitterMax" INT 0 0;
+BA_DEF_ BU_  "CANoeJitterMin" INT 0 0;
+BA_DEF_ BU_  "CANoeDrift" INT 0 0;
+BA_DEF_ BU_  "CANoeStartDelay" INT 0 0;
+BA_DEF_DEF_  "GenSigSendType" "Cyclic";
+BA_DEF_DEF_  "GenSigInactiveValue" 0;
+BA_DEF_DEF_  "GenMsgCycleTime" 0;
+BA_DEF_DEF_  "GenMsgSendType" "NoMsgSendType";
+BA_DEF_DEF_  "NmStationAddress" 0;
+BA_DEF_DEF_  "DBName" "";
+BA_DEF_DEF_  "BusType" "CAN";
+BA_DEF_DEF_  "NodeLayerModules" "";
+BA_DEF_DEF_  "ECU" "";
+BA_DEF_DEF_  "CANoeJitterMax" 0;
+BA_DEF_DEF_  "CANoeJitterMin" 0;
+BA_DEF_DEF_  "CANoeDrift" 0;
+BA_DEF_DEF_  "CANoeStartDelay" 0;
+BA_ "DBName" "DM386";
+BA_ "NmStationAddress" BU_ PCU 1;
+VAL_ 3221225472 OtherFault 1 "其他故障" 0 "正常" ;
+VAL_ 3221225472 DC_DischargeFault 1 "Dc放电故障" 0 "正常" ;
+VAL_ 3221225472 Fuse 1 "保险丝" 0 "正常" ;
+VAL_ 3221225472 SC 1 "电池短路" 0 "正常" ;
+VAL_ 3221225472 OverSOC 1 "SOC过高" 0 "正常" ;
+VAL_ 3221225472 TempUnbalance 1 "温度差" 0 "正常" ;
+VAL_ 3221225472 CellVolUnbalance 1 "单节压差" 0 "正常" ;
+VAL_ 3221225472 PACK_UV 1 "总压过低" 0 "正常" ;
+VAL_ 3221225472 OverPackCurrent 1 "总电流过大" 0 "正常" ;
+VAL_ 3221225472 UnderSOC 1 "SOC过低" 0 "正常" ;
+VAL_ 3221225472 PACK_OV 1 "总压过高" 0 "正常" ;
+VAL_ 518 Cell_UV 1 "故障" 0 "无故障" ;
+VAL_ 518 BAT_UV 1 "故障" 0 "无故障" ;
+VAL_ 518 Cell_DCR_Error 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_DCR_Error 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_Bannla_Error 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_TempLost 1 "故障" 0 "无故障" ;
+VAL_ 518 Cell_TempLost 1 "故障" 0 "无故障" ;
+VAL_ 518 MOS_OT 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_UT 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_OT 1 "故障" 0 "无故障" ;
+VAL_ 518 BAT_UT 1 "故障" 0 "无故障" ;
+VAL_ 518 BAT_OT 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_Fuse_Error 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_ChgMOS_Error 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_DsgMOS_Error 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_OC_hard 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_CurrentLost 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_OverFuckChargeCurrent 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_OverChargeCurren 1 "故障" 0 "无故障" ;
+VAL_ 518 BMS_OverDischargeCurren 1 "故障" 0 "无故障" ;
+VAL_ 518 Chg_UV 1 "故障" 0 "无故障" ;
+VAL_ 518 Chg_OV 1 "故障" 0 "无故障" ;
+VAL_ 518 Cell_Drop_Error 1 "故障" 0 "无故障" ;
+VAL_ 518 Cell_Diff_Error 1 "故障" 0 "无故障" ;
+VAL_ 518 Cell_Lose_Copy_1 1 "故障" 0 "无故障" ;
+VAL_ 518 SOC_UV 1 "故障" 0 "无故障" ;
+VAL_ 518 Cell_OV 1 "故障" 0 "无故障" ;
+VAL_ 513 Current_State 1 "充电" 0 "放电" ;
+VAL_ 513 CurrentStatus 1 "打开" 0 "关闭" ;
+VAL_ 513 LoadConnectStatus 1 "有负载" 0 "无负载" ;
+VAL_ 513 ChgConnectStatus 1 "打开" 0 "关闭" ;
+VAL_ 513 Balance 1 "打开" 0 "关闭" ;
+VAL_ 513 DmosStatus 1 "打开" 0 "关闭" ;
+VAL_ 513 CmosStatus 1 "打开" 0 "关闭" ;
+
