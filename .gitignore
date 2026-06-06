@@ -28,6 +28,7 @@ project.assets.json
 *.log
 *.tmp
 *.temp
+.superpowers/
 
 # OS files
 Thumbs.db
