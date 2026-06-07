@@ -1,0 +1,275 @@
+using System.Text;
+using CanDataAnalyse.Core.CsvTemplates;
+using CanDataAnalyse.Core.Domain;
+
+namespace CanDataAnalyse.Core.Tests.CsvTemplates;
+
+public sealed class CsvPreviewParserTests
+{
+    [Test]
+    public void ParseFileHandlesQuotedFieldsAndNormalizesRelativeTime()
+    {
+        var path = WriteUtf8Csv(
+            """
+            序号,传输方向,时间戳,ID,帧格式,帧类型,长度,数据
+            1,"接,收",13:01:27.906.0,0x241,标准帧,数据帧,0x02,"48 03"
+            2,接收,13:01:28.006.0,0x800,扩展帧,数据帧,2,"AA BB"
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with { Encoding = CsvFileEncoding.Utf8 };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.SuccessCount, Is.EqualTo(2));
+            Assert.That(result.FailureCount, Is.Zero);
+            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.Zero);
+            Assert.That(result.Rows[0].Direction, Is.EqualTo("接,收"));
+            Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(0x241));
+            Assert.That(result.Rows[0].Frame.Data, Is.EqualTo(new byte[] { 0x48, 0x03 }));
+            Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(0.1).Within(0.000001));
+            Assert.That(result.Rows[1].Frame.Format, Is.EqualTo(CanFrameFormat.Extended));
+        });
+    }
+
+    [Test]
+    public void ParseFileReportsFieldFailuresAndLimitsDetails()
+    {
+        var rows = Enumerable.Range(1, 25)
+            .Select(index => $"{index},接收,bad-time,0x241,标准帧,数据帧,0x01,GG");
+        var path = WriteUtf8Csv(
+            "序号,传输方向,时间戳,ID,帧格式,帧类型,长度,数据" + Environment.NewLine +
+            string.Join(Environment.NewLine, rows));
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with { Encoding = CsvFileEncoding.Utf8 };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.AttemptedRowCount, Is.EqualTo(25));
+            Assert.That(result.SuccessCount, Is.Zero);
+            Assert.That(result.FailureCount, Is.EqualTo(25));
+            Assert.That(result.Failures, Has.Count.EqualTo(20));
+            Assert.That(result.Failures[0].FieldName, Is.EqualTo("时间戳"));
+            Assert.That(result.Failures[0].RawValue, Is.EqualTo("bad-time"));
+            Assert.That(result.Failures[0].OriginalText, Does.Contain("0x241"));
+        });
+    }
+
+    [Test]
+    public void ParseFileReportsDlcDataLengthMismatch()
+    {
+        var path = WriteUtf8Csv(
+            """
+            序号,传输方向,时间戳,ID,帧格式,帧类型,长度,数据
+            1,接收,13:01:27.906.0,0x241,标准帧,数据帧,0x02,48
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with { Encoding = CsvFileEncoding.Utf8 };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.That(result.Failures.Single().FieldName, Is.EqualTo("Data"));
+        Assert.That(result.Failures.Single().Reason, Does.Contain("DLC"));
+    }
+
+    [Test]
+    public void ParseFileSupportsCompactSingleColumnData()
+    {
+        var path = WriteUtf8Csv(
+            """
+            序号,传输方向,时间戳,ID,帧格式,帧类型,长度,数据
+            1,接收,13:01:27.906.0,0x241,标准帧,数据帧,0x04,11223344
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with { Encoding = CsvFileEncoding.Utf8 };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.That(result.Rows.Single().Frame.Data, Is.EqualTo(new byte[] { 0x11, 0x22, 0x33, 0x44 }));
+    }
+
+    [Test]
+    public void ParseFileSupportsMultipleDataColumnsAndChannel()
+    {
+        var path = WriteUtf8Csv(
+            """
+            时间,ID,DLC,Data0,Data1,Data2,通道
+            100,291,3,11,22,33,CAN2
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(
+                Timestamp: 1,
+                CanId: 2,
+                Dlc: 3,
+                Data: null,
+                DataColumns: new[] { 4, 5, 6 },
+                Channel: 7),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimeUnit = CsvTimeUnit.Milliseconds,
+            CanIdFormat = CsvCanIdFormat.Decimal,
+            DataFormat = CsvDataFormat.MultipleColumnsHexBytes
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.SuccessCount, Is.EqualTo(1));
+            Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(291));
+            Assert.That(result.Rows[0].Frame.Data, Is.EqualTo(new byte[] { 0x11, 0x22, 0x33 }));
+            Assert.That(result.Rows[0].Channel, Is.EqualTo("CAN2"));
+        });
+    }
+
+    [Test]
+    public void ParseFileUsesConfiguredTimeUnitAndDecimalId()
+    {
+        var path = WriteUtf8Csv(
+            """
+            时间,ID,DLC,Data
+            1000,291,1,11
+            1250,292,1,22
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(Timestamp: 1, CanId: 2, Dlc: 3, Data: 4),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimeUnit = CsvTimeUnit.Milliseconds,
+            CanIdFormat = CsvCanIdFormat.Decimal
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.Zero);
+            Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(0.25).Within(0.000001));
+            Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(291));
+        });
+    }
+
+    [Test]
+    public void ParseFileSupportsConfiguredDateTimePattern()
+    {
+        var path = WriteUtf8Csv(
+            """
+            时间,ID,DLC,Data
+            2026/06/05 14:25:30.123,123,1,11
+            2026/06/05 14:25:31.123,123,1,22
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(Timestamp: 1, CanId: 2, Dlc: 3, Data: 4),
+            TimestampFormat = CsvTimestampFormat.DateTimeText,
+            TimestampPattern = "yyyy/MM/dd HH:mm:ss.fff"
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(1).Within(0.000001));
+    }
+
+    [Test]
+    public void ParseFileSupportsUnixMilliseconds()
+    {
+        var path = WriteUtf8Csv(
+            """
+            时间,ID,DLC,Data
+            1749133530123,123,1,11
+            1749133530623,123,1,22
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(Timestamp: 1, CanId: 2, Dlc: 3, Data: 4),
+            TimestampFormat = CsvTimestampFormat.UnixTimestamp,
+            TimeUnit = CsvTimeUnit.Milliseconds
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(0.5).Within(0.000001));
+    }
+
+    [Test]
+    public void ParseFileSupportsConfiguredTimeOfDayWithCommaMilliseconds()
+    {
+        var path = WriteUtf8Csv(
+            """
+            时间,ID,DLC,Data
+            "14:25:30,123",123,1,11
+            "14:25:30,623",123,1,22
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(Timestamp: 1, CanId: 2, Dlc: 3, Data: 4),
+            TimestampFormat = CsvTimestampFormat.TimeOfDayText,
+            TimestampPattern = @"hh\:mm\:ss\,fff"
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(0.5).Within(0.000001));
+    }
+
+    [Test]
+    public void ParseFileReadsFirstHundredRowsFromGbkSample()
+    {
+        var template = CsvTemplate.CreateCurrentSampleTemplate();
+
+        var result = new CsvPreviewParser().ParseFile(FindRepositoryFile("assets", "temp.csv"), template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.AttemptedRowCount, Is.EqualTo(100));
+            Assert.That(result.SuccessCount, Is.EqualTo(100));
+            Assert.That(result.FailureCount, Is.Zero);
+            Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(0x241));
+            Assert.That(result.Rows[0].Frame.Dlc, Is.EqualTo(8));
+            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void ParseFileDoesNotSkipFirstDataRowWhenThereIsNoHeader()
+    {
+        var path = WriteUtf8Csv("1,接收,13:01:27.906.0,0x241,标准帧,数据帧,0x01,48");
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            HeaderRowCount = 0
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.That(result.SuccessCount, Is.EqualTo(1));
+    }
+
+    private static string WriteUtf8Csv(string contents)
+    {
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.csv");
+        File.WriteAllText(path, contents, new UTF8Encoding(false));
+        return path;
+    }
+
+    private static string FindRepositoryFile(params string[] relativeParts)
+    {
+        var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine(new[] { directory.FullName }.Concat(relativeParts).ToArray());
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new FileNotFoundException($"无法从测试目录定位仓库文件：{Path.Combine(relativeParts)}");
+    }
+}

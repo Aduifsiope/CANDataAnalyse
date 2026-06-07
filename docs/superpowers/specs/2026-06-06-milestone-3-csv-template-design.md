@@ -14,9 +14,9 @@ The implementation must:
 - report row-level and field-level preview diagnostics;
 - provide a WPF editor for configuring, testing, and saving templates.
 
-The design keeps clear extension points for additional CSV formats, but does
-not implement or validate multi-column Data or Vector-style CSV in this
-milestone.
+The design implements both single-column and multi-column Data mappings.
+The existing GBK sample remains the primary real-file acceptance asset;
+additional formats are covered with focused test fixtures.
 
 ## 2. Confirmed Scope
 
@@ -43,7 +43,6 @@ The current sample has these properties:
 The following capabilities remain outside this milestone:
 
 - mapping columns by header name;
-- multi-column Data fields;
 - Vector-specific CSV rules;
 - automatic encoding detection;
 - regular-expression extraction and expression rules;
@@ -94,14 +93,16 @@ The root `CsvTemplate` stores:
 - `HeaderRowCount`;
 - `ColumnMappings`;
 - `TimestampFormat`;
+- `TimeUnit`;
+- optional `TimestampPattern`;
 - `CanIdFormat`;
 - `DlcFormat`;
 - `DataFormat`.
 
 Column mappings use one-based indexes because that is how users identify CSV
-columns in the editor. Required mappings for the current sample are timestamp,
-CAN ID, DLC, and Data. Direction, frame format, and frame kind are optional
-but configured by the built-in sample template.
+columns in the editor. A template maps timestamp, CAN ID, DLC, optional
+channel/direction/frame fields, and either one Data column or Data0 through
+Data7 columns.
 
 Template validation rejects:
 
@@ -137,6 +138,11 @@ plain `string.Split`.
 The current format is `HH:mm:ss.fff.0`. The final dot-separated segment is
 ignored, so `13:01:27.906.0` is interpreted as `13:01:27.906`.
 
+Templates can also select relative numeric time, date-time text, time-only
+text, or Unix timestamps. Numeric timestamps use a configurable seconds,
+milliseconds, or microseconds unit. Text formats may supply an explicit .NET
+format pattern.
+
 The first successfully parsed frame establishes zero seconds. Later frames
 store elapsed seconds relative to that timestamp. Duplicate timestamps are
 valid. A timestamp earlier than the first valid timestamp remains parseable
@@ -145,9 +151,10 @@ milestone 4.
 
 ### 5.2 CAN ID
 
-CAN IDs are parsed as hexadecimal and may include a `0x` prefix. Values up to
-`0x7FF` produce `CanFrameFormat.Standard`; larger valid Classic CAN values
-produce `CanFrameFormat.Extended`.
+CAN IDs are parsed using the configured hexadecimal or decimal mode.
+Hexadecimal values may include a `0x` prefix. Values up to `0x7FF` produce
+`CanFrameFormat.Standard`; larger valid Classic CAN values produce
+`CanFrameFormat.Extended`.
 
 If the optional frame-format field contains a recognized value such as
 `标准帧`, it is used as the authoritative format. A conflict between the
@@ -165,10 +172,10 @@ is deferred to milestone 4.
 DLC accepts decimal or hexadecimal text, including `0x08`. It must be in the
 Classic CAN range 0 through 8.
 
-Data is a single field containing whitespace-separated hexadecimal bytes.
-Each byte must contain exactly two hexadecimal digits. The parsed byte count
-must equal DLC. Any invalid byte or length mismatch is reported against the
-Data or DLC field and does not stop other rows from being parsed.
+Single-column Data accepts both whitespace-separated and compact hexadecimal
+bytes. Multi-column Data maps Data0 through Data7 independently. The parsed
+byte count must equal DLC. Any invalid byte or length mismatch is reported
+against the Data or DLC field and does not stop other rows from being parsed.
 
 ## 6. Preview Results and Diagnostics
 
