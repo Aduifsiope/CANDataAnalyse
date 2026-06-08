@@ -32,15 +32,141 @@ public sealed class ClassicCanSignalDecoderTests
     }
 
     [Test]
-    public void DecodeReturnsUnsupportedForMotorolaSignalInMilestoneTwo()
+    public void DecodePreservesIntelUnsigned64BitValue()
     {
         var decoder = new ClassicCanSignalDecoder();
-        var frame = CanFrame.CreateDataFrame(0, 0x123, CanFrameFormat.Standard, new byte[] { 0x00 });
-        var signal = new CanSignalDefinition("MotorolaSignal", 0, 8, SignalByteOrder.Motorola, false, 1, 0, null, null, string.Empty, Array.Empty<string>(), Array.Empty<CanValueDescription>());
+        var frame = CanFrame.CreateDataFrame(
+            0,
+            0x123,
+            CanFrameFormat.Standard,
+            Enumerable.Repeat((byte)0xFF, 8).ToArray());
+        var signal = new CanSignalDefinition(
+            "Counter",
+            0,
+            64,
+            SignalByteOrder.Intel,
+            false,
+            1,
+            0,
+            null,
+            null,
+            string.Empty,
+            Array.Empty<string>(),
+            Array.Empty<CanValueDescription>());
+
+        var result = decoder.Decode(frame, signal);
+
+        Assert.That(result.IsSupported, Is.True);
+        Assert.That(result.PhysicalValue, Is.EqualTo((double)ulong.MaxValue));
+    }
+
+    [Test]
+    public void DecodeRejectsNonFinitePhysicalValue()
+    {
+        var decoder = new ClassicCanSignalDecoder();
+        var frame = CanFrame.CreateDataFrame(
+            0,
+            0x123,
+            CanFrameFormat.Standard,
+            new byte[] { 0x01 });
+        var signal = new CanSignalDefinition(
+            "InvalidScale",
+            0,
+            8,
+            SignalByteOrder.Intel,
+            false,
+            double.PositiveInfinity,
+            0,
+            null,
+            null,
+            string.Empty,
+            Array.Empty<string>(),
+            Array.Empty<CanValueDescription>());
 
         var result = decoder.Decode(frame, signal);
 
         Assert.That(result.IsSupported, Is.False);
-        Assert.That(result.UnsupportedReason, Is.EqualTo("Motorola signal decoding is not implemented in milestone 2."));
+        Assert.That(result.PhysicalValue, Is.Null);
+    }
+
+    [Test]
+    public void DecodeReturnsUnsupportedWhenIntelBitRangeOverflowsInt()
+    {
+        var decoder = new ClassicCanSignalDecoder();
+        var frame = CanFrame.CreateDataFrame(
+            0,
+            0x123,
+            CanFrameFormat.Standard,
+            new byte[] { 0x01 });
+        var signal = new CanSignalDefinition(
+            "HugeStart",
+            int.MaxValue,
+            8,
+            SignalByteOrder.Intel,
+            false,
+            1,
+            0,
+            null,
+            null,
+            string.Empty,
+            Array.Empty<string>(),
+            Array.Empty<CanValueDescription>());
+
+        var result = decoder.Decode(frame, signal);
+
+        Assert.That(result.IsSupported, Is.False);
+        Assert.That(result.UnsupportedReason, Does.Contain("payload"));
+    }
+
+    [Test]
+    public void DecodeReturnsPhysicalValueForMotorolaSingleByteSignal()
+    {
+        var decoder = new ClassicCanSignalDecoder();
+        var frame = CanFrame.CreateDataFrame(0, 0x123, CanFrameFormat.Standard, new byte[] { 0xAB });
+        var signal = new CanSignalDefinition("MotorolaSignal", 7, 8, SignalByteOrder.Motorola, false, 1, 0, null, null, string.Empty, Array.Empty<string>(), Array.Empty<CanValueDescription>());
+
+        var result = decoder.Decode(frame, signal);
+
+        Assert.That(result.IsSupported, Is.True);
+        Assert.That(result.PhysicalValue, Is.EqualTo(0xAB));
+    }
+
+    [Test]
+    public void DecodeReturnsPhysicalValueForMotorolaCrossByteSignal()
+    {
+        var decoder = new ClassicCanSignalDecoder();
+        var frame = CanFrame.CreateDataFrame(0, 0x123, CanFrameFormat.Standard, new byte[] { 0x0A, 0xB0 });
+        var signal = new CanSignalDefinition("MotorolaCrossByte", 3, 8, SignalByteOrder.Motorola, false, 0.5, 1, null, null, string.Empty, Array.Empty<string>(), Array.Empty<CanValueDescription>());
+
+        var result = decoder.Decode(frame, signal);
+
+        Assert.That(result.IsSupported, Is.True);
+        Assert.That(result.PhysicalValue, Is.EqualTo(86.5).Within(0.000001));
+    }
+
+    [Test]
+    public void DecodeReturnsPhysicalValueForMotorolaSignedSignal()
+    {
+        var decoder = new ClassicCanSignalDecoder();
+        var frame = CanFrame.CreateDataFrame(0, 0x123, CanFrameFormat.Standard, new byte[] { 0xFF });
+        var signal = new CanSignalDefinition("MotorolaSigned", 7, 8, SignalByteOrder.Motorola, true, 0.5, 0, null, null, string.Empty, Array.Empty<string>(), Array.Empty<CanValueDescription>());
+
+        var result = decoder.Decode(frame, signal);
+
+        Assert.That(result.IsSupported, Is.True);
+        Assert.That(result.PhysicalValue, Is.EqualTo(-0.5).Within(0.000001));
+    }
+
+    [Test]
+    public void DecodeReturnsUnsupportedWhenMotorolaBitPathExceedsPayload()
+    {
+        var decoder = new ClassicCanSignalDecoder();
+        var frame = CanFrame.CreateDataFrame(0, 0x123, CanFrameFormat.Standard, new byte[] { 0x01 });
+        var signal = new CanSignalDefinition("MotorolaOverflow", 0, 2, SignalByteOrder.Motorola, false, 1, 0, null, null, string.Empty, Array.Empty<string>(), Array.Empty<CanValueDescription>());
+
+        var result = decoder.Decode(frame, signal);
+
+        Assert.That(result.IsSupported, Is.False);
+        Assert.That(result.UnsupportedReason, Does.Contain("payload"));
     }
 }

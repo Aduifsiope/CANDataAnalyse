@@ -6,24 +6,40 @@ public sealed class ClassicCanSignalDecoder : ISignalDecoder
 {
     public SignalDecodeResult Decode(CanFrame frame, CanSignalDefinition signal)
     {
-        if (signal.ByteOrder == SignalByteOrder.Motorola)
-        {
-            return new SignalDecodeResult(false, null, "Motorola signal decoding is not implemented in milestone 2.");
-        }
-
         if (signal.Length <= 0 || signal.Length > 64)
         {
             return new SignalDecodeResult(false, null, "Signal length must be between 1 and 64 bits.");
         }
 
-        if (signal.StartBit < 0 || signal.StartBit + signal.Length > frame.Data.Count * 8)
+        if (signal.StartBit < 0)
         {
             return new SignalDecodeResult(false, null, "Signal bit range exceeds frame payload.");
         }
 
-        var raw = ExtractIntelRaw(frame.Data, signal.StartBit, signal.Length);
-        var signedRaw = signal.IsSigned ? SignExtend(raw, signal.Length) : (long)raw;
-        var physicalValue = signedRaw * signal.Factor + signal.Offset;
+        ulong raw;
+        if (signal.ByteOrder == SignalByteOrder.Intel)
+        {
+            var endBitExclusive = (long)signal.StartBit + signal.Length;
+            if (endBitExclusive > frame.Data.Count * 8)
+            {
+                return new SignalDecodeResult(false, null, "Signal bit range exceeds frame payload.");
+            }
+
+            raw = ExtractIntelRaw(frame.Data, signal.StartBit, signal.Length);
+        }
+        else if (!TryExtractMotorolaRaw(frame.Data, signal.StartBit, signal.Length, out raw))
+        {
+            return new SignalDecodeResult(false, null, "Signal bit range exceeds frame payload.");
+        }
+
+        var numericRaw = signal.IsSigned
+            ? SignExtend(raw, signal.Length)
+            : (double)raw;
+        var physicalValue = numericRaw * signal.Factor + signal.Offset;
+        if (!double.IsFinite(physicalValue))
+        {
+            return new SignalDecodeResult(false, null, "Decoded physical value is not finite.");
+        }
 
         return new SignalDecodeResult(true, physicalValue, null);
     }
@@ -45,6 +61,32 @@ public sealed class ClassicCanSignalDecoder : ISignalDecoder
         }
 
         return raw;
+    }
+
+    private static bool TryExtractMotorolaRaw(
+        IReadOnlyList<byte> data,
+        int startBit,
+        int length,
+        out ulong raw)
+    {
+        raw = 0;
+        var sourceBit = startBit;
+
+        for (var bit = 0; bit < length; bit++)
+        {
+            if (sourceBit < 0 || sourceBit >= data.Count * 8)
+            {
+                raw = 0;
+                return false;
+            }
+
+            var sourceByteIndex = sourceBit / 8;
+            var sourceBitIndex = sourceBit % 8;
+            raw = (raw << 1) | (uint)((data[sourceByteIndex] >> sourceBitIndex) & 1);
+            sourceBit = sourceBitIndex == 0 ? sourceBit + 15 : sourceBit - 1;
+        }
+
+        return true;
     }
 
     private static long SignExtend(ulong raw, int length)
