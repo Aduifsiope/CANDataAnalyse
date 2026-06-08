@@ -1,0 +1,364 @@
+using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.LogParsing;
+using System.Diagnostics;
+
+namespace CanDataAnalyse.Core.Tests.LogParsing;
+
+public sealed class AscLogFrameParserTests
+{
+    [Test]
+    public async Task ParsesClassicCanFramesAndClassifiesOtherLines()
+    {
+        var path = WriteTempFile(
+            """
+            date Mon Aug 18 05:37:40 PM 2025
+            base hex timestamps absolute
+
+            0.100000 1 123 Rx d 2 11 22
+            0.200000 1 18FF50E5x Tx d 1 AA
+            0.300000 1 123 Rx r 8
+            0.400000 1 ErrorFrame
+            0.500000 1 123 Rx d 2 11
+            0.600000 CANFD 1 Rx 123 0 0 8 8 00 00 00 00 00 00 00 00
+            """);
+
+        try
+        {
+            var frames = new List<CanFrame>();
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.Status, Is.EqualTo(LogParseStatus.Completed));
+                Assert.That(summary.TotalLines, Is.EqualTo(9));
+                Assert.That(summary.DataFrames, Is.EqualTo(2));
+                Assert.That(summary.ErrorLines, Is.EqualTo(1));
+                Assert.That(summary.IgnoredLines, Is.EqualTo(4));
+                Assert.That(summary.RemoteFrames, Is.EqualTo(1));
+                Assert.That(summary.ErrorFrames, Is.EqualTo(1));
+                Assert.That(frames, Has.Count.EqualTo(2));
+                Assert.That(frames[0].TimestampSeconds, Is.EqualTo(0).Within(0.000001));
+                Assert.That(frames[0].Id, Is.EqualTo(0x123));
+                Assert.That(frames[0].Format, Is.EqualTo(CanFrameFormat.Standard));
+                Assert.That(frames[0].Data, Is.EqualTo(new byte[] { 0x11, 0x22 }));
+                Assert.That(frames[1].TimestampSeconds, Is.EqualTo(0.1).Within(0.000001));
+                Assert.That(frames[1].Id, Is.EqualTo(0x18FF50E5));
+                Assert.That(frames[1].Format, Is.EqualTo(CanFrameFormat.Extended));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task ReportsProgressAndSupportsCancellation()
+    {
+        var path = WriteTempFile(string.Join(
+            Environment.NewLine,
+            Enumerable.Range(0, 10_000).Select(index => $"{index / 10d:F6} 1 123 Rx d 8 00 01 02 03 04 05 06 07")));
+        var progress = new RecordingProgress();
+        using var cancellation = new CancellationTokenSource();
+        var consumed = 0;
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) =>
+                {
+                    consumed++;
+                    if (consumed == 1)
+                    {
+                        cancellation.Cancel();
+                    }
+
+                    return ValueTask.CompletedTask;
+                },
+                progress,
+                cancellation.Token);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.Status, Is.EqualTo(LogParseStatus.Canceled));
+                Assert.That(consumed, Is.EqualTo(1));
+                Assert.That(progress.Values, Is.Not.Empty);
+                Assert.That(progress.Values.Select(value => value.Percent), Is.Ordered);
+                Assert.That(progress.Values[^1].Percent, Is.LessThan(100));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public void DoesNotSwallowConsumerFormatException()
+    {
+        var path = WriteTempFile("0.100000 1 123 Rx d 1 11");
+        try
+        {
+            var exception = Assert.ThrowsAsync<FormatException>(async () =>
+                await new AscLogFrameParser().ParseAsync(
+                    new LogParseRequest(path),
+                    (_, _) => throw new FormatException("consumer failed")));
+
+            Assert.That(exception!.Message, Is.EqualTo("consumer failed"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task CountsMalformedRemoteFrameAndFrameLikeInvalidTimestampAsErrors()
+    {
+        var path = WriteTempFile(
+            """
+            0.100000 1 123 Rx r BAD
+            BAD 1 123 Rx d 1 11
+            ordinary header text
+            """);
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) => ValueTask.CompletedTask);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.RemoteFrames, Is.EqualTo(0));
+                Assert.That(summary.ErrorLines, Is.EqualTo(2));
+                Assert.That(summary.IgnoredLines, Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task RejectsInvalidChannelAndDirection()
+    {
+        var path = WriteTempFile(
+            """
+            0.100000 BAD 123 Rx d 1 11
+            0.200000 1 124 SIDEWAYS d 1 22
+            """);
+        var consumed = 0;
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) =>
+                {
+                    consumed++;
+                    return ValueTask.CompletedTask;
+                });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.DataFrames, Is.EqualTo(0));
+                Assert.That(summary.ErrorLines, Is.EqualTo(2));
+                Assert.That(consumed, Is.EqualTo(0));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task CountsTruncatedFramePrefixAsError()
+    {
+        var path = WriteTempFile("0.300000 1 125 Rx");
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) => ValueTask.CompletedTask);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.ErrorLines, Is.EqualTo(1));
+                Assert.That(summary.IgnoredLines, Is.EqualTo(0));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestCase("NaN")]
+    [TestCase("Infinity")]
+    [TestCase("-Infinity")]
+    public async Task RejectsNonFiniteTimestamp(string timestamp)
+    {
+        var path = WriteTempFile($"{timestamp} 1 123 Rx d 1 11");
+        var consumed = 0;
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) =>
+                {
+                    consumed++;
+                    return ValueTask.CompletedTask;
+                });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.DataFrames, Is.EqualTo(0));
+                Assert.That(summary.ErrorLines, Is.EqualTo(1));
+                Assert.That(consumed, Is.EqualTo(0));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task ProgressUsesUnderlyingStreamPositionForCrLfFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.asc");
+        var lines = Enumerable.Range(0, 10_000)
+            .Select(index => $"{index}.000000 1 123 Rx d 8 00 01 02 03 04 05 06 07");
+        File.WriteAllText(path, string.Join("\r\n", lines) + "\r\n");
+        var progress = new RecordingProgress();
+        using var cancellation = new CancellationTokenSource();
+
+        try
+        {
+            await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) =>
+                {
+                    cancellation.Cancel();
+                    return ValueTask.CompletedTask;
+                },
+                progress,
+                cancellation.Token);
+
+            var positiveProgress = progress.Values.First(value => value.ProcessedBytes > 0);
+            Assert.That(positiveProgress.ProcessedBytes, Is.GreaterThan(1024));
+            Assert.That(positiveProgress.ProcessedBytes, Is.LessThan(new FileInfo(path).Length));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task MarksLogDisorderedAtTenRegressionsAndOnePercent()
+    {
+        var lines = new List<string>();
+        for (var index = 0; index < 1000; index++)
+        {
+            var timestamp = index;
+            if (index is >= 100 and <= 109)
+            {
+                timestamp = -index;
+            }
+
+            lines.Add($"{timestamp}.000000 1 123 Rx d 1 00");
+        }
+
+        var path = WriteTempFile(string.Join(Environment.NewLine, lines));
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) => ValueTask.CompletedTask);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.TimestampRegressions, Is.EqualTo(10));
+                Assert.That(summary.IsPossiblyOutOfOrder, Is.True);
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    [Explicit("约 205 MiB 的仓库性能验收样本。")]
+    public async Task ParsesRepositoryAscPerformanceSample()
+    {
+        var path = FindRepositoryFile("assets", "temp.asc");
+        long consumed = 0;
+        var stopwatch = Stopwatch.StartNew();
+
+        var summary = await new AscLogFrameParser().ParseAsync(
+            new LogParseRequest(path),
+            (_, _) =>
+            {
+                consumed++;
+                return ValueTask.CompletedTask;
+            });
+        stopwatch.Stop();
+        TestContext.Progress.WriteLine(
+            $"ASC: {new FileInfo(path).Length:N0} bytes, {summary.TotalLines:N0} lines, " +
+            $"{summary.DataFrames:N0} frames, {summary.ErrorLines:N0} errors, " +
+            $"{stopwatch.Elapsed.TotalSeconds:F2} s");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(summary.Status, Is.EqualTo(LogParseStatus.Completed));
+            Assert.That(summary.DataFrames, Is.GreaterThan(1_000_000));
+            Assert.That(summary.DataFrames, Is.EqualTo(consumed));
+            Assert.That(summary.ErrorLines, Is.EqualTo(0));
+        });
+    }
+
+    private static string WriteTempFile(string content)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.asc");
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    private sealed class RecordingProgress : IProgress<LogParseProgress>
+    {
+        public List<LogParseProgress> Values { get; } = new();
+
+        public void Report(LogParseProgress value) => Values.Add(value);
+    }
+
+    private static string FindRepositoryFile(params string[] relativeSegments)
+    {
+        var current = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (current is not null)
+        {
+            var candidate = Path.Combine(new[] { current.FullName }.Concat(relativeSegments).ToArray());
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            current = current.Parent;
+        }
+
+        throw new FileNotFoundException($"找不到仓库文件：{Path.Combine(relativeSegments)}");
+    }
+}

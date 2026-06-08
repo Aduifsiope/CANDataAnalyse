@@ -10,9 +10,22 @@
         <ToolBarTray DockPanel.Dock="Top" Background="#EEF2F5">
             <ToolBar>
                 <Button Content="打开 DBC" Padding="12,4" />
-                <Button Content="打开日志" Padding="12,4" />
+                <Button x:Name="OpenLogButton"
+                        Content="打开日志"
+                        Padding="12,4"
+                        Click="OpenLog_Click" />
                 <Separator />
                 <Button Content="CSV 模板" Padding="12,4" Click="CsvTemplate_Click" />
+                <Button x:Name="ParseLogButton"
+                        Content="解析日志"
+                        Padding="12,4"
+                        IsEnabled="False"
+                        Click="ParseLog_Click" />
+                <Button x:Name="CancelParseButton"
+                        Content="取消"
+                        Padding="12,4"
+                        IsEnabled="False"
+                        Click="CancelParse_Click" />
                 <Separator />
                 <Button Content="打开工程" Padding="12,4" />
                 <Button Content="保存工程" Padding="12,4" />
@@ -28,18 +41,51 @@
                 Background="#FFFFFF"
                 Padding="12,8">
             <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Text="就绪。请选择 DBC 和日志文件。"
-                           Foreground="#334155"
-                           VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1"
-                           Text="处理帧: 0    错误行: 0    未知 ID: 0"
+                <StackPanel>
+                    <TextBlock x:Name="LogSelectionText"
+                               Text="日志: 尚未选择"
+                               Foreground="#334155" />
+                    <TextBlock x:Name="ParseStatusText"
+                               Text="就绪。请选择日志文件。"
+                               Foreground="#64748B"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+                <TextBlock x:Name="DiagnosticSummaryText"
+                           Grid.Column="1"
+                           Text="数据帧: 0    错误行: 0    跳过: 0"
                            Foreground="#64748B"
-                           VerticalAlignment="Center" />
+                           VerticalAlignment="Center"
+                           Margin="16,0,0,0" />
+
+                <Grid Grid.Row="1"
+                      Grid.ColumnSpan="2"
+                      Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ProgressBar x:Name="ParseProgressBar"
+                                 Height="8"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="0"
+                                 VerticalAlignment="Center" />
+                    <TextBlock x:Name="ProgressDetailText"
+                               Grid.Column="1"
+                               Text="0%    0 行    0 B / 0 B"
+                               Foreground="#64748B"
+                               VerticalAlignment="Center"
+                               Margin="12,0,0,0" />
+                </Grid>
             </Grid>
         </Border>
 
