@@ -1,0 +1,23 @@
+{
+  "Name": "Chart validation sample",
+  "Encoding": "Utf8",
+  "Delimiter": ",",
+  "HeaderRowCount": 1,
+  "Columns": {
+    "Timestamp": 1,
+    "CanId": 3,
+    "Dlc": 7,
+    "Data": 8,
+    "DataColumns": null,
+    "Channel": 2,
+    "Direction": 4,
+    "FrameFormat": 5,
+    "FrameKind": 6
+  },
+  "TimestampFormat": "RelativeNumber",
+  "CanIdFormat": "Hexadecimal",
+  "DlcFormat": "DecimalOrHexadecimal",
+  "DataFormat": "SingleColumnHexBytes",
+  "TimeUnit": "Seconds",
+  "TimestampPattern": null
+}

@@ -1,0 +1,6 @@
+Timestamp,Channel,Id,Direction,Format,Kind,Dlc,Data
+10.000000,1,123,Rx,Standard,Data,8,00 00 3C 00 00 00 00 00
+10.500000,1,123,Rx,Standard,Data,8,7B 00 3D 01 00 00 00 00
+11.000000,1,123,Rx,Standard,Data,8,FF 00 3E 01 00 00 00 00
+14.000000,1,123,Rx,Standard,Data,8,90 01 46 02 00 00 00 00
+15.000000,1,123,Rx,Standard,Data,8,C8 00 41 00 00 00 00 00

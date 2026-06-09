@@ -32,8 +32,11 @@ public sealed class ClassicCanSignalDecoder : ISignalDecoder
             return new SignalDecodeResult(false, null, "Signal bit range exceeds frame payload.");
         }
 
-        var numericRaw = signal.IsSigned
+        var rawValue = signal.IsSigned
             ? SignExtend(raw, signal.Length)
+            : raw <= long.MaxValue ? (long?)raw : null;
+        var numericRaw = signal.IsSigned
+            ? rawValue!.Value
             : (double)raw;
         var physicalValue = numericRaw * signal.Factor + signal.Offset;
         if (!double.IsFinite(physicalValue))
@@ -41,7 +44,7 @@ public sealed class ClassicCanSignalDecoder : ISignalDecoder
             return new SignalDecodeResult(false, null, "Decoded physical value is not finite.");
         }
 
-        return new SignalDecodeResult(true, physicalValue, null);
+        return new SignalDecodeResult(true, physicalValue, null, rawValue);
     }
 
     private static ulong ExtractIntelRaw(IReadOnlyList<byte> data, int startBit, int length)

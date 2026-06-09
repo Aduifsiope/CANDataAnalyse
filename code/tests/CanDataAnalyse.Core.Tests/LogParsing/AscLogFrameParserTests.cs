@@ -236,6 +236,69 @@ public sealed class AscLogFrameParserTests
     }
 
     [Test]
+    public async Task FindsErrorFrameTokenBeyondNormalFrameFieldCount()
+    {
+        var path = WriteTempFile(
+            string.Join(' ', Enumerable.Repeat("field", 20)) + " ErrorFrame");
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) => ValueTask.CompletedTask);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.ErrorFrames, Is.EqualTo(1));
+                Assert.That(summary.ErrorLines, Is.EqualTo(0));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task TypicalFramesAllocateLessThanEightHundredBytesPerFrame()
+    {
+        const int frameCount = 20_000;
+        var path = WriteTempFile(string.Join(
+            Environment.NewLine,
+            Enumerable.Range(0, frameCount).Select(index =>
+                $"{index}.000000 1 123 Rx d 8 00 01 02 03 04 05 06 07")));
+
+        try
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) => ValueTask.CompletedTask);
+
+            var allocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - before;
+            var bytesPerFrame = allocatedBytes / (double)frameCount;
+            TestContext.Progress.WriteLine(
+                $"ASC managed allocations: {allocatedBytes:N0} bytes, " +
+                $"{bytesPerFrame:N1} bytes/frame.");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.DataFrames, Is.EqualTo(frameCount));
+                Assert.That(bytesPerFrame, Is.LessThan(800));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
     public async Task ProgressUsesUnderlyingStreamPositionForCrLfFile()
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.asc");
@@ -307,6 +370,10 @@ public sealed class AscLogFrameParserTests
     {
         var path = FindRepositoryFile("assets", "temp.asc");
         long consumed = 0;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
         var stopwatch = Stopwatch.StartNew();
 
         var summary = await new AscLogFrameParser().ParseAsync(
@@ -317,10 +384,14 @@ public sealed class AscLogFrameParserTests
                 return ValueTask.CompletedTask;
             });
         stopwatch.Stop();
+        var allocatedBytes =
+            GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
         TestContext.Progress.WriteLine(
             $"ASC: {new FileInfo(path).Length:N0} bytes, {summary.TotalLines:N0} lines, " +
             $"{summary.DataFrames:N0} frames, {summary.ErrorLines:N0} errors, " +
-            $"{stopwatch.Elapsed.TotalSeconds:F2} s");
+            $"{stopwatch.Elapsed.TotalSeconds:F2} s, " +
+            $"{allocatedBytes / 1024d / 1024d:N1} MiB allocated, " +
+            $"{allocatedBytes / (double)Math.Max(1, summary.DataFrames):N1} bytes/frame");
 
         Assert.Multiple(() =>
         {

@@ -53,6 +53,24 @@ public sealed class SelectedSignalFrameDecoderTests
     }
 
     [Test]
+    public void PreservesRawValuesAlongsideScaledPhysicalValues()
+    {
+        var signal = Signal("State", 0, 8, factor: 10, offset: 2);
+        var database = Database(Message(0x100, CanFrameFormat.Standard, signal));
+        var selected = Selected(0x100, CanFrameFormat.Standard, "Status", "State");
+        var decoder = new SelectedSignalFrameDecoder(database, new[] { selected });
+
+        decoder.ProcessFrame(Frame(0, 0x100, CanFrameFormat.Standard, 1));
+        var series = decoder.BuildResult().Series.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(series.Values, Is.EqualTo(new[] { 12d }));
+            Assert.That(series.RawValues, Is.EqualTo(new long?[] { 1 }));
+        });
+    }
+
+    [Test]
     public void KnownMessageWithoutSelectedSignalsIsNotUnknown()
     {
         var database = Database(
@@ -184,6 +202,8 @@ public sealed class SelectedSignalFrameDecoderTests
             Assert.That(() => ((IList<double>)result.Series[0].Timestamps)[0] = 99,
                 Throws.InstanceOf<NotSupportedException>());
             Assert.That(() => ((IList<double>)result.Series[0].Values)[0] = 99,
+                Throws.InstanceOf<NotSupportedException>());
+            Assert.That(() => ((IList<long?>)result.Series[0].RawValues!)[0] = 99,
                 Throws.InstanceOf<NotSupportedException>());
             Assert.That(() => ((IList<uint>)result.Summary.UnknownCanIds)[0] = 0,
                 Throws.InstanceOf<NotSupportedException>());

@@ -58,7 +58,18 @@ public sealed class AscLogFrameParser : ILogFrameParser
         Func<CanFrame, CancellationToken, ValueTask> frameConsumer,
         CancellationToken cancellationToken)
     {
-        var trimmed = line.Trim();
+        var frame = ParseLine(line, accumulator);
+        if (frame is not null)
+        {
+            await frameConsumer(frame, cancellationToken);
+        }
+    }
+
+    private static CanFrame? ParseLine(
+        string line,
+        LogParseAccumulator accumulator)
+    {
+        var trimmed = line.AsSpan().Trim();
         if (trimmed.Length == 0 ||
             trimmed.StartsWith("date ", StringComparison.OrdinalIgnoreCase) ||
             trimmed.StartsWith("base ", StringComparison.OrdinalIgnoreCase) ||
@@ -68,19 +79,23 @@ public sealed class AscLogFrameParser : ILogFrameParser
             trimmed.Contains(" CANFD ", StringComparison.OrdinalIgnoreCase))
         {
             accumulator.CountIgnoredLine();
-            return;
+            return null;
         }
 
-        var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Any(token => token.Equals("ErrorFrame", StringComparison.OrdinalIgnoreCase)))
+        Span<Range> tokenRanges = stackalloc Range[20];
+        var tokenCount = SplitWhitespace(
+            trimmed,
+            tokenRanges,
+            out var containsErrorFrame);
+        if (containsErrorFrame)
         {
             accumulator.CountErrorFrame();
-            return;
+            return null;
         }
 
-        if (tokens.Length < 5)
+        if (tokenCount < 5)
         {
-            if (LooksLikeTruncatedFrame(tokens))
+            if (LooksLikeTruncatedFrame(trimmed, tokenRanges, tokenCount))
             {
                 accumulator.CountErrorLine();
             }
@@ -89,13 +104,17 @@ public sealed class AscLogFrameParser : ILogFrameParser
                 accumulator.CountIgnoredLine();
             }
 
-            return;
+            return null;
         }
 
-        if (!double.TryParse(tokens[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var timestamp) ||
+        if (!double.TryParse(
+                GetToken(trimmed, tokenRanges, 0),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var timestamp) ||
             !double.IsFinite(timestamp))
         {
-            if (LooksLikeFrame(tokens))
+            if (LooksLikeFrame(trimmed, tokenRanges, tokenCount))
             {
                 accumulator.CountErrorLine();
             }
@@ -104,36 +123,46 @@ public sealed class AscLogFrameParser : ILogFrameParser
                 accumulator.CountIgnoredLine();
             }
 
-            return;
+            return null;
         }
 
-        CanFrame? frame = null;
         try
         {
-            if (!int.TryParse(tokens[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var channel) ||
+            if (!int.TryParse(
+                    GetToken(trimmed, tokenRanges, 1),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var channel) ||
                 channel < 1 ||
-                !IsDirection(tokens[3]))
+                !IsDirection(GetToken(trimmed, tokenRanges, 3)))
             {
                 accumulator.CountErrorLine();
-                return;
+                return null;
             }
 
-            var id = ParseId(tokens[2], out var format, out var inferred);
-            var frameKind = tokens[4];
-            if (tokens.Length < 6 ||
-                !int.TryParse(tokens[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var dlc) ||
+            var id = ParseId(
+                GetToken(trimmed, tokenRanges, 2),
+                out var format,
+                out var inferred);
+            var frameKind = GetToken(trimmed, tokenRanges, 4);
+            if (tokenCount < 6 ||
+                !int.TryParse(
+                    GetToken(trimmed, tokenRanges, 5),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var dlc) ||
                 dlc is < 0 or > 8)
             {
                 accumulator.CountErrorLine();
-                return;
+                return null;
             }
 
             if (frameKind.Equals("r", StringComparison.OrdinalIgnoreCase))
             {
-                if (tokens.Length != 6)
+                if (tokenCount != 6)
                 {
                     accumulator.CountErrorLine();
-                    return;
+                    return null;
                 }
 
                 if (inferred)
@@ -142,33 +171,34 @@ public sealed class AscLogFrameParser : ILogFrameParser
                 }
 
                 accumulator.CountRemoteFrame();
-                return;
+                return null;
             }
 
             if (!frameKind.Equals("d", StringComparison.OrdinalIgnoreCase))
             {
                 accumulator.CountErrorLine();
-                return;
+                return null;
             }
 
-            if (tokens.Length != 6 + dlc)
+            if (tokenCount != 6 + dlc)
             {
                 accumulator.CountErrorLine();
-                return;
+                return null;
             }
 
             var data = new byte[dlc];
             for (var index = 0; index < dlc; index++)
             {
-                if (tokens[index + 6].Length != 2 ||
+                var dataToken = GetToken(trimmed, tokenRanges, index + 6);
+                if (dataToken.Length != 2 ||
                     !byte.TryParse(
-                        tokens[index + 6],
+                        dataToken,
                         NumberStyles.AllowHexSpecifier,
                         CultureInfo.InvariantCulture,
                         out data[index]))
                 {
                     accumulator.CountErrorLine();
-                    return;
+                    return null;
                 }
             }
 
@@ -178,43 +208,56 @@ public sealed class AscLogFrameParser : ILogFrameParser
             }
 
             var relativeTimestamp = accumulator.AddDataFrame(timestamp);
-            frame = CanFrame.CreateDataFrame(relativeTimestamp, id, format, data);
+            return CanFrame.CreateDataFrame(relativeTimestamp, id, format, data);
         }
         catch (FormatException)
         {
             accumulator.CountErrorLine();
-            return;
-        }
-
-        if (frame is not null)
-        {
-            await frameConsumer(frame, cancellationToken);
+            return null;
         }
     }
 
-    private static bool LooksLikeFrame(IReadOnlyList<string> tokens) =>
-        tokens.Count >= 5 &&
-        int.TryParse(tokens[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var channel) &&
+    private static bool LooksLikeFrame(
+        ReadOnlySpan<char> line,
+        ReadOnlySpan<Range> tokenRanges,
+        int tokenCount) =>
+        tokenCount >= 5 &&
+        int.TryParse(
+            GetToken(line, tokenRanges, 1),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out var channel) &&
         channel >= 1 &&
-        IsDirection(tokens[3]) &&
-        (tokens[4].Equals("d", StringComparison.OrdinalIgnoreCase) ||
-         tokens[4].Equals("r", StringComparison.OrdinalIgnoreCase));
+        IsDirection(GetToken(line, tokenRanges, 3)) &&
+        (GetToken(line, tokenRanges, 4).Equals("d", StringComparison.OrdinalIgnoreCase) ||
+         GetToken(line, tokenRanges, 4).Equals("r", StringComparison.OrdinalIgnoreCase));
 
-    private static bool LooksLikeTruncatedFrame(IReadOnlyList<string> tokens) =>
-        tokens.Count >= 4 &&
-        double.TryParse(tokens[0], NumberStyles.Float, CultureInfo.InvariantCulture, out _) &&
-        int.TryParse(tokens[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var channel) &&
+    private static bool LooksLikeTruncatedFrame(
+        ReadOnlySpan<char> line,
+        ReadOnlySpan<Range> tokenRanges,
+        int tokenCount) =>
+        tokenCount >= 4 &&
+        double.TryParse(
+            GetToken(line, tokenRanges, 0),
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture,
+            out _) &&
+        int.TryParse(
+            GetToken(line, tokenRanges, 1),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out var channel) &&
         channel >= 1 &&
-        IsPotentialCanId(tokens[2]) &&
-        IsDirection(tokens[3]);
+        IsPotentialCanId(GetToken(line, tokenRanges, 2)) &&
+        IsDirection(GetToken(line, tokenRanges, 3));
 
-    private static bool IsDirection(string value) =>
+    private static bool IsDirection(ReadOnlySpan<char> value) =>
         value.Equals("Rx", StringComparison.OrdinalIgnoreCase) ||
         value.Equals("Tx", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsPotentialCanId(string value)
+    private static bool IsPotentialCanId(ReadOnlySpan<char> value)
     {
-        var normalized = value.EndsWith('x') || value.EndsWith('X')
+        var normalized = value.EndsWith("x", StringComparison.OrdinalIgnoreCase)
             ? value[..^1]
             : value;
         return uint.TryParse(
@@ -225,10 +268,15 @@ public sealed class AscLogFrameParser : ILogFrameParser
             id <= 0x1FFFFFFF;
     }
 
-    private static uint ParseId(string value, out CanFrameFormat format, out bool inferred)
+    private static uint ParseId(
+        ReadOnlySpan<char> value,
+        out CanFrameFormat format,
+        out bool inferred)
     {
         var normalized = value;
-        var explicitlyExtended = normalized.EndsWith('x') || normalized.EndsWith('X');
+        var explicitlyExtended = normalized.EndsWith(
+            "x",
+            StringComparison.OrdinalIgnoreCase);
         if (explicitlyExtended)
         {
             normalized = normalized[..^1];
@@ -246,6 +294,56 @@ public sealed class AscLogFrameParser : ILogFrameParser
         inferred = !explicitlyExtended && id > 0x7FF;
         return id;
     }
+
+    private static int SplitWhitespace(
+        ReadOnlySpan<char> line,
+        Span<Range> tokenRanges,
+        out bool containsErrorFrame)
+    {
+        var count = 0;
+        var index = 0;
+        containsErrorFrame = false;
+        while (index < line.Length)
+        {
+            while (index < line.Length && char.IsWhiteSpace(line[index]))
+            {
+                index++;
+            }
+
+            if (index >= line.Length)
+            {
+                break;
+            }
+
+            var start = index;
+            while (index < line.Length && !char.IsWhiteSpace(line[index]))
+            {
+                index++;
+            }
+
+            if (line[start..index].Equals(
+                    "ErrorFrame",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                containsErrorFrame = true;
+            }
+
+            if (count < tokenRanges.Length)
+            {
+                tokenRanges[count] = start..index;
+            }
+
+            count++;
+        }
+
+        return count;
+    }
+
+    private static ReadOnlySpan<char> GetToken(
+        ReadOnlySpan<char> line,
+        ReadOnlySpan<Range> tokenRanges,
+        int index) =>
+        line[tokenRanges[index]];
 
     private static void ValidateArguments(
         LogParseRequest request,

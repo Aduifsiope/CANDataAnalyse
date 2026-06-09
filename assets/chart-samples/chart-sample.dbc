@@ -1,0 +1,9 @@
+VERSION ""
+NS_ :
+BS_:
+BU_: ECU
+VAL_TABLE_ DriveState 0 "Off" 1 "Ready" 2 "Fault";
+BO_ 291 ValidationMessage: 8 ECU
+ SG_ VehicleSpeed : 0|16@1+ (0.1,0) [0|6553.5] "km/h" ECU
+ SG_ CoolantTemperature : 16|8@1+ (1,-40) [-40|215] "degC" ECU
+ SG_ DriveState : 24|8@1+ (1,0) [0|2] "" ECU

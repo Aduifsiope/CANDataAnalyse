@@ -81,6 +81,7 @@ public sealed class SelectedSignalFrameDecoder
 
             series.Timestamps.Add(frame.TimestampSeconds);
             series.Values.Add(decoded.PhysicalValue.Value);
+            series.RawValues.Add(decoded.RawValue);
         }
     }
 
@@ -90,7 +91,8 @@ public sealed class SelectedSignalFrameDecoder
             .Select(series => new SignalTimeSeries(
                 series.Selection,
                 series.Timestamps,
-                series.Values))
+                series.Values,
+                series.RawValues))
             .ToArray();
         var missing = snapshots
             .Where(series => series.Values.Count == 0)
@@ -143,5 +145,7 @@ public sealed class SelectedSignalFrameDecoder
         public List<double> Timestamps { get; } = new();
 
         public List<double> Values { get; } = new();
+
+        public List<long?> RawValues { get; } = new();
     }
 }

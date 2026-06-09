@@ -1,0 +1,64 @@
+<Window x:Class="CanDataAnalyse.ChartDemo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:charting="clr-namespace:CanDataAnalyse.App.Charting;assembly=CanDataAnalyse.App"
+        Title="CAN 曲线模块验收"
+        WindowStartupLocation="CenterScreen"
+        Width="900"
+        Height="500"
+        MinWidth="720"
+        MinHeight="460"
+        Background="#F4F6F8">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Background="#FFFFFF"
+                BorderBrush="#D7DEE6"
+                BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="里程碑 6 曲线模块"
+                               FontSize="17"
+                               FontWeight="SemiBold"
+                               Foreground="#0F172A" />
+                    <TextBlock x:Name="SampleSummaryText"
+                               Foreground="#64748B"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <ComboBox x:Name="SampleSourceSelector"
+                              Width="130"
+                              SelectedIndex="0"
+                              SelectionChanged="SampleSourceSelector_SelectionChanged">
+                        <ComboBoxItem Content="ASC 正确性样例" Tag="asc" />
+                        <ComboBoxItem Content="CSV 正确性样例" Tag="csv" />
+                        <ComboBoxItem Content="乱序诊断样例" Tag="diagnostic" />
+                        <ComboBoxItem Content="百万点性能样例" Tag="performance" />
+                    </ComboBox>
+                    <TextBlock x:Name="LoadStatusText"
+                               Margin="12,0,0,0"
+                               VerticalAlignment="Center"
+                               Foreground="#475569" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1"
+                Margin="12"
+                Background="#FFFFFF"
+                BorderBrush="#D7DEE6"
+                BorderThickness="1">
+            <charting:ChartWorkspaceControl x:Name="ChartWorkspace" />
+        </Border>
+    </Grid>
+</Window>
