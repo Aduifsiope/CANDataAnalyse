@@ -92,18 +92,11 @@
                         IsEnabled="False"
                         Click="CancelGeneration_Click" />
                 <Separator />
-                <Button x:Name="OpenProjectButton"
-                        Content="打开工程"
-                        Padding="12,4"
-                        IsEnabled="False" />
-                <Button x:Name="SaveProjectButton"
-                        Content="保存工程"
-                        Padding="12,4"
-                        IsEnabled="False" />
                 <Button x:Name="ExportPngButton"
                         Content="导出 PNG"
                         Padding="12,4"
-                        IsEnabled="False" />
+                        IsEnabled="False"
+                        Click="ExportPng_Click" />
             </ToolBar>
         </ToolBarTray>
 

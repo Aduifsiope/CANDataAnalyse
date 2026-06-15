@@ -146,6 +146,35 @@ public sealed class ScottPlotChartAdapter
         _plotControl.Refresh();
     }
 
+    public void SavePng(string path, int width, int height)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+
+        var cursorVisibility = _crosshairs.ToDictionary(
+            item => item.Key,
+            item => item.Value.IsVisible);
+        try
+        {
+            foreach (var crosshair in _crosshairs.Values)
+            {
+                crosshair.IsVisible = false;
+            }
+
+            _plotControl.Multiplot.SavePng(path, width, height);
+        }
+        finally
+        {
+            foreach (var (plot, isVisible) in cursorVisibility)
+            {
+                _crosshairs[plot].IsVisible = isVisible;
+            }
+
+            _plotControl.Refresh();
+        }
+    }
+
     private void RenderOverlay(
         ChartRenderSnapshot snapshot,
         ChartWorkspaceViewport viewport,

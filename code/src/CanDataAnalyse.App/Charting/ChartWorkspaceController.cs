@@ -11,6 +11,11 @@ public sealed class ChartWorkspaceController
 
     public ChartDisplayMode Mode { get; private set; } = ChartDisplayMode.Overlay;
 
+    public bool HasVisibleSeries =>
+        _sources.Any(source =>
+            IsVisible(source.Key) &&
+            source.ValidationDiagnostic is null);
+
     public IReadOnlyList<ChartLegendItem> LegendItems
     {
         get

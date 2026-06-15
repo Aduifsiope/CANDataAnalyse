@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
+using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
 using ScottPlot;
@@ -42,6 +44,14 @@ public partial class ChartWorkspaceControl : UserControl
     public IReadOnlyList<ChartSeriesDiagnostic> Diagnostics { get; private set; } =
         Array.Empty<ChartSeriesDiagnostic>();
 
+    public event EventHandler? ExportAvailabilityChanged;
+
+    public bool HasVisibleSeries => _controller.HasVisibleSeries;
+
+    public Size PlotPixelSize => PngExportPixelSize.Calculate(
+        new Size(PlotControl.ActualWidth, PlotControl.ActualHeight),
+        VisualTreeHelper.GetDpi(PlotControl));
+
     public void SetSources(IEnumerable<ChartSeriesSource> sources)
     {
         _controller.SetSources(sources);
@@ -50,6 +60,8 @@ public partial class ChartWorkspaceControl : UserControl
         {
             ResetAndRender();
         }
+
+        ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void SetMode(ChartDisplayMode mode)
@@ -61,6 +73,22 @@ public partial class ChartWorkspaceControl : UserControl
         {
             RenderCurrentViewport(preserveYRanges: false);
         }
+    }
+
+    public void ExportPng(string path, PngExportOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!HasVisibleSeries)
+        {
+            throw new InvalidOperationException("当前没有可导出的可见曲线。");
+        }
+
+        if (_adapter is null)
+        {
+            throw new InvalidOperationException("曲线控件尚未完成初始化。");
+        }
+
+        _adapter.SavePng(path, options.Width, options.Height);
     }
 
     private void ChartWorkspaceControl_Loaded(object sender, RoutedEventArgs e)
@@ -100,6 +128,7 @@ public partial class ChartWorkspaceControl : UserControl
         _controller.ToggleVisibility(item.Key);
         RefreshSignalItems(resetValues: false);
         ResetAndRender();
+        ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ResetView_Click(object sender, RoutedEventArgs e) => ResetAndRender();

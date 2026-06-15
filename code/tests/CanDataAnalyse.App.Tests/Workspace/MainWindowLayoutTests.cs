@@ -6,6 +6,10 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Charting;
+using CanDataAnalyse.App.Exporting;
+using CanDataAnalyse.Core.Charting;
+using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.SignalDecoding;
 
 namespace CanDataAnalyse.App.Tests.Workspace;
 
@@ -22,11 +26,15 @@ public sealed class MainWindowLayoutTests
             Assert.That(GetField<TreeView>(window, "SignalTree"), Is.Not.Null);
             Assert.That(GetField<ChartWorkspaceControl>(window, "ChartWorkspace"), Is.Not.Null);
             Assert.That(
-                GetField<Button>(window, "OpenProjectButton").IsEnabled,
-                Is.False);
+                typeof(MainWindow).GetField(
+                    "OpenProjectButton",
+                    BindingFlags.Instance | BindingFlags.NonPublic),
+                Is.Null);
             Assert.That(
-                GetField<Button>(window, "SaveProjectButton").IsEnabled,
-                Is.False);
+                typeof(MainWindow).GetField(
+                    "SaveProjectButton",
+                    BindingFlags.Instance | BindingFlags.NonPublic),
+                Is.Null);
             Assert.That(
                 GetField<Button>(window, "ExportPngButton").IsEnabled,
                 Is.False);
@@ -36,6 +44,41 @@ public sealed class MainWindowLayoutTests
                     BindingFlags.Instance | BindingFlags.NonPublic),
                 Is.Null);
             Assert.That(FindText(window, "曲线分析"), Is.False);
+        });
+    }
+
+    [Test]
+    public void ExportButtonTracksChartSourcesAndGenerationState()
+    {
+        var window = new MainWindow();
+        var chart = GetField<ChartWorkspaceControl>(window, "ChartWorkspace");
+        var exportButton = GetField<Button>(window, "ExportPngButton");
+
+        chart.SetSources(new[] { Source() });
+        var enabledWithSeries = exportButton.IsEnabled;
+
+        typeof(MainWindow)
+            .GetMethod(
+                "SetGeneratingState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, new object[] { true });
+        var disabledWhileGenerating = !exportButton.IsEnabled;
+
+        typeof(MainWindow)
+            .GetMethod(
+                "SetGeneratingState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, new object[] { false });
+        var reenabledAfterGeneration = exportButton.IsEnabled;
+
+        chart.SetSources(Array.Empty<ChartSeriesSource>());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(enabledWithSeries, Is.True);
+            Assert.That(disabledWhileGenerating, Is.True);
+            Assert.That(reenabledAfterGeneration, Is.True);
+            Assert.That(exportButton.IsEnabled, Is.False);
         });
     }
 
@@ -93,6 +136,7 @@ public sealed class MainWindowLayoutTests
     {
         var mainWindow = new MainWindow();
         var templateWindow = new CsvTemplateEditorWindow();
+        var exportWindow = new PngExportWindow(new Size(1280, 720));
         var selectionWindow = new CsvTemplateSelectionWindow(
             new CsvTemplateLibrary(Path.Combine(
                 Path.GetTempPath(),
@@ -103,8 +147,26 @@ public sealed class MainWindowLayoutTests
         {
             Assert.That(mainWindow.Icon, Is.Not.Null);
             Assert.That(templateWindow.Icon, Is.Not.Null);
+            Assert.That(exportWindow.Icon, Is.Not.Null);
             Assert.That(selectionWindow.Icon, Is.Not.Null);
         });
+    }
+
+    private static ChartSeriesSource Source()
+    {
+        var signal = new SelectedSignal(
+            0x100,
+            CanFrameFormat.Standard,
+            "Message",
+            "Signal",
+            "unit",
+            "#2563EB",
+            true);
+        return new ChartSeriesSource(
+            new SignalTimeSeries(
+                signal,
+                new[] { 0d, 1d },
+                new[] { 1d, 2d }));
     }
 
     private static T GetField<T>(MainWindow window, string name)

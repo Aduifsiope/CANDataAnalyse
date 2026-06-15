@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using CanDataAnalyse.App.CsvTemplates;
+using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.App.Workspace;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.CsvTemplates;
@@ -20,12 +21,16 @@ public partial class MainWindow : Window
     private readonly CsvTemplateLibrary _templateLibrary = new();
     private readonly IDbcParser _dbcParser = new DbcParserLibAdapter();
     private CancellationTokenSource? _generationCancellation;
+    private bool _isGenerating;
 
     public MainWindow()
     {
         InitializeComponent();
         SignalTree.ItemsSource = _controller.VisibleMessages;
+        ChartWorkspace.ExportAvailabilityChanged +=
+            (_, _) => RefreshExportAvailability();
         Closing += (_, _) => _generationCancellation?.Cancel();
+        RefreshExportAvailability();
     }
 
     private void OpenDbc_Click(object sender, RoutedEventArgs e)
@@ -195,6 +200,64 @@ public partial class MainWindow : Window
         _generationCancellation?.Cancel();
     }
 
+    private void ExportPng_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ChartWorkspace.HasVisibleSeries)
+        {
+            ShowBlockingError("无法导出 PNG", "当前没有可导出的可见曲线。");
+            RefreshExportAvailability();
+            return;
+        }
+
+        var optionsWindow = new PngExportWindow(ChartWorkspace.PlotPixelSize)
+        {
+            Owner = this
+        };
+        if (optionsWindow.ShowDialog() != true ||
+            optionsWindow.SelectedOptions is null)
+        {
+            return;
+        }
+
+        var defaults = PngExportFileDefaults.Create(
+            _controller.LogPath,
+            DateTimeOffset.Now);
+        var dialog = new SaveFileDialog
+        {
+            Title = "导出曲线 PNG",
+            Filter = "PNG 图片 (*.png)|*.png",
+            DefaultExt = ".png",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = defaults.FileName
+        };
+        if (defaults.InitialDirectory is not null)
+        {
+            dialog.InitialDirectory = defaults.InitialDirectory;
+        }
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            ChartWorkspace.ExportPng(
+                dialog.FileName,
+                optionsWindow.SelectedOptions);
+            DiagnosticSummaryText.Text =
+                $"PNG 已导出：{dialog.FileName}";
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or
+            ArgumentException or InvalidOperationException or
+            NotSupportedException)
+        {
+            ShowBlockingError("PNG 导出失败", exception.Message);
+        }
+    }
+
     private void SignalSearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         _controller.ApplySearch(SignalSearchBox.Text);
@@ -261,12 +324,18 @@ public partial class MainWindow : Window
 
     private void SetGeneratingState(bool isGenerating)
     {
+        _isGenerating = isGenerating;
         OpenDbcButton.IsEnabled = !isGenerating;
         OpenLogButton.IsEnabled = !isGenerating;
         CsvTemplateButton.IsEnabled = !isGenerating;
         GenerateChartButton.IsEnabled = !isGenerating;
         CancelGenerationButton.IsEnabled = isGenerating;
+        RefreshExportAvailability();
     }
+
+    private void RefreshExportAvailability() =>
+        ExportPngButton.IsEnabled =
+            !_isGenerating && ChartWorkspace.HasVisibleSeries;
 
     private bool TrySelectTemplate(
         out CsvTemplate? template,
