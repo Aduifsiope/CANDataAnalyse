@@ -32,7 +32,7 @@
 
 ### Task 4: V2 WPF workspace
 
-- [ ] Add WPF structure tests for the two-column layout, absent selected-signal panel, virtualized tree, disabled milestone 8 commands, and chart binding.
+- [ ] Add WPF structure tests for the two-column layout, absent selected-signal panel, virtualized tree, disabled PNG export command, and chart binding. Do not add project open/save commands.
 - [ ] Replace the current parsing skeleton with the V2 toolbar, signal tree, splitter, chart workspace, progress, and diagnostics.
 - [ ] Bind search, checkboxes, clear selection, mode switching, generate, and cancel actions.
 - [ ] Keep stacked subplot DataRects aligned within one pixel across varying Y-axis label widths and all viewport interactions.
