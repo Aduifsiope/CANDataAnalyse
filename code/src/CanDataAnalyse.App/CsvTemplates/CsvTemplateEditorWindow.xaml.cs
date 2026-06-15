@@ -9,7 +9,7 @@ namespace CanDataAnalyse.App.CsvTemplates;
 
 public partial class CsvTemplateEditorWindow : Window
 {
-    private readonly CsvTemplateSerializer _serializer = new();
+    private readonly CsvTemplateLibrary _templateLibrary;
     private readonly CsvPreviewParser _previewParser = new();
     private readonly ObservableCollection<CsvPreviewRowViewModel> _previewRows = new();
     private readonly ObservableCollection<CsvPreviewFailure> _failures = new();
@@ -17,9 +17,10 @@ public partial class CsvTemplateEditorWindow : Window
     private string? _csvPath;
     private TextBox[] _dataColumnTextBoxes = Array.Empty<TextBox>();
 
-    public CsvTemplateEditorWindow()
+    public CsvTemplateEditorWindow(CsvTemplateLibrary? templateLibrary = null)
     {
         InitializeComponent();
+        _templateLibrary = templateLibrary ?? new CsvTemplateLibrary();
         EncodingComboBox.ItemsSource = Choices(
             ("UTF-8", CsvFileEncoding.Utf8),
             ("GBK", CsvFileEncoding.Gbk));
@@ -60,6 +61,8 @@ public partial class CsvTemplateEditorWindow : Window
         StatusText.Text = "已加载当前 CSV 内置模板。";
     }
 
+    public string? LastSavedTemplatePath { get; private set; }
+
     private void NewTemplate_Click(object sender, RoutedEventArgs e)
     {
         var template = CsvTemplate.CreateCurrentSampleTemplate() with
@@ -81,26 +84,20 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void OpenTemplate_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        var dialog = new CsvTemplateSelectionWindow(_templateLibrary)
         {
-            Filter = "CAN CSV 模板 (*.cantemplate.json)|*.cantemplate.json|JSON 文件 (*.json)|*.json",
-            CheckFileExists = true
+            Owner = this
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog() != true ||
+            dialog.SelectedTemplate is null ||
+            dialog.SelectedTemplatePath is null)
         {
             return;
         }
 
-        try
-        {
-            LoadTemplate(_serializer.Load(dialog.FileName), dialog.FileName);
-            ClearPreview();
-            StatusText.Text = $"已打开模板：{dialog.FileName}";
-        }
-        catch (Exception exception)
-        {
-            ShowBlockingError("打开模板失败", exception);
-        }
+        LoadTemplate(dialog.SelectedTemplate, dialog.SelectedTemplatePath);
+        ClearPreview();
+        StatusText.Text = $"已打开模板：{dialog.SelectedTemplatePath}";
     }
 
     private void SaveTemplate_Click(object sender, RoutedEventArgs e)
@@ -111,7 +108,7 @@ public partial class CsvTemplateEditorWindow : Window
             return;
         }
 
-        SaveTemplate(_currentTemplatePath);
+        SaveTemplate(Path.GetFileName(_currentTemplatePath));
     }
 
     private void SaveAsTemplate_Click(object sender, RoutedEventArgs e)
@@ -127,14 +124,11 @@ public partial class CsvTemplateEditorWindow : Window
             return;
         }
 
-        var dialog = new SaveFileDialog
+        var dialog = new CsvTemplateFileNameWindow(SanitizeFileName(template.Name))
         {
-            Filter = "CAN CSV 模板 (*.cantemplate.json)|*.cantemplate.json",
-            DefaultExt = ".cantemplate.json",
-            AddExtension = true,
-            FileName = SanitizeFileName(template.Name)
+            Owner = this
         };
-        if (dialog.ShowDialog(this) == true)
+        if (dialog.ShowDialog() == true)
         {
             SaveTemplate(dialog.FileName);
         }
@@ -195,12 +189,15 @@ public partial class CsvTemplateEditorWindow : Window
         }
     }
 
-    private void SaveTemplate(string filePath)
+    private void SaveTemplate(string fileName)
     {
         try
         {
-            _serializer.Save(filePath, CreateTemplateFromEditor());
+            var filePath = _templateLibrary.Save(
+                fileName,
+                CreateTemplateFromEditor());
             _currentTemplatePath = filePath;
+            LastSavedTemplatePath = filePath;
             StatusText.Text = $"模板已保存：{filePath}";
         }
         catch (Exception exception)
@@ -335,8 +332,11 @@ public partial class CsvTemplateEditorWindow : Window
     private static string SanitizeFileName(string name)
     {
         var invalidCharacters = Path.GetInvalidFileNameChars();
-        var safeName = new string(name.Select(character => invalidCharacters.Contains(character) ? '_' : character).ToArray());
-        return $"{safeName}.cantemplate.json";
+        var safeName = new string(name.Select(
+            character => character == '.' || invalidCharacters.Contains(character)
+                ? '_'
+                : character).ToArray());
+        return $"{safeName}.cantemplate";
     }
 
     private void ShowBlockingError(string title, Exception exception)

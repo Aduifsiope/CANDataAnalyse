@@ -15,6 +15,7 @@ public sealed record ChartSeriesSource
         ValueDescriptions = Array.AsReadOnly(
             (valueDescriptions ?? Array.Empty<CanValueDescription>()).ToArray());
         ValidationDiagnostic = ChartSeriesValidator.Validate(series);
+        Statistics = ChartSeriesStatistics.Calculate(series.Values);
     }
 
     public SignalTimeSeries Series { get; }
@@ -24,4 +25,6 @@ public sealed record ChartSeriesSource
     public IReadOnlyList<CanValueDescription> ValueDescriptions { get; }
 
     public ChartSeriesDiagnostic? ValidationDiagnostic { get; }
+
+    public ChartSeriesStatistics Statistics { get; }
 }

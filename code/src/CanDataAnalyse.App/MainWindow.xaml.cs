@@ -1,8 +1,13 @@
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using CanDataAnalyse.App.CsvTemplates;
+using CanDataAnalyse.App.Workspace;
+using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.CsvTemplates;
+using CanDataAnalyse.Core.Dbc;
+using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
 using Microsoft.Win32;
 
@@ -10,25 +15,50 @@ namespace CanDataAnalyse.App;
 
 public partial class MainWindow : Window
 {
+    private readonly MainWorkspaceController _controller = new();
     private readonly CsvTemplateSerializer _templateSerializer = new();
-    private string? _logPath;
-    private string? _csvTemplatePath;
-    private CsvTemplate? _csvTemplate;
-    private CancellationTokenSource? _parseCancellation;
+    private readonly CsvTemplateLibrary _templateLibrary = new();
+    private readonly IDbcParser _dbcParser = new DbcParserLibAdapter();
+    private CancellationTokenSource? _generationCancellation;
 
     public MainWindow()
     {
         InitializeComponent();
-        Closing += (_, _) => _parseCancellation?.Cancel();
+        SignalTree.ItemsSource = _controller.VisibleMessages;
+        Closing += (_, _) => _generationCancellation?.Cancel();
     }
 
-    private void CsvTemplate_Click(object sender, RoutedEventArgs e)
+    private void OpenDbc_Click(object sender, RoutedEventArgs e)
     {
-        var editor = new CsvTemplateEditorWindow
+        var dialog = new OpenFileDialog
         {
-            Owner = this
+            Title = "选择 DBC 文件",
+            Filter = "DBC 文件 (*.dbc)|*.dbc",
+            CheckFileExists = true
         };
-        editor.ShowDialog();
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        var result = _controller.LoadDatabase(
+            dialog.FileName,
+            _dbcParser.ParseFile(dialog.FileName));
+        if (!result.IsSuccess)
+        {
+            ShowBlockingError("DBC 加载失败", result.ErrorMessage!);
+            return;
+        }
+
+        RefreshSignalTree();
+        DatabaseSummaryText.Text =
+            $"{_controller.Messages.Count} 个报文 · " +
+            $"{_controller.Messages.Sum(message => message.Signals.Count)} 个信号";
+        DiagnosticSummaryText.Text = result.WarningCount == 0
+            ? "DBC 加载完成。"
+            : $"DBC 加载完成，包含 {result.WarningCount} 个警告。";
+        RefreshFileStatus();
+        ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
     }
 
     private void OpenLog_Click(object sender, RoutedEventArgs e)
@@ -44,151 +74,229 @@ public partial class MainWindow : Window
             return;
         }
 
-        CsvTemplate? selectedTemplate = null;
-        string? selectedTemplatePath = null;
-        if (Path.GetExtension(logDialog.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase))
+        CsvTemplate? template = null;
+        string? templatePath = null;
+        if (Path.GetExtension(logDialog.FileName)
+            .Equals(".csv", StringComparison.OrdinalIgnoreCase))
         {
-            var templateDialog = new OpenFileDialog
+            if (!TrySelectTemplate(out template, out templatePath))
             {
-                Title = "选择 CSV 模板",
-                Filter = "CAN CSV 模板 (*.cantemplate.json)|*.cantemplate.json|JSON 文件 (*.json)|*.json",
-                CheckFileExists = true,
-                InitialDirectory = Path.GetDirectoryName(logDialog.FileName)
-            };
-            if (templateDialog.ShowDialog(this) != true)
-            {
-                return;
-            }
-
-            try
-            {
-                selectedTemplate = _templateSerializer.Load(templateDialog.FileName);
-                selectedTemplatePath = templateDialog.FileName;
-            }
-            catch (Exception exception) when (
-                exception is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                MessageBox.Show(
-                    this,
-                    exception.Message,
-                    "CSV 模板加载失败",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
                 return;
             }
         }
 
-        _logPath = logDialog.FileName;
-        _csvTemplate = selectedTemplate;
-        _csvTemplatePath = selectedTemplatePath;
-        ParseLogButton.IsEnabled = true;
-        ParseProgressBar.Value = 0;
-        DiagnosticSummaryText.Text = "数据帧: 0    错误行: 0    跳过: 0";
+        _controller.SetLog(logDialog.FileName, template, templatePath);
+        ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+        GenerationProgressBar.Value = 0;
         ProgressDetailText.Text = "0%    0 行    0 B / 0 B";
-        ParseStatusText.Text = "日志已选择，等待解析。";
-        LogSelectionText.Text = selectedTemplatePath is null
-            ? $"日志: {Path.GetFileName(_logPath)}"
-            : $"日志: {Path.GetFileName(_logPath)}    模板: {Path.GetFileName(selectedTemplatePath)}";
+        DiagnosticSummaryText.Text = "日志已选择，等待生成曲线。";
+        RefreshFileStatus();
     }
 
-    private async void ParseLog_Click(object sender, RoutedEventArgs e)
+    private void CsvTemplate_Click(object sender, RoutedEventArgs e)
     {
-        if (_logPath is null || _parseCancellation is not null)
+        var editor = new CsvTemplateEditorWindow(_templateLibrary)
+        {
+            Owner = this
+        };
+        editor.ShowDialog();
+        if (editor.LastSavedTemplatePath is null)
         {
             return;
         }
 
-        _parseCancellation = new CancellationTokenSource();
-        SetParsingState(isParsing: true);
-        ParseStatusText.Text = "正在后台解析日志...";
-        DiagnosticSummaryText.Text = "数据帧: 0    错误行: 0    跳过: 0";
-        ParseProgressBar.Value = 0;
+        try
+        {
+            var template = _templateSerializer.Load(editor.LastSavedTemplatePath);
+            if (_controller.LogPath is not null &&
+                Path.GetExtension(_controller.LogPath)
+                    .Equals(".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                _controller.SetLog(
+                    _controller.LogPath,
+                    template,
+                    editor.LastSavedTemplatePath);
+                ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+            }
+
+            DiagnosticSummaryText.Text =
+                $"当前 CSV 模板：{Path.GetFileName(editor.LastSavedTemplatePath)}";
+            RefreshFileStatus();
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ShowBlockingError("CSV 模板加载失败", exception.Message);
+        }
+    }
+
+    private async void GenerateChart_Click(object sender, RoutedEventArgs e)
+    {
+        if (_generationCancellation is not null)
+        {
+            return;
+        }
+
+        _generationCancellation = new CancellationTokenSource();
+        SetGeneratingState(true);
+        GenerationProgressBar.Value = 0;
+        DiagnosticSummaryText.Text = "正在解析日志并解码信号...";
         var progress = new Progress<LogParseProgress>(UpdateProgress);
 
         try
         {
-            var parser = LogFrameParserFactory.Create(_logPath);
-            var request = new LogParseRequest(_logPath, _csvTemplate);
-            var cancellationToken = _parseCancellation.Token;
-            var summary = await Task.Run(
-                () => parser.ParseAsync(
-                    request,
-                    (_, _) => ValueTask.CompletedTask,
-                    progress,
-                    cancellationToken),
+            var cancellationToken = _generationCancellation.Token;
+            var result = await Task.Run(
+                () => _controller.GenerateAsync(progress, cancellationToken),
                 CancellationToken.None);
 
-            ShowSummary(summary);
+            if (result.ParseSummary.Status == LogParseStatus.Canceled)
+            {
+                ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+                DiagnosticSummaryText.Text = "已取消。";
+                GenerationProgressBar.Value = 0;
+                return;
+            }
+
+            ProgressDetailText.Text = "生成曲线";
+            ChartWorkspace.SetSources(result.Sources);
+            GenerationProgressBar.Value = 100;
+            ProgressDetailText.Text =
+                $"100%    {result.ParseSummary.TotalLines:N0} 行";
+            ShowGenerationSummary(result);
+        }
+        catch (InvalidOperationException exception)
+        {
+            ShowBlockingError("无法生成曲线", exception.Message);
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or ArgumentException or
-            InvalidDataException or DecoderFallbackException or NotSupportedException)
+            exception is IOException or UnauthorizedAccessException or
+            ArgumentException or InvalidDataException or DecoderFallbackException or
+            NotSupportedException)
         {
-            ParseProgressBar.Value = 0;
-            ProgressDetailText.Text = "解析失败";
-            ParseStatusText.Text = "日志解析失败。";
-            MessageBox.Show(
-                this,
-                exception.Message,
-                "日志解析失败",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            _controller.ClearGeneratedResult();
+            ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+            GenerationProgressBar.Value = 0;
+            DiagnosticSummaryText.Text = "曲线生成失败。";
+            ShowBlockingError("曲线生成失败", exception.Message);
         }
         finally
         {
-            _parseCancellation.Dispose();
-            _parseCancellation = null;
-            SetParsingState(isParsing: false);
+            _generationCancellation.Dispose();
+            _generationCancellation = null;
+            SetGeneratingState(false);
         }
     }
 
-    private void CancelParse_Click(object sender, RoutedEventArgs e)
+    private void CancelGeneration_Click(object sender, RoutedEventArgs e)
     {
-        if (_parseCancellation is null)
-        {
-            return;
-        }
+        CancelGenerationButton.IsEnabled = false;
+        DiagnosticSummaryText.Text = "正在取消...";
+        _generationCancellation?.Cancel();
+    }
 
-        CancelParseButton.IsEnabled = false;
-        ParseStatusText.Text = "正在取消...";
-        _parseCancellation.Cancel();
+    private void SignalSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _controller.ApplySearch(SignalSearchBox.Text);
+        RefreshSignalTree();
+    }
+
+    private void SignalSelection_Changed(object sender, RoutedEventArgs e) =>
+        RefreshSelectionCount();
+
+    private void ClearSelection_Click(object sender, RoutedEventArgs e)
+    {
+        _controller.ClearSelection();
+        RefreshSignalTree();
+        RefreshSelectionCount();
+    }
+
+    private void RefreshSignalTree()
+    {
+        SignalTree.ItemsSource = null;
+        SignalTree.ItemsSource = _controller.VisibleMessages;
+        RefreshSelectionCount();
+    }
+
+    private void RefreshSelectionCount() =>
+        SelectedSignalCountText.Text = $"已选 {_controller.SelectedSignals.Count}";
+
+    private void RefreshFileStatus()
+    {
+        var database = _controller.DatabasePath is null
+            ? "尚未选择"
+            : Path.GetFileName(_controller.DatabasePath);
+        var log = _controller.LogPath is null
+            ? "尚未选择"
+            : Path.GetFileName(_controller.LogPath);
+        var template = _controller.CsvTemplatePath is null
+            ? "不适用"
+            : Path.GetFileName(_controller.CsvTemplatePath);
+        FileStatusText.Text =
+            $"DBC: {database}    日志: {log}    模板: {template}";
     }
 
     private void UpdateProgress(LogParseProgress progress)
     {
-        ParseStatusText.Text = progress.Stage;
-        ParseProgressBar.Value = progress.Percent;
+        GenerationProgressBar.Value = progress.Percent;
+        DiagnosticSummaryText.Text = progress.Stage;
         ProgressDetailText.Text =
             $"{progress.Percent:F1}%    {progress.ProcessedLines:N0} 行    " +
             $"{FormatBytes(progress.ProcessedBytes)} / {FormatBytes(progress.TotalBytes)}";
     }
 
-    private void ShowSummary(LogParseSummary summary)
+    private void ShowGenerationSummary(WorkspaceGenerationResult result)
     {
-        var skipped = summary.IgnoredLines + summary.RemoteFrames;
+        var parse = result.ParseSummary;
+        var decoding = result.DecodingSummary;
         DiagnosticSummaryText.Text =
-            $"数据帧: {summary.DataFrames:N0}    错误行: {summary.ErrorLines:N0}    " +
-            $"跳过: {skipped:N0}    远程帧: {summary.RemoteFrames:N0}    " +
-            $"错误帧: {summary.ErrorFrames:N0}    时间警告: {summary.TimestampRegressions:N0}    " +
-            $"格式推断: {summary.InferredFrameFormats:N0}";
+            $"数据帧 {parse.DataFrames:N0}    错误行 {parse.ErrorLines:N0}    " +
+            $"跳过 {parse.IgnoredLines + parse.RemoteFrames:N0}    " +
+            $"远程帧 {parse.RemoteFrames:N0}    错误帧 {parse.ErrorFrames:N0}    " +
+            $"时间警告 {parse.TimestampRegressions:N0}    " +
+            $"未知 ID {decoding.UnknownFrameCount:N0}    " +
+            $"解码失败 {decoding.DecodeFailureCount:N0}    " +
+            $"未出现信号 {decoding.MissingSignals.Count:N0}";
+    }
 
-        if (summary.Status == LogParseStatus.Canceled)
+    private void SetGeneratingState(bool isGenerating)
+    {
+        OpenDbcButton.IsEnabled = !isGenerating;
+        OpenLogButton.IsEnabled = !isGenerating;
+        CsvTemplateButton.IsEnabled = !isGenerating;
+        GenerateChartButton.IsEnabled = !isGenerating;
+        CancelGenerationButton.IsEnabled = isGenerating;
+    }
+
+    private bool TrySelectTemplate(
+        out CsvTemplate? template,
+        out string? templatePath)
+    {
+        var dialog = new CsvTemplateSelectionWindow(_templateLibrary)
         {
-            ParseStatusText.Text = "已取消。";
-            return;
+            Owner = this
+        };
+        if (dialog.ShowDialog() != true ||
+            dialog.SelectedTemplate is null ||
+            dialog.SelectedTemplatePath is null)
+        {
+            template = null;
+            templatePath = null;
+            return false;
         }
 
-        ParseStatusText.Text = summary.IsPossiblyOutOfOrder
-            ? "解析完成，日志时间可能乱序。"
-            : "解析完成。";
+        template = dialog.SelectedTemplate;
+        templatePath = dialog.SelectedTemplatePath;
+        return true;
     }
 
-    private void SetParsingState(bool isParsing)
-    {
-        OpenLogButton.IsEnabled = !isParsing;
-        ParseLogButton.IsEnabled = !isParsing && _logPath is not null;
-        CancelParseButton.IsEnabled = isParsing;
-    }
+    private void ShowBlockingError(string title, string message) =>
+        MessageBox.Show(
+            this,
+            message,
+            title,
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
 
     private static string FormatBytes(long bytes)
     {

@@ -147,6 +147,27 @@ public sealed class ChartDisplayDataBuilderTests
         });
     }
 
+    [TestCase(100, true)]
+    [TestCase(101, false)]
+    public void MarkersRequireAboutTwelvePixelsPerVisibleSample(
+        int pointCount,
+        bool expected)
+    {
+        var timestamps = Enumerable.Range(0, pointCount)
+            .Select(index => (double)index)
+            .ToArray();
+        var source = Source(
+            "MarkerDensity",
+            timestamps,
+            timestamps);
+
+        var result = new ChartDisplayDataBuilder().Build(
+            new[] { source },
+            new ChartViewport(0, pointCount - 1, 1200));
+
+        Assert.That(result.Series.Single().ShowMarkers, Is.EqualTo(expected));
+    }
+
     [Test]
     public void MillionPointDisplayOutputScalesWithPixelWidth()
     {
@@ -301,6 +322,40 @@ public sealed class ChartDisplayDataBuilderTests
             Assert.That(sample.TimeText, Is.EqualTo("00:00:01.000"));
             Assert.That(sample.ValueText, Is.EqualTo("10"));
             Assert.That(sample.EnumText, Is.Null);
+        });
+    }
+
+    [Test]
+    public void SourceStatisticsUseOnlyRealSamples()
+    {
+        var source = Source(
+            "Statistics",
+            new[] { 0d, 1d, 5d },
+            new[] { 2d, 4d, 9d });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(source.Statistics.Count, Is.EqualTo(3));
+            Assert.That(source.Statistics.Minimum, Is.EqualTo(2d));
+            Assert.That(source.Statistics.Maximum, Is.EqualTo(9d));
+            Assert.That(source.Statistics.Average, Is.EqualTo(5d));
+        });
+    }
+
+    [Test]
+    public void EmptySourceStatisticsHaveNoNumericValues()
+    {
+        var source = Source(
+            "EmptyStatistics",
+            Array.Empty<double>(),
+            Array.Empty<double>());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(source.Statistics.Count, Is.Zero);
+            Assert.That(source.Statistics.Minimum, Is.Null);
+            Assert.That(source.Statistics.Maximum, Is.Null);
+            Assert.That(source.Statistics.Average, Is.Null);
         });
     }
 

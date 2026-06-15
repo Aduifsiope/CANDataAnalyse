@@ -235,6 +235,41 @@ public sealed class CsvPreviewParserTests
     }
 
     [Test]
+    public void ParseFileReadsFirstHundredRowsFromTemp2GbkSample()
+    {
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Name = "temp2",
+            Columns = new CsvColumnMappings(
+                Timestamp: 3,
+                CanId: 4,
+                Dlc: 7,
+                Data: null,
+                DataColumns: new[] { 8, 9, 10, 11, 12, 13, 14, 15 },
+                Direction: 2,
+                FrameFormat: 6,
+                FrameKind: 5),
+            DataFormat = CsvDataFormat.MultipleColumnsHexBytes
+        };
+
+        var result = new CsvPreviewParser().ParseFile(
+            FindRepositoryFile("assets", "temp2.csv"),
+            template,
+            100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.AttemptedRowCount, Is.EqualTo(100));
+            Assert.That(result.SuccessCount, Is.EqualTo(100));
+            Assert.That(result.FailureCount, Is.Zero);
+            Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(0x1801FFF4));
+            Assert.That(
+                result.Rows[0].Frame.Data,
+                Is.EqualTo(new byte[] { 0x11, 0x60, 0xA1, 0xAF, 0x16, 0x63, 0xF1, 0x7C }));
+        });
+    }
+
+    [Test]
     public void ParseFileDoesNotSkipFirstDataRowWhenThereIsNoHeader()
     {
         var path = WriteUtf8Csv("1,接收,13:01:27.906.0,0x241,标准帧,数据帧,0x01,48");

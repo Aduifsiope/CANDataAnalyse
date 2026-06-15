@@ -1,0 +1,1629 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: ALL BMS DSP TD MCU
+VAL_TABLE_ ASCLL 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "'" 95 "_" 94 "^" 93 "]" 92 "Description for the value '0x5C'" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" ;
+
+
+BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
+ SG_ chg_off_soc_min : 0|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ chg_off_soc_max : 0|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ sw_reset_req_Copy_1 : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ bike_type : 0|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ chg_off_soc_max : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2558915608 e2b_chg_mode_set: 8 Vector__XXX
+ SG_ mode : 0|8@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2560160792 e2b_chg_off_soc_set: 8 Vector__XXX
+ SG_ E2B_CHG_OFF_SOC_SET : 0|8@1+ (1,0) [0|255] "%" Vector__XXX
+
+BO_ 2558853108 b2a_ability: 8 Vector__XXX
+ SG_ charge_mode : 2|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ energy_recovery : 1|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ chg_off : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2558656500 b2a_sum_info3: 8 BMS
+ SG_ fcc : 16|16@1+ (1,0) [0|65535] "mah" Vector__XXX
+ SG_ soe : 0|16@1+ (1,0) [0|65535] "wh" Vector__XXX
+
+BO_ 2558787572 b2a_sum_info4: 8 BMS
+ SG_ design_v_max : 52|12@1+ (0.1,0) [0|0] "V" Vector__XXX
+ SG_ chg_mode : 48|4@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ chg_off_soc_min : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ chg_off_soc : 32|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ pwk_v : 24|8@1+ (0.1,0) [0|25.5] "V" Vector__XXX
+ SG_ hardware_alarm_case : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ power_off_case : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ power_on_case : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2551775215 m2d_run_info18h: 8 Vector__XXX
+ SG_ RegenerativeCurrent : 0|16@1+ (0.1,0) [0|6553.5] "A" Vector__XXX
+
+BO_ 2552371444 b2e_off_ack: 8 Vector__XXX
+ SG_ shutdown : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2552627188 b2a_heartbeat: 8 Vector__XXX
+ SG_ heartbeat : 3|32@1+ (1,0) [0|4294967295] "" Vector__XXX
+
+BO_ 2550398964 b2a_fault_info1: 8 Vector__XXX
+ SG_ bat_ov : 0|2@1+ (1,0) [0|3] " " Vector__XXX
+ SG_ bat_uv : 2|2@1+ (1,0) [0|3] " " Vector__XXX
+ SG_ cell_ov : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ cell_uv : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ cell_dv : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsg_oc : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ chg_oc : 12|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ rchg_oc : 14|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsg_ot : 16|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ chg_ot : 18|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsg_ut : 20|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ chg_ut : 22|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dt : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ sc : 26|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ afe_ov : 28|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ afe_uv : 30|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ afe_ot : 32|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ afe_ut : 34|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ afe_dsg_oc : 36|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ afe_chg_oc : 38|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ bal_ot : 40|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ chg_mos_ot : 42|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsg_mos_ot : 44|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ pdsg_mos_ot : 46|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ chg_mos_open : 48|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsg_mos_open : 50|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ pdsg_mos_open : 52|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ chg_mos_short : 54|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsg_mos_short : 56|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ pdsg_mos_short : 58|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ cell_ow : 60|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ afe_com_err : 62|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2550988788 b2a_chg_req: 8 Vector__XXX
+ SG_ current_req : 36|12@1+ (0.1,0) [0|409.5] "A" Vector__XXX
+ SG_ pack_chg_state : 48|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ chg_req_sts : 20|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ volt_req : 24|12@1+ (0.1,0) [0|409.5] "V" Vector__XXX
+ SG_ chg_volt_min : 10|10@1+ (0.1,0) [0|102.3] "V" Vector__XXX
+ SG_ chg_volt_max : 0|10@1+ (0.1,0) [0|102.3] "V" Vector__XXX
+
+BO_ 2550267896 c2a_chg_info: 8 Vector__XXX
+ SG_ max_dsg_cur : 52|10@1- (0.1,0) [0|102.3] "" Vector__XXX
+ SG_ output_volt : 24|12@1+ (0.1,0) [0|409.5] "V" Vector__XXX
+ SG_ chg_err_state : 48|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ output_current : 36|12@1+ (0.1,0) [0|409.5] "A" Vector__XXX
+ SG_ chg_sts : 20|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ chg_volt_min : 10|10@1+ (0.1,0) [0|102.3] "V" Vector__XXX
+ SG_ chg_volt_max : 0|10@1+ (0.1,0) [0|102.3] "V" Vector__XXX
+
+BO_ 2550857716 b2a_cell_info4: 8 Vector__XXX
+ SG_ cell13_bal_sts : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell13_volt : 1|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ reserved : 16|48@1+ (1,0) [0|16] "" Vector__XXX
+
+BO_ 2550792180 b2a_cell_info3: 8 Vector__XXX
+ SG_ cell9_bal_sts : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell9_volt : 1|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell10_bal_sts : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell10_volt : 17|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell11_bal_sts : 32|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell11_volt : 33|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell12_bal_sts : 48|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell12_volt : 49|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+
+BO_ 2550726644 b2a_cell_info2: 8 Vector__XXX
+ SG_ cell5_bal_sts : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell5_volt : 1|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell6_bal_sts : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell6_volt : 17|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell7_bal_sts : 32|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell7_volt : 33|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell8_bal_sts : 48|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell8_volt : 49|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+
+BO_ 2550661108 b2a_cell_info1: 8 Vector__XXX
+ SG_ cell1_bal_sts : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell1_volt : 1|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell2_bal_sts : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell2_volt : 17|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell3_bal_sts : 32|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell3_volt : 33|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+ SG_ cell4_bal_sts : 48|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ cell4_volt : 49|15@1+ (1,0) [0|5000] "mV" Vector__XXX
+
+BO_ 2550595572 b2a_bms_temp1: 8 Vector__XXX
+ SG_ dsg_mos_temp : 0|16@1+ (0.1,-50) [-50|254] "degr" Vector__XXX
+ SG_ chg_mos_temp : 16|16@1+ (0.1,-50) [-50|6503.5] "degr" Vector__XXX
+ SG_ bal_temp : 32|16@1+ (0.1,-50) [-50|6503.5] "degr" Vector__XXX
+ SG_ Reserved : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 2550530036 b2a_cell_temp1: 8 Vector__XXX
+ SG_ cell_temp1 : 0|16@1+ (0.1,-50) [-50|6503.5] "degr" Vector__XXX
+ SG_ cell_temp2 : 16|16@1+ (0.1,-50) [-50|6503.5] "degr" Vector__XXX
+ SG_ cell_temp3 : 32|16@1+ (0.1,-50) [-50|6503.5] "degr" Vector__XXX
+ SG_ cell_temp4 : 48|16@1+ (0.1,-50) [-50|6503.5] "degr" Vector__XXX
+
+BO_ 2550464500 b2a_fault_info2: 8 Vector__XXX
+ SG_ rtc_com_err : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ exflash_com_err : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ntc_open : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ntc_short : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ illegal_open : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ hw_ov : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ hw_ot : 12|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ hw_ut : 14|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ sf_err : 16|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ soc_low : 18|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ oc_fb : 20|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ mos_ntc_op : 22|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ mos_ntc_sc : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ reserved : 26|6@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ warning_code : 32|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ fault_code : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 2550267892 b2a_sum_info1: 8 BMS
+ SG_ sw_sts : 0|1@1+ (1,0) [0|1] ""  ALL
+ SG_ reserved : 1|3@1+ (0.1,0) [0|0.7] "pct"  ALL
+ SG_ work_sts : 4|4@1+ (1,0) [0|15] " "  ALL
+ SG_ soc : 8|10@1+ (0.1,0) [0|102.3] "pct"  ALL
+ SG_ soh : 18|10@1+ (0.1,0) [0|102.3] "pct"  ALL
+ SG_ pack_inner_volt : 28|12@1+ (0.1,0) [0|409.5] "V"  ALL
+ SG_ pack_output_volt : 40|12@1+ (0.1,0) [0|409.5] "V"  ALL
+ SG_ current : 52|12@1+ (0.1,-200) [-200|209.5] "A"  ALL
+
+BO_ 2550333428 b2a_sum_info2: 8 BMS
+ SG_ max_fault_level : 0|2@1+ (1,0) [0|3] "degr"  ALL
+ SG_ pdsg_mos_sts : 2|1@1+ (1,0) [0|1] ""  ALL
+ SG_ chg_mos_sts : 3|1@1+ (1,0) [0|1] ""  ALL
+ SG_ dsg_mos_sts : 4|4@1+ (1,0) [0|15] ""  ALL
+ SG_ cell_max_volt : 8|16@1+ (1,0) [0|65535] "mV"  ALL
+ SG_ cell_mint_volt : 24|16@1+ (1,0) [0|65535] "mV"  ALL
+ SG_ cell_max_temp : 40|12@1+ (0.1,-50) [-50|359.5] "degr"  ALL
+ SG_ cell_min_temp : 52|12@1+ (0.1,-50) [-50|359.5] "degr"  ALL
+
+BO_ 2550343924 b2d_fault_info1: 8 BMS
+ SG_ bat_ov : 0|2@1+ (1,0) [0|3] " "  DSP
+ SG_ bat_uv : 2|2@1+ (1,0) [0|3] " "  DSP
+ SG_ cell_ov : 4|2@1+ (1,0) [0|3] ""  DSP
+ SG_ cell_uv : 6|2@1+ (1,0) [0|3] ""  DSP
+ SG_ cell_dv : 8|2@1+ (1,0) [0|3] ""  DSP
+ SG_ dsg_oc : 10|2@1+ (1,0) [0|3] ""  DSP
+ SG_ chg_oc : 12|2@1+ (1,0) [0|3] ""  DSP
+ SG_ rchg_oc : 14|2@1+ (1,0) [0|3] ""  DSP
+ SG_ dsg_ot : 16|2@1+ (1,0) [0|3] ""  DSP
+ SG_ chg_ot : 18|2@1+ (1,0) [0|3] ""  DSP
+ SG_ dsg_ut : 20|2@1+ (1,0) [0|3] ""  DSP
+ SG_ chg_ut : 22|2@1+ (1,0) [0|3] ""  DSP
+ SG_ dt : 24|2@1+ (1,0) [0|3] ""  DSP
+ SG_ sc : 26|2@1+ (1,0) [0|3] ""  DSP
+ SG_ afe_ov : 28|2@1+ (1,0) [0|3] ""  DSP
+ SG_ afe_uv : 30|2@1+ (1,0) [0|3] ""  DSP
+ SG_ afe_ot : 32|2@1+ (1,0) [0|3] ""  DSP
+ SG_ afe_ut : 34|2@1+ (1,0) [0|3] ""  DSP
+ SG_ afe_dsg_oc : 36|2@1+ (1,0) [0|3] ""  DSP
+ SG_ afe_chg_oc : 38|2@1+ (1,0) [0|3] ""  DSP
+ SG_ bal_ot : 40|2@1+ (1,0) [0|3] ""  DSP
+ SG_ chg_mos_ot : 42|2@1+ (1,0) [0|3] ""  DSP
+ SG_ dsg_mos_ot : 44|2@1+ (1,0) [0|3] ""  DSP
+ SG_ pdsg_mos_ot : 46|2@1+ (1,0) [0|3] ""  DSP
+ SG_ chg_mos_open : 48|2@1+ (1,0) [0|3] ""  DSP
+ SG_ dsg_mos_open : 50|2@1+ (1,0) [0|3] ""  DSP
+ SG_ pdsg_mos_open : 52|2@1+ (1,0) [0|3] ""  DSP
+ SG_ chg_mos_short : 54|2@1+ (1,0) [0|3] ""  DSP
+ SG_ dsg_mos_short : 56|2@1+ (1,0) [0|3] ""  DSP
+ SG_ pdsg_mos_short : 58|2@1+ (1,0) [0|3] ""  DSP
+ SG_ cell_ow : 60|2@1+ (1,0) [0|3] ""  DSP
+ SG_ afe_com_err : 62|2@1+ (1,0) [0|3] ""  DSP
+
+BO_ 2550409460 b2d_fault_info2: 8 BMS
+ SG_ rtc_com_err : 0|2@1+ (1,0) [0|3] ""  DSP
+ SG_ exflash_com_err : 2|2@1+ (1,0) [0|3] ""  DSP
+ SG_ ntc_open : 4|2@1+ (1,0) [0|3] ""  DSP
+ SG_ ntc_short : 6|2@1+ (1,0) [0|3] ""  DSP
+ SG_ illegal_open : 8|2@1+ (1,0) [0|3] ""  DSP
+ SG_ hw_ov : 10|2@1+ (1,0) [0|3] ""  DSP
+ SG_ hw_ot : 12|2@1+ (1,0) [0|3] ""  DSP
+ SG_ hw_ut : 14|2@1+ (1,0) [0|3] ""  DSP
+ SG_ sf_err : 16|2@1+ (1,0) [0|3] ""  DSP
+ SG_ soc_low : 18|2@1+ (1,0) [0|3] ""  DSP
+ SG_ oc_fb : 20|2@1+ (1,0) [0|3] ""  DSP
+ SG_ mos_ntc_op : 22|2@1+ (1,0) [0|3] ""  DSP
+ SG_ mos_ntc_sc : 24|2@1+ (1,0) [0|3] ""  DSP
+ SG_ reserved : 26|6@1+ (1,0) [0|3] ""  DSP
+ SG_ warning_code : 32|16@1+ (1,0) [0|65535] ""  DSP
+ SG_ fault_code : 48|16@1+ (1,0) [0|65535] ""  DSP
+
+BO_ 2550474996 b2d_cell_temp1: 8 BMS
+ SG_ cell_temp1 : 0|16@1+ (0.1,-50) [-50|6503.5] "degr"  DSP
+ SG_ cell_temp2 : 16|16@1+ (0.1,-50) [-50|6503.5] "degr"  DSP
+ SG_ cell_temp3 : 32|16@1+ (0.1,-50) [-50|6503.5] "degr"  DSP
+ SG_ cell_temp4 : 48|16@1+ (0.1,-50) [-50|6503.5] "degr"  DSP
+
+BO_ 2550540532 b2d_bms_temp1: 8 BMS
+ SG_ dsg_mos_temp : 0|16@1+ (0.1,-50) [-50|254] "degr"  DSP
+ SG_ chg_mos_temp : 16|16@1+ (0.1,-50) [-50|6503.5] "degr"  DSP
+ SG_ bal_temp : 32|16@1+ (0.1,-50) [-50|6503.5] "degr"  DSP
+ SG_ Reserved : 48|16@1+ (1,0) [0|65535] ""  DSP
+
+BO_ 2550606068 b2d_cell_info1: 8 BMS
+ SG_ cell1_bal_sts : 0|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell1_volt : 1|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell2_bal_sts : 16|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell2_volt : 17|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell3_bal_sts : 32|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell3_volt : 33|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell4_bal_sts : 48|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell4_volt : 49|15@1+ (1,0) [0|5000] "mV"  DSP
+
+BO_ 2550671604 b2d_cell_info2: 8 BMS
+ SG_ cell5_bal_sts : 0|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell5_volt : 1|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell6_bal_sts : 16|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell6_volt : 17|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell7_bal_sts : 32|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell7_volt : 33|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell8_bal_sts : 48|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell8_volt : 49|15@1+ (1,0) [0|5000] "mV"  DSP
+
+BO_ 2550737140 b2d_cell_info3: 8 BMS
+ SG_ cell9_bal_sts : 0|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell9_volt : 1|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell10_bal_sts : 16|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell10_volt : 17|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell11_bal_sts : 32|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell11_volt : 33|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ cell12_bal_sts : 48|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell12_volt : 49|15@1+ (1,0) [0|5000] "mV"  DSP
+
+BO_ 2550802676 b2d_cell_info4: 8 BMS
+ SG_ cell13_bal_sts : 0|1@1+ (1,0) [0|1] ""  DSP
+ SG_ cell13_volt : 1|15@1+ (1,0) [0|5000] "mV"  DSP
+ SG_ reserved : 16|48@1+ (1,0) [0|16] ""  DSP
+
+BO_ 2550923252 b2m_sop: 8 BMS
+ SG_ max_cont_dsg_cur : 0|16@1+ (0.1,0) [0|50] ""  ALL
+ SG_ max_pulse_dsg_cur : 16|16@1+ (0.1,0) [0|16] "A"  ALL
+ SG_ max_pulse_rechg_cur : 32|16@1+ (0.1,0) [0|90] "A"  ALL
+ SG_ repower : 48|16@1+ (0.01,0) [0|100] "%"  ALL
+
+BO_ 2555312628 b2t_calib1_ack: 8 BMS
+ SG_ fun_code : 0|8@1+ (1,0) [0|90] ""  TD
+ SG_ regs_addr : 8|16@1+ (1,0) [0|90] ""  TD
+ SG_ regs_num : 24|8@1+ (1,0) [0|90] ""  TD
+ SG_ reg1_data : 32|16@1+ (1,0) [0|90] ""  TD
+ SG_ reg2_data : 48|16@1+ (1,0) [0|90] ""  TD
+
+BO_ 2550212847 m2d_run_info1: 8 MCU
+ SG_ mcu1_sw_sts : 0|1@1+ (1,0) [0|1] ""  DSP
+ SG_ mcu2_sw_sts : 1|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Reserved : 2|2@1+ (1,0) [0|3] ""  DSP
+ SG_ motor_sts : 4|4@1+ (1,0) [0|15] ""  DSP
+ SG_ motor_fault_lvl : 8|2@1+ (1,0) [0|3] ""  DSP
+ SG_ torque_ratio : 10|8@1+ (1,0) [0|255] "%"  DSP
+ SG_ power_ratio : 18|8@1+ (1,0) [0|255] "%"  DSP
+ SG_ motor_torque : 26|14@1+ (0.1,0) [0|1638.3] "NM"  DSP
+ SG_ motor_volt : 40|12@1+ (0.1,0) [0|409.5] "V"  DSP
+ SG_ motor_cur : 52|12@1+ (0.1,-200) [-200|209.5] "A"  DSP
+
+BO_ 2550278383 m2d_run_info2: 8 MCU
+ SG_ mos_H_shot_err : 0|1@1+ (1,0) [0|1] ""  DSP
+ SG_ mos_L_shot_err : 1|1@1+ (1,0) [0|1] ""  DSP
+ SG_ overcurr_hw_err : 2|1@1+ (1,0) [0|1] ""  DSP
+ SG_ amplifier_err : 3|1@1+ (1,0) [0|1] ""  DSP
+ SG_ hall_err : 4|1@1+ (1,0) [0|1] ""  DSP
+ SG_ motor_lostphase_err : 5|1@1+ (1,0) [0|1] ""  DSP
+ SG_ amplifier_serious_err : 6|1@1+ (1,0) [0|1] ""  DSP
+ SG_ brake_err : 7|1@1+ (1,0) [0|1] ""  DSP
+ SG_ motor_encoder_comm_err : 8|1@1+ (1,0) [0|1] ""  DSP
+ SG_ motor_encoder_study_err : 9|1@1+ (1,0) [0|1] ""  DSP
+ SG_ handle_err : 10|1@1+ (1,0) [0|1] ""  DSP
+ SG_ hall_angle_big_err : 11|1@1+ (1,0) [0|1] ""  DSP
+ SG_ volt_err : 12|1@1+ (1,0) [0|1] ""  DSP
+ SG_ under_vol_H : 13|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Reserved : 14|2@1+ (1,0) [0|3] ""  DSP
+ SG_ chipvolt_low_err : 16|1@1+ (1,0) [0|1] ""  DSP
+ SG_ clock_slow_err : 17|1@1+ (1,0) [0|1] ""  DSP
+ SG_ clock_fast_err : 18|1@1+ (1,0) [0|1] ""  DSP
+ SG_ clock_err : 19|1@1+ (1,0) [0|1] ""  DSP
+ SG_ stack_err : 20|1@1+ (1,0) [0|1] ""  DSP
+ SG_ RAM_err : 21|1@1+ (1,0) [0|1] ""  DSP
+ SG_ flash_err : 22|1@1+ (1,0) [0|1] ""  DSP
+ SG_ watchdog_reset_err : 23|1@1+ (1,0) [0|1] ""  DSP
+ SG_ CPU_err : 24|1@1+ (1,0) [0|1] ""  DSP
+ SG_ drver_enable_err : 25|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Reserved : 26|6@1+ (1,0) [0|63] ""  DSP
+ SG_ NTC_short_err : 32|1@1+ (1,0) [0|1] ""  DSP
+ SG_ NTC_shot_err : 33|1@1+ (1,0) [0|1] ""  DSP
+ SG_ pedal_encoder_comm_timeout_err : 34|1@1+ (1,0) [0|1] ""  DSP
+ SG_ pedal_encoder_magneticfield_err : 35|1@1+ (1,0) [0|1] ""  DSP
+ SG_ motor_encoder_comm_timeout_err : 36|1@1+ (1,0) [0|1] ""  DSP
+ SG_ motor_encoder_magneticfield_err : 37|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Trqsensor_comm_timeout_err : 38|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Trqsensor_outof_err : 39|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Trqsensor_effect_err : 40|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Trqsensor_samedata_err : 41|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Trqsensor_init_err : 42|1@1+ (1,0) [0|1] ""  DSP
+ SG_ speed_sensor_err : 43|1@1+ (1,0) [0|1] ""  DSP
+ SG_ SPI_err : 44|1@1+ (1,0) [0|1] ""  DSP
+ SG_ SPI_comm_err : 45|1@1+ (1,0) [0|1] ""  DSP
+ SG_ SPI_CRC_err : 46|1@1+ (1,0) [0|1] ""  DSP
+ SG_ phase_zero_err : 47|1@1+ (1,0) [0|1] ""  DSP
+ SG_ buscurr_zero_err : 48|1@1+ (1,0) [0|1] ""  DSP
+ SG_ driver_IC_err : 49|1@1+ (1,0) [0|1] ""  DSP
+ SG_ overcurr_sw_err : 50|1@1+ (1,0) [0|1] ""  DSP
+ SG_ undervolt_err : 51|1@1+ (1,0) [0|1] ""  DSP
+ SG_ overvolt_err : 52|1@1+ (1,0) [0|1] ""  DSP
+ SG_ mcu_overtemp_err : 53|1@1+ (1,0) [0|1] ""  DSP
+ SG_ mcu_overtemp_serious_err : 54|1@1+ (1,0) [0|1] ""  DSP
+ SG_ motor_rotorlock_err : 55|1@1+ (1,0) [0|1] ""  DSP
+ SG_ EEPROM_err : 56|1@1+ (1,0) [0|1] ""  DSP
+ SG_ switch_keyshort_err : 57|1@1+ (1,0) [0|1] ""  DSP
+ SG_ phase_imbalance_err : 58|1@1+ (1,0) [0|1] ""  DSP
+ SG_ bms_comm_timeout_err : 59|1@1+ (1,0) [0|1] ""  DSP
+ SG_ bms_comm_CRC_err : 60|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Reserved : 61|2@1+ (1,0) [0|3] ""  DSP
+ SG_ switch_comm_timeout_err : 63|1@1+ (1,0) [0|1] ""  DSP
+
+BO_ 2550343919 m2d_run_info3: 8 MCU
+ SG_ motor_curr_overload_err : 0|1@1+ (1,0) [0|1] ""  DSP
+ SG_ motor_curr_overload_serious_err : 1|1@1+ (1,0) [0|1] ""  DSP
+ SG_ bmsconnector_curr_overload_err : 2|1@1+ (1,0) [0|1] ""  DSP
+ SG_ bmsconnector_curr_overload_seri : 3|1@1+ (1,0) [0|1] ""  DSP
+ SG_ pedal_encoder_effect_err : 4|1@1+ (1,0) [0|1] ""  DSP
+ SG_ pedal_speed_outof_err : 5|1@1+ (1,0) [0|1] ""  DSP
+ SG_ motor_encoder_effect_err : 6|1@1+ (1,0) [0|1] ""  DSP
+ SG_ phasecurr_sensor_err : 7|1@1+ (1,0) [0|1] ""  DSP
+ SG_ efuse_5v_pg : 8|1@1+ (1,0) [0|1] ""  DSP
+ SG_ efuse_12v_pg : 9|1@1+ (1,0) [0|1] ""  DSP
+ SG_ Reserved : 10|22@1+ (1,0) [0|2] ""  DSP
+ SG_ warning_code : 32|16@1+ (1,0) [0|65535] ""  DSP
+ SG_ fault_code : 48|16@1+ (1,0) [0|65535] ""  DSP
+
+BO_ 2550409455 m2d_run_info4: 8 Vector__XXX
+ SG_ pedal_speed : 0|16@1+ (1,0) [0|65535] "rpm" Vector__XXX
+ SG_ motor_speed : 16|16@1+ (1,0) [0|32767] "rpm" Vector__XXX
+ SG_ wheel_speed : 32|16@1+ (1,0) [0|65535] "rpm" Vector__XXX
+ SG_ vehicle_speed : 48|16@1+ (0.1,0) [0|6553.5] "km/h" Vector__XXX
+
+BO_ 2550474991 m2d_run_info5: 8 MCU
+ SG_ average_speed : 0|16@1+ (0.1,0) [0|6553.5] "km/h"  DSP
+ SG_ max_speed : 16|16@1+ (0.1,0) [0|6553.5] "km/h"  DSP
+ SG_ wheel_diameter : 32|16@1+ (0.001,0) [0|65.535] "m"  DSP
+
+BO_ 2550540527 m2d_run_info6: 8 MCU
+ SG_ gear1_ratio : 0|8@1+ (1,0) [0|255] "%"  DSP
+ SG_ gear2_ratio : 8|8@1+ (1,0) [0|255] "%"  DSP
+ SG_ gear3_ratio : 16|8@1+ (1,0) [0|255] "%"  DSP
+ SG_ gear4_ratio : 24|8@1+ (1,0) [0|255] "%"  DSP
+ SG_ gear5_ratio : 32|8@1+ (1,0) [0|255] "%"  DSP
+ SG_ gear6_ratio : 40|8@1+ (1,0) [0|255] "%"  DSP
+ SG_ Reserved : 48|16@1+ (1,0) [0|65535] "%"  DSP
+
+BO_ 2550606063 m2d_run_info7: 8 MCU
+ SG_ gear1_remain_mile : 0|10@1+ (1,0) [0|1023] "km"  DSP
+ SG_ gear2_remain_mile : 10|10@1+ (1,0) [0|1023] "km"  DSP
+ SG_ gear3_remain_mile : 20|10@1+ (1,0) [0|1023] "km"  DSP
+ SG_ gear4_remain_mile : 30|10@1+ (1,0) [0|1023] "km"  DSP
+ SG_ gear5_remain_mile : 40|10@1+ (1,0) [0|1023] "km"  DSP
+ SG_ gear6_remain_mile : 50|10@1+ (1,0) [0|1023] "km"  DSP
+ SG_ Reserved : 60|4@1+ (1,0) [0|15] "km"  DSP
+
+BO_ 2550671599 m2d_run_info8: 8 MCU
+ SG_ pedal_turn_all : 0|32@1+ (1,0) [0|4294967295] ""  DSP
+ SG_ wheel_turn_all : 32|32@1+ (1,0) [0|4294967295] ""  DSP
+
+BO_ 2550737135 m2d_run_info9: 8 MCU
+ SG_ riding_single_time : 0|32@1+ (1,0) [0|4294967295] "s"  DSP
+ SG_ riding_all_time : 32|32@1+ (1,0) [0|4294967295] "s"  DSP
+
+BO_ 2550802671 m2d_run_info10: 8 MCU
+ SG_ riding_single_mile : 0|32@1+ (1,0) [0|4294967295] "M"  DSP
+ SG_ riding_all_mile : 32|32@1+ (1,0) [0|4294967295] "M"  DSP
+
+BO_ 2550868207 m2d_run_info11: 8 MCU
+ SG_ pedal_trq_filter : 0|16@1+ (0.1,0) [-3276.8|3276.7] "NM"  DSP
+ SG_ motor_trq : 16|16@1+ (0.001,0) [0|65.535] "NM"  DSP
+ SG_ trq_zero1 : 32|16@1+ (1,0) [0|65535] ""  DSP
+ SG_ trq_zero2 : 48|16@1+ (1,0) [0|65535] ""  DSP
+
+BO_ 2550933743 m2d_run_info12: 8 MCU
+ SG_ Binding_flg : 0|8@1+ (1,0) [0|255] ""  DSP
+ SG_ Authentication : 8|8@1+ (1,0) [0|255] ""  DSP
+ SG_ boot_time : 16|32@1+ (1,0) [0|4294967295] ""  DSP
+ SG_ DU_NTC : 48|16@1+ (0.1,0) [-3276.8|3276.7] ""  DSP
+
+BO_ 2550999279 m2d_run_info13: 8 MCU
+ SG_ gear_max_torque : 0|8@1+ (1,0) [0|255] ""  DSP
+ SG_ gear_auxiliary_level : 8|8@1+ (1,0) [0|255] ""  DSP
+ SG_ gear_road_condition : 16|8@1+ (1,0) [0|255] ""  DSP
+ SG_ gear_startup_sensitivity : 24|8@1+ (1,0) [0|255] ""  DSP
+
+BO_ 2551064815 m2d_run_info14: 8 Vector__XXX
+ SG_ motor_temperature : 0|16@1+ (0.1,0) [0|3276.7] "℃" Vector__XXX
+ SG_ mcu_temperature : 16|16@1+ (0.1,0) [0|3276.7] "℃" Vector__XXX
+ SG_ rotor_angle_zero : 32|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ rotor_angle : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 2551130351 m2d_run_info15: 8 Vector__XXX
+ SG_ trq_AD1 : 0|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ trq_AD2 : 16|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ trq_temperature1 : 32|16@1+ (1,0) [0|32767] "℃" Vector__XXX
+ SG_ trq_temperature2 : 48|16@1+ (1,0) [0|32767] "℃" Vector__XXX
+
+BO_ 2551195887 m2d_run_info16: 8 Vector__XXX
+ SG_ pedal_angle : 0|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ motor_max_trq : 16|16@1+ (0.001,0) [0|65.535] "NM" Vector__XXX
+ SG_ fault_limit : 32|16@1+ (0.1,0) [0|6553.5] "%" Vector__XXX
+ SG_ gear_ratio : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 2551261423 m2d_run_info17: 8 Vector__XXX
+ SG_ sys_clock : 0|32@1+ (1,0) [0|4294967295] "s" Vector__XXX
+
+BO_ 2551392495 m2d_range2: 8 Vector__XXX
+ SG_ gear1_range2 : 0|12@1+ (0.1,0) [0|409.5] "km" Vector__XXX
+ SG_ gear2_range2 : 12|12@1+ (0.1,0) [0|409.5] "km" Vector__XXX
+ SG_ gear3_range2 : 24|12@1+ (0.1,0) [0|409.5] "km" Vector__XXX
+ SG_ gear4_range2 : 36|12@1+ (0.1,0) [0|409.5] "km" Vector__XXX
+ SG_ gear5_range2 : 48|12@1+ (0.1,0) [0|409.5] "km" Vector__XXX
+
+BO_ 2551458031 m2d_run_info18: 8 Vector__XXX
+ SG_ imu_angle_x : 0|16@1+ (0.01,0) [0|327.67] "°" Vector__XXX
+ SG_ imu_angle_y : 16|16@1+ (0.01,0) [0|327.67] "°" Vector__XXX
+ SG_ imu_angle_z : 32|16@1+ (0.01,0) [0|327.67] "°" Vector__XXX
+ SG_ Reserved : 48|16@1+ (0.01,0) [0|16] "" Vector__XXX
+
+BO_ 2551523567 m2a_calorie_info: 8 Vector__XXX
+ SG_ single_calorie : 0|32@1+ (0.01,0) [0|42949672.95] "k" Vector__XXX
+ SG_ total_calorie : 32|32@1+ (1,0) [0|4294967295] "k" Vector__XXX
+
+BO_ 2551589103 m2d_run_info20: 8 Vector__XXX
+ SG_ gyro_x : 0|16@1+ (0.061035,0) [0|2000] "°/s" Vector__XXX
+ SG_ gyro_y : 16|16@1+ (0.061035,0) [0|2000] "°/s" Vector__XXX
+ SG_ gyro_z : 32|16@1+ (0.061035,0) [0|2000] "°/s" Vector__XXX
+
+BO_ 2551654639 m2d_run_info21: 8 Vector__XXX
+ SG_ acc_x : 0|16@1+ (0.002393,0) [0|78.4126275] "m/s^2 " Vector__XXX
+ SG_ acc_y : 16|16@1+ (0.002393,0) [0|78.4126275] "m/s^2 " Vector__XXX
+ SG_ acc_z : 32|16@1+ (0.002393,0) [0|78.4126275] "m/s^2 " Vector__XXX
+
+BO_ 2555378159 m2t_calib_ack1: 8 Vector__XXX
+ SG_ regs_addr : 0|16@1+ (1,0) [0|90] "" Vector__XXX
+ SG_ regs_num : 16|8@1+ (1,0) [0|90] "" Vector__XXX
+ SG_ reg1_data : 24|16@1+ (1,0) [0|90] "" Vector__XXX
+ SG_ reg2_data : 40|16@1+ (1,0) [0|90] "" Vector__XXX
+
+BO_ 2550267688 d2a_run_info1: 8 Vector__XXX
+ SG_ bike_type2 : 56|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ bike_type1 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ mcu1_sw_sts : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ble_sw_sts : 1|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ui_sw_sts : 2|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dsp_sts : 4|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ dsp_fault : 8|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ setting_sts : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ light_req : 26|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ assist_mode_req : 28|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ btkey_enable_sts : 32|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ btkey_unlock_sts : 34|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ power_req : 36|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2550333224 d2a_run_info2: 8 Vector__XXX
+ SG_ dsp_lifecnt : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dsp_throttle_volt : 8|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ dsp_brake_sts : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ turn_light : 26|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ reserved : 28|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ utc_timestamp : 32|32@1+ (1,0) [0|4294967295] "" Vector__XXX
+
+BO_ 2550398760 d2a_cmd: 8 Vector__XXX
+ SG_ bms_reset_req : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ mcu1_reset_req : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsp_reset_req : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ mcu2_reset_req : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ble_reset_req : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsp_cmd_sts : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2550267897 t2a_cmd: 8 Vector__XXX
+ SG_ bms_reset_req : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ mcu1_reset_req : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ sw_reset_req : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ dsp_reset_req : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ mcu2_reset_req : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ble_reset_req : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ test_device_sts : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2555311353 t2b_calib1: 8 Vector__XXX
+ SG_ fun_code : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ regs_addr : 8|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ regs_num : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reg1_data : 32|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ reg2_data : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 2555375609 t2m_calib1: 8 Vector__XXX
+ SG_ fun_code : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ regs_addr : 8|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ regs_num : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reg1_data : 32|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ reg2_data : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 2552362008 e2b_off_req: 8 Vector__XXX
+ SG_ shutdown : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+
+
+CM_ BO_ 3221225472 "This is a message for not used signals, created by Vector CANdb++ DBC OLE DB Provider.";
+CM_ SG_ 3221225472 chg_off_soc_min "充电截止SOC，允许设置的最小值,范围 80 -100";
+CM_ SG_ 3221225472 chg_off_soc_max "充电截止SOC，允许设置的最大值,范围 80 - 100充电截止SOC，允许设置的最大值";
+CM_ SG_ 3221225472 sw_reset_req_Copy_1 "指拨复位请求";
+CM_ SG_ 3221225472 bike_type "车辆类型_字符Wj_Wi_Ramblas_字符AA_Aventure_M_字符AG_Abound_2__例Abound应发送0x47_0x41";
+CM_ SG_ 2558915608 mode "0:标准充电 1：快速充电";
+CM_ SG_ 2560160792 E2B_CHG_OFF_SOC_SET "电池充电截至电量";
+CM_ SG_ 2558853108 charge_mode "是否充电模式设置";
+CM_ SG_ 2558853108 energy_recovery "是否支持动能回收 0 不支持 ;1支持";
+CM_ SG_ 2558853108 chg_off "是否支持充电截至电量设置";
+CM_ SG_ 2558787572 design_v_max "电池设计最大电压";
+CM_ SG_ 2558787572 chg_mode "0:标准充电 1：快速充电";
+CM_ SG_ 2558787572 chg_off_soc_min "充电截止SOC，允许设置的最?值";
+CM_ SG_ 2558787572 chg_off_soc "当前充电截止SOC";
+CM_ SG_ 2558787572 pwk_v "PWK引脚实时电压";
+CM_ SG_ 2558787572 hardware_alarm_case "指拨复位请求";
+CM_ SG_ 2558787572 power_off_case "指拨复位请求";
+CM_ SG_ 2558787572 power_on_case "指拨复位请求";
+CM_ SG_ 2550398964 bat_ov "总压过压";
+CM_ SG_ 2550398964 bat_uv "总压欠压";
+CM_ SG_ 2550398964 cell_ov "单体过压";
+CM_ SG_ 2550398964 cell_uv "单体欠压";
+CM_ SG_ 2550398964 cell_dv "压差过大";
+CM_ SG_ 2550398964 dsg_oc "放电过流";
+CM_ SG_ 2550398964 chg_oc "充电过流";
+CM_ SG_ 2550398964 rchg_oc "回馈过流";
+CM_ SG_ 2550398964 dsg_ot "放电过温";
+CM_ SG_ 2550398964 chg_ot "充电过温";
+CM_ SG_ 2550398964 dsg_ut "放电低温";
+CM_ SG_ 2550398964 chg_ut "充电低温";
+CM_ SG_ 2550398964 dt "温差过大";
+CM_ SG_ 2550398964 sc "短路";
+CM_ SG_ 2550398964 afe_ov "AFE过压";
+CM_ SG_ 2550398964 afe_uv "AFE欠压";
+CM_ SG_ 2550398964 afe_ot "AFE过温";
+CM_ SG_ 2550398964 afe_ut "AFE低温";
+CM_ SG_ 2550398964 afe_dsg_oc "AFE放电过流";
+CM_ SG_ 2550398964 afe_chg_oc "AFE充电过流";
+CM_ SG_ 2550398964 bal_ot "均衡电路过温";
+CM_ SG_ 2550398964 chg_mos_ot "充电MOS过温";
+CM_ SG_ 2550398964 dsg_mos_ot "放电MOS过温";
+CM_ SG_ 2550398964 pdsg_mos_ot "预放电MOS过温";
+CM_ SG_ 2550398964 chg_mos_open "充电MOS开路";
+CM_ SG_ 2550398964 dsg_mos_open "放电MOS开路";
+CM_ SG_ 2550398964 pdsg_mos_open "预放电MOS开路";
+CM_ SG_ 2550398964 chg_mos_short "充电MOS短路";
+CM_ SG_ 2550398964 dsg_mos_short "放电MOS短路";
+CM_ SG_ 2550398964 pdsg_mos_short "预放电MOS短路";
+CM_ SG_ 2550398964 cell_ow "电芯采样掉线";
+CM_ SG_ 2550398964 afe_com_err "AFE通信故障";
+CM_ SG_ 2550857716 cell13_bal_sts "电芯13均衡状态";
+CM_ SG_ 2550857716 cell13_volt "电芯13电压";
+CM_ SG_ 2550857716 reserved "预留";
+CM_ SG_ 2550792180 cell9_bal_sts "电芯9均衡状态";
+CM_ SG_ 2550792180 cell9_volt "电芯9电压";
+CM_ SG_ 2550792180 cell10_bal_sts "电芯10均衡状态";
+CM_ SG_ 2550792180 cell10_volt "电芯10电压";
+CM_ SG_ 2550792180 cell11_bal_sts "电芯11均衡状态";
+CM_ SG_ 2550792180 cell11_volt "电芯11电压";
+CM_ SG_ 2550792180 cell12_bal_sts "电芯12均衡状态";
+CM_ SG_ 2550792180 cell12_volt "电芯12电压";
+CM_ SG_ 2550726644 cell5_bal_sts "电芯5均衡状态";
+CM_ SG_ 2550726644 cell5_volt "电芯5电压";
+CM_ SG_ 2550726644 cell6_bal_sts "电芯6均衡状态";
+CM_ SG_ 2550726644 cell6_volt "电芯6电压";
+CM_ SG_ 2550726644 cell7_bal_sts "电芯7均衡状态";
+CM_ SG_ 2550726644 cell7_volt "电芯7电压";
+CM_ SG_ 2550726644 cell8_bal_sts "电芯8均衡状态";
+CM_ SG_ 2550726644 cell8_volt "电芯8电压";
+CM_ SG_ 2550661108 cell1_bal_sts "电芯1均衡状态";
+CM_ SG_ 2550661108 cell1_volt "电芯1电压";
+CM_ SG_ 2550661108 cell2_bal_sts "电芯2均衡状态";
+CM_ SG_ 2550661108 cell2_volt "电芯2电压";
+CM_ SG_ 2550661108 cell3_bal_sts "电芯3均衡状态";
+CM_ SG_ 2550661108 cell3_volt "电芯3电压";
+CM_ SG_ 2550661108 cell4_bal_sts "电芯4均衡状态";
+CM_ SG_ 2550661108 cell4_volt "电芯4电压";
+CM_ SG_ 2550595572 dsg_mos_temp "放电MOS温度";
+CM_ SG_ 2550595572 chg_mos_temp "充电MOS温度";
+CM_ SG_ 2550595572 bal_temp "均衡电路温度";
+CM_ SG_ 2550595572 Reserved "预留";
+CM_ SG_ 2550530036 cell_temp1 "电芯温度1";
+CM_ SG_ 2550530036 cell_temp2 "电芯温度2";
+CM_ SG_ 2550530036 cell_temp3 "电芯温度3";
+CM_ SG_ 2550530036 cell_temp4 "电芯温度4";
+CM_ SG_ 2550464500 rtc_com_err "RTC通信故障";
+CM_ SG_ 2550464500 exflash_com_err "外部flash通信故障";
+CM_ SG_ 2550464500 ntc_open "电芯ntc采样开路";
+CM_ SG_ 2550464500 ntc_short "电芯ntc采样短路";
+CM_ SG_ 2550464500 illegal_open "非法打开电池";
+CM_ SG_ 2550464500 hw_ov "硬件过压保护";
+CM_ SG_ 2550464500 hw_ot "硬件过温保护";
+CM_ SG_ 2550464500 hw_ut "硬件低温保护";
+CM_ SG_ 2550464500 sf_err "进入功能安全保护状态";
+CM_ SG_ 2550464500 soc_low "SOC过低";
+CM_ SG_ 2550464500 oc_fb "过流熔断fuse";
+CM_ SG_ 2550464500 mos_ntc_op "MOS_NTC开路";
+CM_ SG_ 2550464500 mos_ntc_sc "MOS_NTC短路";
+CM_ SG_ 2550464500 reserved "预留";
+CM_ SG_ 2550464500 warning_code "警告代码";
+CM_ SG_ 2550464500 fault_code "故障代码";
+CM_ SG_ 2550267892 sw_sts "电池程序状态";
+CM_ SG_ 2550267892 reserved "预留";
+CM_ SG_ 2550267892 work_sts "BMS工作状态";
+CM_ SG_ 2550267892 soc "电池电量";
+CM_ SG_ 2550267892 soh "电池健康状态";
+CM_ SG_ 2550267892 pack_inner_volt "电池内部总压";
+CM_ SG_ 2550267892 pack_output_volt "电池输出总压";
+CM_ SG_ 2550267892 current "电流_充电为正_放电为负_";
+CM_ SG_ 2550333428 max_fault_level "电池最高故障等级";
+CM_ SG_ 2550333428 pdsg_mos_sts "预放电MOS状态";
+CM_ SG_ 2550333428 chg_mos_sts "充电MOS状态";
+CM_ SG_ 2550333428 dsg_mos_sts "放电MOS状态";
+CM_ SG_ 2550333428 cell_max_volt "最高单体电压";
+CM_ SG_ 2550333428 cell_mint_volt "最低单体电压";
+CM_ SG_ 2550333428 cell_max_temp "电芯最高温度";
+CM_ SG_ 2550333428 cell_min_temp "电芯最低温度";
+CM_ SG_ 2550343924 bat_ov "总压过压";
+CM_ SG_ 2550343924 bat_uv "总压欠压";
+CM_ SG_ 2550343924 cell_ov "单体过压";
+CM_ SG_ 2550343924 cell_uv "单体欠压";
+CM_ SG_ 2550343924 cell_dv "压差过大";
+CM_ SG_ 2550343924 dsg_oc "放电过流";
+CM_ SG_ 2550343924 chg_oc "充电过流";
+CM_ SG_ 2550343924 rchg_oc "回馈过流";
+CM_ SG_ 2550343924 dsg_ot "放电过温";
+CM_ SG_ 2550343924 chg_ot "充电过温";
+CM_ SG_ 2550343924 dsg_ut "放电低温";
+CM_ SG_ 2550343924 chg_ut "充电低温";
+CM_ SG_ 2550343924 dt "温差过大";
+CM_ SG_ 2550343924 sc "短路";
+CM_ SG_ 2550343924 afe_ov "AFE过压";
+CM_ SG_ 2550343924 afe_uv "AFE欠压";
+CM_ SG_ 2550343924 afe_ot "AFE过温";
+CM_ SG_ 2550343924 afe_ut "AFE低温";
+CM_ SG_ 2550343924 afe_dsg_oc "AFE放电过流";
+CM_ SG_ 2550343924 afe_chg_oc "AFE充电过流";
+CM_ SG_ 2550343924 bal_ot "均衡电路过温";
+CM_ SG_ 2550343924 chg_mos_ot "充电MOS过温";
+CM_ SG_ 2550343924 dsg_mos_ot "放电MOS过温";
+CM_ SG_ 2550343924 pdsg_mos_ot "预放电MOS过温";
+CM_ SG_ 2550343924 chg_mos_open "充电MOS开路";
+CM_ SG_ 2550343924 dsg_mos_open "放电MOS开路";
+CM_ SG_ 2550343924 pdsg_mos_open "预放电MOS开路";
+CM_ SG_ 2550343924 chg_mos_short "充电MOS短路";
+CM_ SG_ 2550343924 dsg_mos_short "放电MOS短路";
+CM_ SG_ 2550343924 pdsg_mos_short "预放电MOS短路";
+CM_ SG_ 2550343924 cell_ow "电芯采样掉线";
+CM_ SG_ 2550343924 afe_com_err "AFE通信故障";
+CM_ SG_ 2550409460 rtc_com_err "RTC通信故障";
+CM_ SG_ 2550409460 exflash_com_err "外部flash通信故障";
+CM_ SG_ 2550409460 ntc_open "电芯ntc采样开路";
+CM_ SG_ 2550409460 ntc_short "电芯ntc采样短路";
+CM_ SG_ 2550409460 illegal_open "非法打开电池";
+CM_ SG_ 2550409460 hw_ov "硬件过压保护";
+CM_ SG_ 2550409460 hw_ot "硬件过温保护";
+CM_ SG_ 2550409460 hw_ut "硬件低温保护";
+CM_ SG_ 2550409460 sf_err "进入功能安全保护状态";
+CM_ SG_ 2550409460 soc_low "SOC过低";
+CM_ SG_ 2550409460 oc_fb "过流熔断fuse";
+CM_ SG_ 2550409460 mos_ntc_op "MOS_NTC开路";
+CM_ SG_ 2550409460 mos_ntc_sc "MOS_NTC短路";
+CM_ SG_ 2550409460 reserved "预留";
+CM_ SG_ 2550409460 warning_code "警告代码";
+CM_ SG_ 2550409460 fault_code "故障代码";
+CM_ SG_ 2550474996 cell_temp1 "电芯温度1";
+CM_ SG_ 2550474996 cell_temp2 "电芯温度2";
+CM_ SG_ 2550474996 cell_temp3 "电芯温度3";
+CM_ SG_ 2550474996 cell_temp4 "电芯温度4";
+CM_ SG_ 2550540532 dsg_mos_temp "放电MOS温度";
+CM_ SG_ 2550540532 chg_mos_temp "充电MOS温度";
+CM_ SG_ 2550540532 bal_temp "均衡电路温度";
+CM_ SG_ 2550540532 Reserved "预留";
+CM_ SG_ 2550606068 cell1_bal_sts "电芯1均衡状态";
+CM_ SG_ 2550606068 cell1_volt "电芯1电压";
+CM_ SG_ 2550606068 cell2_bal_sts "电芯2均衡状态";
+CM_ SG_ 2550606068 cell2_volt "电芯2电压";
+CM_ SG_ 2550606068 cell3_bal_sts "电芯3均衡状态";
+CM_ SG_ 2550606068 cell3_volt "电芯3电压";
+CM_ SG_ 2550606068 cell4_bal_sts "电芯4均衡状态";
+CM_ SG_ 2550606068 cell4_volt "电芯4电压";
+CM_ SG_ 2550671604 cell5_bal_sts "电芯5均衡状态";
+CM_ SG_ 2550671604 cell5_volt "电芯5电压";
+CM_ SG_ 2550671604 cell6_bal_sts "电芯6均衡状态";
+CM_ SG_ 2550671604 cell6_volt "电芯6电压";
+CM_ SG_ 2550671604 cell7_bal_sts "电芯7均衡状态";
+CM_ SG_ 2550671604 cell7_volt "电芯7电压";
+CM_ SG_ 2550671604 cell8_bal_sts "电芯8均衡状态";
+CM_ SG_ 2550671604 cell8_volt "电芯8电压";
+CM_ SG_ 2550737140 cell9_bal_sts "电芯9均衡状态";
+CM_ SG_ 2550737140 cell9_volt "电芯9电压";
+CM_ SG_ 2550737140 cell10_bal_sts "电芯10均衡状态";
+CM_ SG_ 2550737140 cell10_volt "电芯10电压";
+CM_ SG_ 2550737140 cell11_bal_sts "电芯11均衡状态";
+CM_ SG_ 2550737140 cell11_volt "电芯11电压";
+CM_ SG_ 2550737140 cell12_bal_sts "电芯12均衡状态";
+CM_ SG_ 2550737140 cell12_volt "电芯12电压";
+CM_ SG_ 2550802676 cell13_bal_sts "电芯13均衡状态";
+CM_ SG_ 2550802676 cell13_volt "电芯13电压";
+CM_ SG_ 2550802676 reserved "预留";
+CM_ SG_ 2550923252 max_cont_dsg_cur "最大允许放电电流_持续";
+CM_ SG_ 2550923252 max_pulse_dsg_cur "最大允许放电电流_脉冲_15s_";
+CM_ SG_ 2550923252 max_pulse_rechg_cur "最大允许回馈电流";
+CM_ SG_ 2550923252 repower "剩余能量比";
+CM_ SG_ 2555312628 fun_code "功能码";
+CM_ SG_ 2555312628 regs_addr "寄存器地址_附录_";
+CM_ SG_ 2555312628 regs_num "返回数据个数_大于2功能码执行失败_";
+CM_ SG_ 2555312628 reg1_data "数据1";
+CM_ SG_ 2555312628 reg2_data "数据2";
+CM_ SG_ 2550212847 mcu1_sw_sts "电控程序状态";
+CM_ SG_ 2550212847 mcu2_sw_sts "中控程序状态";
+CM_ SG_ 2550212847 Reserved "保留";
+CM_ SG_ 2550212847 motor_sts "电机状态";
+CM_ SG_ 2550212847 motor_fault_lvl "电机最高故障等级";
+CM_ SG_ 2550212847 torque_ratio "踩踏助力比例";
+CM_ SG_ 2550212847 power_ratio "电机助力功率比例";
+CM_ SG_ 2550212847 motor_torque "系统助力扭矩";
+CM_ SG_ 2550212847 motor_volt "电机母线电压";
+CM_ SG_ 2550212847 motor_cur "电机母线电流";
+CM_ SG_ 2550278383 mos_H_shot_err "MOS上管击穿故障";
+CM_ SG_ 2550278383 mos_L_shot_err "MOS下管击穿故障";
+CM_ SG_ 2550278383 overcurr_hw_err "硬件过流故障";
+CM_ SG_ 2550278383 amplifier_err "运放故障";
+CM_ SG_ 2550278383 hall_err "霍尔故障";
+CM_ SG_ 2550278383 motor_lostphase_err "电机缺相故障";
+CM_ SG_ 2550278383 amplifier_serious_err "运放严重故障";
+CM_ SG_ 2550278383 brake_err "刹车故障";
+CM_ SG_ 2550278383 motor_encoder_comm_err "电机编码器通信故障";
+CM_ SG_ 2550278383 motor_encoder_study_err "电机编码器强拉学习故障";
+CM_ SG_ 2550278383 handle_err "转把故障";
+CM_ SG_ 2550278383 hall_angle_big_err "霍尔角度偏大故障";
+CM_ SG_ 2550278383 volt_err "掉电故障";
+CM_ SG_ 2550278383 under_vol_H "严重欠压故障";
+CM_ SG_ 2550278383 chipvolt_low_err "芯片低电压故障";
+CM_ SG_ 2550278383 clock_slow_err "时钟频率慢故障";
+CM_ SG_ 2550278383 clock_fast_err "时钟频率快故障";
+CM_ SG_ 2550278383 clock_err "时钟异常故障";
+CM_ SG_ 2550278383 stack_err "堆栈异常故障";
+CM_ SG_ 2550278383 RAM_err "RAM异常故障";
+CM_ SG_ 2550278383 flash_err "Flash异常故障";
+CM_ SG_ 2550278383 watchdog_reset_err "看门狗复位故障";
+CM_ SG_ 2550278383 CPU_err "CPU异常故障";
+CM_ SG_ 2550278383 drver_enable_err "驱动IC使能口回检故障";
+CM_ SG_ 2550278383 NTC_short_err "NTC短路故障";
+CM_ SG_ 2550278383 NTC_shot_err "NTC断路故障";
+CM_ SG_ 2550278383 pedal_encoder_comm_timeout_err "曲柄角度磁编通信超时异常故障";
+CM_ SG_ 2550278383 pedal_encoder_magneticfield_err "曲柄角度磁编磁场强度异常故障";
+CM_ SG_ 2550278383 motor_encoder_comm_timeout_err "电机角度磁编通信超时异常故障";
+CM_ SG_ 2550278383 motor_encoder_magneticfield_err "电机角度磁编磁场强度异常故障";
+CM_ SG_ 2550278383 Trqsensor_comm_timeout_err "扭矩传感器通信超时故障";
+CM_ SG_ 2550278383 Trqsensor_outof_err "扭矩传感器超范围故障";
+CM_ SG_ 2550278383 Trqsensor_effect_err "扭矩传感器数据有效性故障";
+CM_ SG_ 2550278383 Trqsensor_samedata_err "扭矩传感器数据不变故障";
+CM_ SG_ 2550278383 Trqsensor_init_err "扭矩传感器初始化故障";
+CM_ SG_ 2550278383 speed_sensor_err "轮速传感器故障";
+CM_ SG_ 2550278383 SPI_err "中控与电控SPI硬件故障";
+CM_ SG_ 2550278383 SPI_comm_err "中控与电控SPI通信超时故障";
+CM_ SG_ 2550278383 SPI_CRC_err "中控与电控SPI_CRC故障";
+CM_ SG_ 2550278383 phase_zero_err "三相零点故障";
+CM_ SG_ 2550278383 buscurr_zero_err "母线电流零点故障";
+CM_ SG_ 2550278383 driver_IC_err "驱动IC故障";
+CM_ SG_ 2550278383 overcurr_sw_err "软件过流故障";
+CM_ SG_ 2550278383 undervolt_err "母线欠压故障";
+CM_ SG_ 2550278383 overvolt_err "母线过压故障";
+CM_ SG_ 2550278383 mcu_overtemp_err "电控一般过温故障";
+CM_ SG_ 2550278383 mcu_overtemp_serious_err "电控严重过温故障";
+CM_ SG_ 2550278383 motor_rotorlock_err "电机堵转故障";
+CM_ SG_ 2550278383 EEPROM_err "EEPROM故障";
+CM_ SG_ 2550278383 switch_keyshort_err "指拨按键短路故障";
+CM_ SG_ 2550278383 phase_imbalance_err "三相不平衡故障";
+CM_ SG_ 2550278383 bms_comm_timeout_err "电池通信超时故障";
+CM_ SG_ 2550278383 bms_comm_CRC_err "电池通信CRC故障";
+CM_ SG_ 2550278383 switch_comm_timeout_err "指拨通信超时故障";
+CM_ SG_ 2550343919 motor_curr_overload_err "电机一般过载故障";
+CM_ SG_ 2550343919 motor_curr_overload_serious_err "电机严重过载故障";
+CM_ SG_ 2550343919 bmsconnector_curr_overload_err "电池接插件电流一般过载故障";
+CM_ SG_ 2550343919 bmsconnector_curr_overload_seri "电池接插件电流严重过载故障";
+CM_ SG_ 2550343919 pedal_encoder_effect_err "曲柄角度磁编数据有效性故障";
+CM_ SG_ 2550343919 pedal_speed_outof_err "曲柄速度超范围故障";
+CM_ SG_ 2550343919 motor_encoder_effect_err "电机角度磁编数据有效性故障";
+CM_ SG_ 2550343919 phasecurr_sensor_err "电流传感器故障";
+CM_ SG_ 2550343919 efuse_5v_pg "5VPowerGood";
+CM_ SG_ 2550343919 efuse_12v_pg "12VPowerGood";
+CM_ SG_ 2550343919 Reserved "预留";
+CM_ SG_ 2550343919 warning_code "警告码";
+CM_ SG_ 2550343919 fault_code "故障码";
+CM_ SG_ 2550409455 pedal_speed "踏频转速";
+CM_ SG_ 2550409455 motor_speed "电机转速";
+CM_ SG_ 2550409455 wheel_speed "轮速";
+CM_ SG_ 2550409455 vehicle_speed "瞬时车速";
+CM_ SG_ 2550474991 average_speed "平均车速";
+CM_ SG_ 2550474991 max_speed "最大车速";
+CM_ SG_ 2550474991 wheel_diameter "轮径";
+CM_ SG_ 2550540527 gear1_ratio "半圈关断计数";
+CM_ SG_ 2550540527 gear2_ratio "曲柄转速关断计数";
+CM_ SG_ 2550540527 gear3_ratio "关波次数";
+CM_ SG_ 2550540527 gear4_ratio "关波类型";
+CM_ SG_ 2550540527 gear5_ratio "档位掉0计数";
+CM_ SG_ 2550540527 gear6_ratio "刹车信号计数";
+CM_ SG_ 2550540527 Reserved "预留";
+CM_ SG_ 2550606063 gear1_remain_mile "档位1剩余续航里程";
+CM_ SG_ 2550606063 gear2_remain_mile "档位2剩余续航里程";
+CM_ SG_ 2550606063 gear3_remain_mile "档位3剩余续航里程";
+CM_ SG_ 2550606063 gear4_remain_mile "档位4剩余续航里程";
+CM_ SG_ 2550606063 gear5_remain_mile "档位5剩余续航里程";
+CM_ SG_ 2550606063 gear6_remain_mile "档位6剩余续航里程";
+CM_ SG_ 2550606063 Reserved "预留";
+CM_ SG_ 2550671599 pedal_turn_all "踩踏总圈数";
+CM_ SG_ 2550671599 wheel_turn_all "轮圈总圈数";
+CM_ SG_ 2550737135 riding_single_time "骑行单次时间";
+CM_ SG_ 2550737135 riding_all_time "骑行总时间";
+CM_ SG_ 2550802671 riding_single_mile "骑行单次里程";
+CM_ SG_ 2550802671 riding_all_mile "骑行总里程";
+CM_ SG_ 2550868207 pedal_trq_filter "踏板滤波扭矩";
+CM_ SG_ 2550868207 motor_trq "电机输出扭矩_中置专用_";
+CM_ SG_ 2550868207 trq_zero1 "扭矩零点1_中置专用_";
+CM_ SG_ 2550868207 trq_zero2 "扭矩零点2_中置专用_";
+CM_ SG_ 2550933743 Binding_flg "仪表绑定成功标志";
+CM_ SG_ 2550933743 Authentication "鉴权成功标志";
+CM_ SG_ 2550933743 boot_time "开机次数";
+CM_ SG_ 2550933743 DU_NTC "三合一NTC";
+CM_ SG_ 2550999279 gear_max_torque "档位配置最大扭矩";
+CM_ SG_ 2550999279 gear_auxiliary_level "档位配置辅助等级";
+CM_ SG_ 2550999279 gear_road_condition "档位配置路况识别灵敏度";
+CM_ SG_ 2550999279 gear_startup_sensitivity "档位配置启动响应";
+CM_ SG_ 2551064815 motor_temperature "电机温度";
+CM_ SG_ 2551064815 mcu_temperature "控制器温度";
+CM_ SG_ 2551064815 rotor_angle_zero "电机零位角度";
+CM_ SG_ 2551064815 rotor_angle "电机瞬时角度";
+CM_ SG_ 2551130351 trq_AD1 "左踏板原始AD值";
+CM_ SG_ 2551130351 trq_AD2 "右踏板原始AD值";
+CM_ SG_ 2551130351 trq_temperature1 "扭矩传感器温度数据1";
+CM_ SG_ 2551130351 trq_temperature2 "扭矩传感器温度数据2";
+CM_ SG_ 2551195887 pedal_angle "曲柄角度";
+CM_ SG_ 2551195887 motor_max_trq "电机最大允许扭矩_中置专用_";
+CM_ SG_ 2551195887 fault_limit "故障允许输出";
+CM_ SG_ 2551195887 gear_ratio "齿轮变速比_中置专用_";
+CM_ SG_ 2551261423 sys_clock "系统运行时钟";
+CM_ SG_ 2551392495 gear1_range2 "档位1自学习剩余续航里程";
+CM_ SG_ 2551392495 gear2_range2 "档位2自学习剩余续航里程";
+CM_ SG_ 2551392495 gear3_range2 "档位3自学习剩余续航里程";
+CM_ SG_ 2551392495 gear4_range2 "档位4自学习剩余续航里程";
+CM_ SG_ 2551392495 gear5_range2 "档位5自学习剩余续航里程";
+CM_ SG_ 2551458031 imu_angle_x "俯仰角";
+CM_ SG_ 2551458031 imu_angle_y "侧倾角";
+CM_ SG_ 2551458031 imu_angle_z "偏航角";
+CM_ SG_ 2551458031 Reserved "预留";
+CM_ SG_ 2551523567 single_calorie "单次卡路里";
+CM_ SG_ 2551523567 total_calorie "总卡路里";
+CM_ SG_ 2551589103 gyro_x "gyro_x";
+CM_ SG_ 2551589103 gyro_y "gyro_y";
+CM_ SG_ 2551589103 gyro_z "gyro_z";
+CM_ SG_ 2551654639 acc_x "acc_x";
+CM_ SG_ 2551654639 acc_y "acc_y";
+CM_ SG_ 2551654639 acc_z "acc_z";
+CM_ SG_ 2555378159 regs_addr "寄存器地址_附录_";
+CM_ SG_ 2555378159 regs_num "返回数据个数_大于2功能码执行失败_";
+CM_ SG_ 2555378159 reg1_data "数据1";
+CM_ SG_ 2555378159 reg2_data "数据2";
+CM_ SG_ 2550267688 mcu1_sw_sts "仪表MCU程序状态";
+CM_ SG_ 2550267688 ble_sw_sts "仪表BLE程序状态";
+CM_ SG_ 2550267688 ui_sw_sts "仪表UI素材状态";
+CM_ SG_ 2550267688 dsp_sts "仪表工作状态";
+CM_ SG_ 2550267688 dsp_fault "仪表故障码";
+CM_ SG_ 2550267688 setting_sts "仪表设置模式";
+CM_ SG_ 2550267688 light_req "仪表灯控状态";
+CM_ SG_ 2550267688 assist_mode_req "仪表助力模式请求";
+CM_ SG_ 2550267688 btkey_enable_sts "蓝牙钥匙使能状态";
+CM_ SG_ 2550267688 btkey_unlock_sts "蓝牙钥匙解锁状态";
+CM_ SG_ 2550267688 power_req "仪表上电控制_控制大电池下电_";
+CM_ SG_ 2550333224 dsp_lifecnt "Life信号";
+CM_ SG_ 2550333224 dsp_throttle_volt "转把电压";
+CM_ SG_ 2550333224 dsp_brake_sts "刹车信号";
+CM_ SG_ 2550333224 turn_light "转向信号";
+CM_ SG_ 2550333224 reserved "预留";
+CM_ SG_ 2550333224 utc_timestamp "UTC时间戳";
+CM_ SG_ 2550398760 bms_reset_req "BMS复位请求";
+CM_ SG_ 2550398760 mcu1_reset_req "电控复位请求";
+CM_ SG_ 2550398760 dsp_reset_req "预留";
+CM_ SG_ 2550398760 mcu2_reset_req "中控复位请求";
+CM_ SG_ 2550398760 ble_reset_req "预留";
+CM_ SG_ 2550398760 dsp_cmd_sts "仪表命令状态";
+CM_ SG_ 2550267897 bms_reset_req "BMS复位请求";
+CM_ SG_ 2550267897 mcu1_reset_req "电机MCU1复位请求";
+CM_ SG_ 2550267897 sw_reset_req "指拨复位请求";
+CM_ SG_ 2550267897 dsp_reset_req "仪表MCU复位请求";
+CM_ SG_ 2550267897 mcu2_reset_req "电机MCU2复位请求";
+CM_ SG_ 2550267897 ble_reset_req "仪表BLE复位请求";
+CM_ SG_ 2550267897 test_device_sts "测试设备状态";
+CM_ SG_ 2555311353 fun_code "功能码_0x03_读_0x10_写";
+CM_ SG_ 2555311353 regs_addr "寄存器地址_参见V1modbus调试协议_";
+CM_ SG_ 2555311353 regs_num "操作寄存器个数_小于等于2_";
+CM_ SG_ 2555311353 reg1_data "寄存器1_无数据则填充0_";
+CM_ SG_ 2555311353 reg2_data "寄存器2_无数据则填充0_";
+CM_ SG_ 2555375609 fun_code "功能码_0x03_读_0x10_写";
+CM_ SG_ 2555375609 regs_addr "寄存器地址_参见V1modbus调试协议_";
+CM_ SG_ 2555375609 regs_num "操作寄存器个数_小于等于2_";
+CM_ SG_ 2555375609 reg1_data "寄存器1_无数据则填充0_";
+CM_ SG_ 2555375609 reg2_data "寄存器2_无数据则填充0_";
+BA_DEF_  "BusType" STRING ;
+BA_DEF_ BO_  "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ SG_  "GenSigStartValue" FLOAT -3.4E+038 3.4E+038;
+BA_DEF_DEF_  "BusType" "CAN";
+BA_DEF_DEF_  "GenMsgCycleTime" 0;
+BA_DEF_DEF_  "GenSigStartValue" 0;
+BA_ "BusType" "CAN";
+BA_ "GenMsgCycleTime" BO_ 2550398964 100;
+BA_ "GenMsgCycleTime" BO_ 2550857716 100;
+BA_ "GenMsgCycleTime" BO_ 2550792180 100;
+BA_ "GenMsgCycleTime" BO_ 2550726644 100;
+BA_ "GenMsgCycleTime" BO_ 2550661108 100;
+BA_ "GenMsgCycleTime" BO_ 2550595572 100;
+BA_ "GenMsgCycleTime" BO_ 2550530036 100;
+BA_ "GenMsgCycleTime" BO_ 2550464500 100;
+BA_ "GenMsgCycleTime" BO_ 2550267892 100;
+BA_ "GenMsgCycleTime" BO_ 2550333428 100;
+BA_ "GenMsgCycleTime" BO_ 2550343924 100;
+BA_ "GenMsgCycleTime" BO_ 2550409460 100;
+BA_ "GenMsgCycleTime" BO_ 2550474996 100;
+BA_ "GenMsgCycleTime" BO_ 2550540532 100;
+BA_ "GenMsgCycleTime" BO_ 2550606068 100;
+BA_ "GenMsgCycleTime" BO_ 2550671604 100;
+BA_ "GenMsgCycleTime" BO_ 2550737140 100;
+BA_ "GenMsgCycleTime" BO_ 2550802676 100;
+BA_ "GenMsgCycleTime" BO_ 2550923252 100;
+BA_ "GenMsgCycleTime" BO_ 2555312628 100;
+BA_ "GenMsgCycleTime" BO_ 2550212847 100;
+BA_ "GenMsgCycleTime" BO_ 2550278383 100;
+BA_ "GenMsgCycleTime" BO_ 2550343919 100;
+BA_ "GenMsgCycleTime" BO_ 2550409455 100;
+BA_ "GenMsgCycleTime" BO_ 2550474991 100;
+BA_ "GenMsgCycleTime" BO_ 2550540527 100;
+BA_ "GenMsgCycleTime" BO_ 2550606063 100;
+BA_ "GenMsgCycleTime" BO_ 2550671599 100;
+BA_ "GenMsgCycleTime" BO_ 2550737135 100;
+BA_ "GenMsgCycleTime" BO_ 2550802671 100;
+BA_ "GenMsgCycleTime" BO_ 2550868207 100;
+BA_ "GenMsgCycleTime" BO_ 2550933743 100;
+BA_ "GenMsgCycleTime" BO_ 2550999279 100;
+BA_ "GenMsgCycleTime" BO_ 2551064815 100;
+BA_ "GenMsgCycleTime" BO_ 2551130351 100;
+BA_ "GenMsgCycleTime" BO_ 2551195887 100;
+BA_ "GenMsgCycleTime" BO_ 2551261423 100;
+BA_ "GenMsgCycleTime" BO_ 2551392495 100;
+BA_ "GenMsgCycleTime" BO_ 2551458031 100;
+BA_ "GenMsgCycleTime" BO_ 2551523567 500;
+BA_ "GenMsgCycleTime" BO_ 2551589103 10;
+BA_ "GenMsgCycleTime" BO_ 2551654639 10;
+BA_ "GenMsgCycleTime" BO_ 2555378159 100;
+BA_ "GenMsgCycleTime" BO_ 2550267688 100;
+BA_ "GenMsgCycleTime" BO_ 2550333224 100;
+BA_ "GenMsgCycleTime" BO_ 2550398760 100;
+BA_ "GenMsgCycleTime" BO_ 2550267897 100;
+BA_ "GenMsgCycleTime" BO_ 2555311353 100;
+BA_ "GenMsgCycleTime" BO_ 2555375609 100;
+BA_ "GenSigStartValue" SG_ 3221225472 sw_reset_req_Copy_1 0;
+BA_ "GenSigStartValue" SG_ 3221225472 bike_type 0;
+BA_ "GenSigStartValue" SG_ 2558787572 hardware_alarm_case 0;
+BA_ "GenSigStartValue" SG_ 2558787572 power_off_case 0;
+BA_ "GenSigStartValue" SG_ 2558787572 power_on_case 0;
+BA_ "GenSigStartValue" SG_ 2552371444 shutdown 0;
+BA_ "GenSigStartValue" SG_ 2550398964 bat_ov 0;
+BA_ "GenSigStartValue" SG_ 2550398964 bat_uv 0;
+BA_ "GenSigStartValue" SG_ 2550398964 cell_ov 0;
+BA_ "GenSigStartValue" SG_ 2550398964 cell_uv 0;
+BA_ "GenSigStartValue" SG_ 2550398964 cell_dv 0;
+BA_ "GenSigStartValue" SG_ 2550398964 dsg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550398964 chg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550398964 rchg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550398964 dsg_ot 0;
+BA_ "GenSigStartValue" SG_ 2550398964 chg_ot 0;
+BA_ "GenSigStartValue" SG_ 2550398964 dsg_ut 0;
+BA_ "GenSigStartValue" SG_ 2550398964 chg_ut 0;
+BA_ "GenSigStartValue" SG_ 2550398964 dt 0;
+BA_ "GenSigStartValue" SG_ 2550398964 sc 0;
+BA_ "GenSigStartValue" SG_ 2550398964 afe_ov 0;
+BA_ "GenSigStartValue" SG_ 2550398964 afe_uv 0;
+BA_ "GenSigStartValue" SG_ 2550398964 afe_ot 0;
+BA_ "GenSigStartValue" SG_ 2550398964 afe_ut 0;
+BA_ "GenSigStartValue" SG_ 2550398964 afe_dsg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550398964 afe_chg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550398964 bal_ot 0;
+BA_ "GenSigStartValue" SG_ 2550398964 chg_mos_ot 0;
+BA_ "GenSigStartValue" SG_ 2550398964 dsg_mos_ot 0;
+BA_ "GenSigStartValue" SG_ 2550398964 pdsg_mos_ot 0;
+BA_ "GenSigStartValue" SG_ 2550398964 chg_mos_open 0;
+BA_ "GenSigStartValue" SG_ 2550398964 dsg_mos_open 0;
+BA_ "GenSigStartValue" SG_ 2550398964 pdsg_mos_open 0;
+BA_ "GenSigStartValue" SG_ 2550398964 chg_mos_short 0;
+BA_ "GenSigStartValue" SG_ 2550398964 dsg_mos_short 0;
+BA_ "GenSigStartValue" SG_ 2550398964 pdsg_mos_short 0;
+BA_ "GenSigStartValue" SG_ 2550398964 cell_ow 0;
+BA_ "GenSigStartValue" SG_ 2550398964 afe_com_err 0;
+BA_ "GenSigStartValue" SG_ 2550857716 cell13_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550857716 cell13_volt 0;
+BA_ "GenSigStartValue" SG_ 2550857716 reserved 0;
+BA_ "GenSigStartValue" SG_ 2550792180 cell9_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550792180 cell9_volt 0;
+BA_ "GenSigStartValue" SG_ 2550792180 cell10_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550792180 cell10_volt 0;
+BA_ "GenSigStartValue" SG_ 2550792180 cell11_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550792180 cell11_volt 0;
+BA_ "GenSigStartValue" SG_ 2550792180 cell12_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550792180 cell12_volt 0;
+BA_ "GenSigStartValue" SG_ 2550726644 cell5_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550726644 cell5_volt 0;
+BA_ "GenSigStartValue" SG_ 2550726644 cell6_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550726644 cell6_volt 0;
+BA_ "GenSigStartValue" SG_ 2550726644 cell7_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550726644 cell7_volt 0;
+BA_ "GenSigStartValue" SG_ 2550726644 cell8_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550726644 cell8_volt 0;
+BA_ "GenSigStartValue" SG_ 2550661108 cell1_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550661108 cell1_volt 0;
+BA_ "GenSigStartValue" SG_ 2550661108 cell2_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550661108 cell2_volt 0;
+BA_ "GenSigStartValue" SG_ 2550661108 cell3_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550661108 cell3_volt 0;
+BA_ "GenSigStartValue" SG_ 2550661108 cell4_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550661108 cell4_volt 0;
+BA_ "GenSigStartValue" SG_ 2550595572 dsg_mos_temp 0;
+BA_ "GenSigStartValue" SG_ 2550595572 chg_mos_temp 0;
+BA_ "GenSigStartValue" SG_ 2550595572 bal_temp 0;
+BA_ "GenSigStartValue" SG_ 2550595572 Reserved 0;
+BA_ "GenSigStartValue" SG_ 2550530036 cell_temp1 0;
+BA_ "GenSigStartValue" SG_ 2550530036 cell_temp2 0;
+BA_ "GenSigStartValue" SG_ 2550530036 cell_temp3 0;
+BA_ "GenSigStartValue" SG_ 2550530036 cell_temp4 0;
+BA_ "GenSigStartValue" SG_ 2550464500 rtc_com_err 0;
+BA_ "GenSigStartValue" SG_ 2550464500 exflash_com_err 0;
+BA_ "GenSigStartValue" SG_ 2550464500 ntc_open 0;
+BA_ "GenSigStartValue" SG_ 2550464500 ntc_short 0;
+BA_ "GenSigStartValue" SG_ 2550464500 illegal_open 0;
+BA_ "GenSigStartValue" SG_ 2550464500 hw_ov 0;
+BA_ "GenSigStartValue" SG_ 2550464500 hw_ot 0;
+BA_ "GenSigStartValue" SG_ 2550464500 hw_ut 0;
+BA_ "GenSigStartValue" SG_ 2550464500 sf_err 0;
+BA_ "GenSigStartValue" SG_ 2550464500 soc_low 0;
+BA_ "GenSigStartValue" SG_ 2550464500 oc_fb 0;
+BA_ "GenSigStartValue" SG_ 2550464500 mos_ntc_op 0;
+BA_ "GenSigStartValue" SG_ 2550464500 mos_ntc_sc 0;
+BA_ "GenSigStartValue" SG_ 2550464500 reserved 0;
+BA_ "GenSigStartValue" SG_ 2550464500 warning_code 0;
+BA_ "GenSigStartValue" SG_ 2550464500 fault_code 0;
+BA_ "GenSigStartValue" SG_ 2550267892 sw_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267892 reserved 0;
+BA_ "GenSigStartValue" SG_ 2550267892 work_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267892 soc 0;
+BA_ "GenSigStartValue" SG_ 2550267892 soh 0;
+BA_ "GenSigStartValue" SG_ 2550267892 pack_inner_volt 0;
+BA_ "GenSigStartValue" SG_ 2550267892 pack_output_volt 0;
+BA_ "GenSigStartValue" SG_ 2550267892 current 0;
+BA_ "GenSigStartValue" SG_ 2550333428 max_fault_level 0;
+BA_ "GenSigStartValue" SG_ 2550333428 pdsg_mos_sts 0;
+BA_ "GenSigStartValue" SG_ 2550333428 chg_mos_sts 0;
+BA_ "GenSigStartValue" SG_ 2550333428 dsg_mos_sts 0;
+BA_ "GenSigStartValue" SG_ 2550333428 cell_max_volt 0;
+BA_ "GenSigStartValue" SG_ 2550333428 cell_mint_volt 0;
+BA_ "GenSigStartValue" SG_ 2550333428 cell_max_temp 0;
+BA_ "GenSigStartValue" SG_ 2550333428 cell_min_temp 0;
+BA_ "GenSigStartValue" SG_ 2550343924 bat_ov 0;
+BA_ "GenSigStartValue" SG_ 2550343924 bat_uv 0;
+BA_ "GenSigStartValue" SG_ 2550343924 cell_ov 0;
+BA_ "GenSigStartValue" SG_ 2550343924 cell_uv 0;
+BA_ "GenSigStartValue" SG_ 2550343924 cell_dv 0;
+BA_ "GenSigStartValue" SG_ 2550343924 dsg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550343924 chg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550343924 rchg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550343924 dsg_ot 0;
+BA_ "GenSigStartValue" SG_ 2550343924 chg_ot 0;
+BA_ "GenSigStartValue" SG_ 2550343924 dsg_ut 0;
+BA_ "GenSigStartValue" SG_ 2550343924 chg_ut 0;
+BA_ "GenSigStartValue" SG_ 2550343924 dt 0;
+BA_ "GenSigStartValue" SG_ 2550343924 sc 0;
+BA_ "GenSigStartValue" SG_ 2550343924 afe_ov 0;
+BA_ "GenSigStartValue" SG_ 2550343924 afe_uv 0;
+BA_ "GenSigStartValue" SG_ 2550343924 afe_ot 0;
+BA_ "GenSigStartValue" SG_ 2550343924 afe_ut 0;
+BA_ "GenSigStartValue" SG_ 2550343924 afe_dsg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550343924 afe_chg_oc 0;
+BA_ "GenSigStartValue" SG_ 2550343924 bal_ot 0;
+BA_ "GenSigStartValue" SG_ 2550343924 chg_mos_ot 0;
+BA_ "GenSigStartValue" SG_ 2550343924 dsg_mos_ot 0;
+BA_ "GenSigStartValue" SG_ 2550343924 pdsg_mos_ot 0;
+BA_ "GenSigStartValue" SG_ 2550343924 chg_mos_open 0;
+BA_ "GenSigStartValue" SG_ 2550343924 dsg_mos_open 0;
+BA_ "GenSigStartValue" SG_ 2550343924 pdsg_mos_open 0;
+BA_ "GenSigStartValue" SG_ 2550343924 chg_mos_short 0;
+BA_ "GenSigStartValue" SG_ 2550343924 dsg_mos_short 0;
+BA_ "GenSigStartValue" SG_ 2550343924 pdsg_mos_short 0;
+BA_ "GenSigStartValue" SG_ 2550343924 cell_ow 0;
+BA_ "GenSigStartValue" SG_ 2550343924 afe_com_err 0;
+BA_ "GenSigStartValue" SG_ 2550409460 rtc_com_err 0;
+BA_ "GenSigStartValue" SG_ 2550409460 exflash_com_err 0;
+BA_ "GenSigStartValue" SG_ 2550409460 ntc_open 0;
+BA_ "GenSigStartValue" SG_ 2550409460 ntc_short 0;
+BA_ "GenSigStartValue" SG_ 2550409460 illegal_open 0;
+BA_ "GenSigStartValue" SG_ 2550409460 hw_ov 0;
+BA_ "GenSigStartValue" SG_ 2550409460 hw_ot 0;
+BA_ "GenSigStartValue" SG_ 2550409460 hw_ut 0;
+BA_ "GenSigStartValue" SG_ 2550409460 sf_err 0;
+BA_ "GenSigStartValue" SG_ 2550409460 soc_low 0;
+BA_ "GenSigStartValue" SG_ 2550409460 oc_fb 0;
+BA_ "GenSigStartValue" SG_ 2550409460 mos_ntc_op 0;
+BA_ "GenSigStartValue" SG_ 2550409460 mos_ntc_sc 0;
+BA_ "GenSigStartValue" SG_ 2550409460 reserved 0;
+BA_ "GenSigStartValue" SG_ 2550409460 warning_code 0;
+BA_ "GenSigStartValue" SG_ 2550409460 fault_code 0;
+BA_ "GenSigStartValue" SG_ 2550474996 cell_temp1 0;
+BA_ "GenSigStartValue" SG_ 2550474996 cell_temp2 0;
+BA_ "GenSigStartValue" SG_ 2550474996 cell_temp3 0;
+BA_ "GenSigStartValue" SG_ 2550474996 cell_temp4 0;
+BA_ "GenSigStartValue" SG_ 2550540532 dsg_mos_temp 0;
+BA_ "GenSigStartValue" SG_ 2550540532 chg_mos_temp 0;
+BA_ "GenSigStartValue" SG_ 2550540532 bal_temp 0;
+BA_ "GenSigStartValue" SG_ 2550540532 Reserved 0;
+BA_ "GenSigStartValue" SG_ 2550606068 cell1_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550606068 cell1_volt 0;
+BA_ "GenSigStartValue" SG_ 2550606068 cell2_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550606068 cell2_volt 0;
+BA_ "GenSigStartValue" SG_ 2550606068 cell3_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550606068 cell3_volt 0;
+BA_ "GenSigStartValue" SG_ 2550606068 cell4_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550606068 cell4_volt 0;
+BA_ "GenSigStartValue" SG_ 2550671604 cell5_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550671604 cell5_volt 0;
+BA_ "GenSigStartValue" SG_ 2550671604 cell6_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550671604 cell6_volt 0;
+BA_ "GenSigStartValue" SG_ 2550671604 cell7_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550671604 cell7_volt 0;
+BA_ "GenSigStartValue" SG_ 2550671604 cell8_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550671604 cell8_volt 0;
+BA_ "GenSigStartValue" SG_ 2550737140 cell9_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550737140 cell9_volt 0;
+BA_ "GenSigStartValue" SG_ 2550737140 cell10_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550737140 cell10_volt 0;
+BA_ "GenSigStartValue" SG_ 2550737140 cell11_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550737140 cell11_volt 0;
+BA_ "GenSigStartValue" SG_ 2550737140 cell12_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550737140 cell12_volt 0;
+BA_ "GenSigStartValue" SG_ 2550802676 cell13_bal_sts 0;
+BA_ "GenSigStartValue" SG_ 2550802676 cell13_volt 0;
+BA_ "GenSigStartValue" SG_ 2550802676 reserved 0;
+BA_ "GenSigStartValue" SG_ 2550923252 max_cont_dsg_cur 0;
+BA_ "GenSigStartValue" SG_ 2550923252 max_pulse_dsg_cur 0;
+BA_ "GenSigStartValue" SG_ 2550923252 max_pulse_rechg_cur 0;
+BA_ "GenSigStartValue" SG_ 2550923252 repower 0;
+BA_ "GenSigStartValue" SG_ 2555312628 fun_code 0;
+BA_ "GenSigStartValue" SG_ 2555312628 regs_addr 0;
+BA_ "GenSigStartValue" SG_ 2555312628 regs_num 0;
+BA_ "GenSigStartValue" SG_ 2555312628 reg1_data 0;
+BA_ "GenSigStartValue" SG_ 2555312628 reg2_data 0;
+BA_ "GenSigStartValue" SG_ 2550212847 mcu1_sw_sts 0;
+BA_ "GenSigStartValue" SG_ 2550212847 mcu2_sw_sts 0;
+BA_ "GenSigStartValue" SG_ 2550212847 Reserved 0;
+BA_ "GenSigStartValue" SG_ 2550212847 motor_sts 0;
+BA_ "GenSigStartValue" SG_ 2550212847 motor_fault_lvl 0;
+BA_ "GenSigStartValue" SG_ 2550212847 torque_ratio 0;
+BA_ "GenSigStartValue" SG_ 2550212847 power_ratio 0;
+BA_ "GenSigStartValue" SG_ 2550212847 motor_torque 0;
+BA_ "GenSigStartValue" SG_ 2550212847 motor_volt 0;
+BA_ "GenSigStartValue" SG_ 2550212847 motor_cur 0;
+BA_ "GenSigStartValue" SG_ 2550278383 mos_H_shot_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 mos_L_shot_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 overcurr_hw_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 amplifier_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 hall_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 motor_lostphase_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 amplifier_serious_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 brake_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 motor_encoder_comm_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 motor_encoder_study_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 handle_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 hall_angle_big_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 volt_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 under_vol_H 0;
+BA_ "GenSigStartValue" SG_ 2550278383 chipvolt_low_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 clock_slow_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 clock_fast_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 clock_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 stack_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 RAM_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 flash_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 watchdog_reset_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 CPU_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 drver_enable_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 NTC_short_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 NTC_shot_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 pedal_encoder_comm_timeout_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 pedal_encoder_magneticfield_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 motor_encoder_comm_timeout_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 motor_encoder_magneticfield_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 Trqsensor_comm_timeout_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 Trqsensor_outof_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 Trqsensor_effect_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 Trqsensor_samedata_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 Trqsensor_init_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 speed_sensor_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 SPI_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 SPI_comm_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 SPI_CRC_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 phase_zero_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 buscurr_zero_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 driver_IC_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 overcurr_sw_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 undervolt_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 overvolt_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 mcu_overtemp_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 mcu_overtemp_serious_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 motor_rotorlock_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 EEPROM_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 switch_keyshort_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 phase_imbalance_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 bms_comm_timeout_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 bms_comm_CRC_err 0;
+BA_ "GenSigStartValue" SG_ 2550278383 switch_comm_timeout_err 0;
+BA_ "GenSigStartValue" SG_ 2550343919 motor_curr_overload_err 0;
+BA_ "GenSigStartValue" SG_ 2550343919 motor_curr_overload_serious_err 0;
+BA_ "GenSigStartValue" SG_ 2550343919 bmsconnector_curr_overload_err 0;
+BA_ "GenSigStartValue" SG_ 2550343919 bmsconnector_curr_overload_seri 0;
+BA_ "GenSigStartValue" SG_ 2550343919 pedal_encoder_effect_err 0;
+BA_ "GenSigStartValue" SG_ 2550343919 pedal_speed_outof_err 0;
+BA_ "GenSigStartValue" SG_ 2550343919 motor_encoder_effect_err 0;
+BA_ "GenSigStartValue" SG_ 2550343919 phasecurr_sensor_err 0;
+BA_ "GenSigStartValue" SG_ 2550343919 efuse_5v_pg 0;
+BA_ "GenSigStartValue" SG_ 2550343919 efuse_12v_pg 0;
+BA_ "GenSigStartValue" SG_ 2550343919 Reserved 0;
+BA_ "GenSigStartValue" SG_ 2550343919 warning_code 0;
+BA_ "GenSigStartValue" SG_ 2550343919 fault_code 0;
+BA_ "GenSigStartValue" SG_ 2550409455 pedal_speed 0;
+BA_ "GenSigStartValue" SG_ 2550409455 motor_speed 0;
+BA_ "GenSigStartValue" SG_ 2550409455 wheel_speed 0;
+BA_ "GenSigStartValue" SG_ 2550409455 vehicle_speed 0;
+BA_ "GenSigStartValue" SG_ 2550474991 average_speed 0;
+BA_ "GenSigStartValue" SG_ 2550474991 max_speed 0;
+BA_ "GenSigStartValue" SG_ 2550474991 wheel_diameter 0;
+BA_ "GenSigStartValue" SG_ 2550540527 gear1_ratio 0;
+BA_ "GenSigStartValue" SG_ 2550540527 gear2_ratio 0;
+BA_ "GenSigStartValue" SG_ 2550540527 gear3_ratio 0;
+BA_ "GenSigStartValue" SG_ 2550540527 gear4_ratio 0;
+BA_ "GenSigStartValue" SG_ 2550540527 gear5_ratio 0;
+BA_ "GenSigStartValue" SG_ 2550540527 gear6_ratio 0;
+BA_ "GenSigStartValue" SG_ 2550540527 Reserved 0;
+BA_ "GenSigStartValue" SG_ 2550606063 gear1_remain_mile 0;
+BA_ "GenSigStartValue" SG_ 2550606063 gear2_remain_mile 0;
+BA_ "GenSigStartValue" SG_ 2550606063 gear3_remain_mile 0;
+BA_ "GenSigStartValue" SG_ 2550606063 gear4_remain_mile 0;
+BA_ "GenSigStartValue" SG_ 2550606063 gear5_remain_mile 0;
+BA_ "GenSigStartValue" SG_ 2550606063 gear6_remain_mile 0;
+BA_ "GenSigStartValue" SG_ 2550606063 Reserved 0;
+BA_ "GenSigStartValue" SG_ 2550671599 pedal_turn_all 0;
+BA_ "GenSigStartValue" SG_ 2550671599 wheel_turn_all 0;
+BA_ "GenSigStartValue" SG_ 2550737135 riding_single_time 0;
+BA_ "GenSigStartValue" SG_ 2550737135 riding_all_time 0;
+BA_ "GenSigStartValue" SG_ 2550802671 riding_single_mile 0;
+BA_ "GenSigStartValue" SG_ 2550802671 riding_all_mile 0;
+BA_ "GenSigStartValue" SG_ 2550868207 pedal_trq_filter 0;
+BA_ "GenSigStartValue" SG_ 2550868207 motor_trq 0;
+BA_ "GenSigStartValue" SG_ 2550868207 trq_zero1 0;
+BA_ "GenSigStartValue" SG_ 2550868207 trq_zero2 0;
+BA_ "GenSigStartValue" SG_ 2550933743 Binding_flg 0;
+BA_ "GenSigStartValue" SG_ 2550933743 Authentication 0;
+BA_ "GenSigStartValue" SG_ 2550933743 boot_time 0;
+BA_ "GenSigStartValue" SG_ 2550933743 DU_NTC 0;
+BA_ "GenSigStartValue" SG_ 2550999279 gear_max_torque 0;
+BA_ "GenSigStartValue" SG_ 2550999279 gear_auxiliary_level 0;
+BA_ "GenSigStartValue" SG_ 2550999279 gear_road_condition 0;
+BA_ "GenSigStartValue" SG_ 2550999279 gear_startup_sensitivity 0;
+BA_ "GenSigStartValue" SG_ 2551064815 motor_temperature 0;
+BA_ "GenSigStartValue" SG_ 2551064815 mcu_temperature 0;
+BA_ "GenSigStartValue" SG_ 2551064815 rotor_angle_zero 0;
+BA_ "GenSigStartValue" SG_ 2551064815 rotor_angle 0;
+BA_ "GenSigStartValue" SG_ 2551130351 trq_AD1 0;
+BA_ "GenSigStartValue" SG_ 2551130351 trq_AD2 0;
+BA_ "GenSigStartValue" SG_ 2551130351 trq_temperature1 0;
+BA_ "GenSigStartValue" SG_ 2551130351 trq_temperature2 0;
+BA_ "GenSigStartValue" SG_ 2551195887 pedal_angle 0;
+BA_ "GenSigStartValue" SG_ 2551195887 motor_max_trq 0;
+BA_ "GenSigStartValue" SG_ 2551195887 fault_limit 0;
+BA_ "GenSigStartValue" SG_ 2551195887 gear_ratio 0;
+BA_ "GenSigStartValue" SG_ 2551261423 sys_clock 0;
+BA_ "GenSigStartValue" SG_ 2551392495 gear1_range2 0;
+BA_ "GenSigStartValue" SG_ 2551392495 gear2_range2 0;
+BA_ "GenSigStartValue" SG_ 2551392495 gear3_range2 0;
+BA_ "GenSigStartValue" SG_ 2551392495 gear4_range2 0;
+BA_ "GenSigStartValue" SG_ 2551392495 gear5_range2 0;
+BA_ "GenSigStartValue" SG_ 2551458031 imu_angle_x 0;
+BA_ "GenSigStartValue" SG_ 2551458031 imu_angle_y 0;
+BA_ "GenSigStartValue" SG_ 2551458031 imu_angle_z 0;
+BA_ "GenSigStartValue" SG_ 2551458031 Reserved 0;
+BA_ "GenSigStartValue" SG_ 2551523567 single_calorie 0;
+BA_ "GenSigStartValue" SG_ 2551523567 total_calorie 0;
+BA_ "GenSigStartValue" SG_ 2551589103 gyro_x 0;
+BA_ "GenSigStartValue" SG_ 2551589103 gyro_y 0;
+BA_ "GenSigStartValue" SG_ 2551589103 gyro_z 0;
+BA_ "GenSigStartValue" SG_ 2551654639 acc_x 0;
+BA_ "GenSigStartValue" SG_ 2551654639 acc_y 0;
+BA_ "GenSigStartValue" SG_ 2551654639 acc_z 0;
+BA_ "GenSigStartValue" SG_ 2555378159 regs_addr 0;
+BA_ "GenSigStartValue" SG_ 2555378159 regs_num 0;
+BA_ "GenSigStartValue" SG_ 2555378159 reg1_data 0;
+BA_ "GenSigStartValue" SG_ 2555378159 reg2_data 0;
+BA_ "GenSigStartValue" SG_ 2550267688 mcu1_sw_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267688 ble_sw_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267688 ui_sw_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267688 dsp_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267688 dsp_fault 0;
+BA_ "GenSigStartValue" SG_ 2550267688 setting_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267688 light_req 0;
+BA_ "GenSigStartValue" SG_ 2550267688 assist_mode_req 0;
+BA_ "GenSigStartValue" SG_ 2550267688 btkey_enable_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267688 btkey_unlock_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267688 power_req 0;
+BA_ "GenSigStartValue" SG_ 2550333224 dsp_lifecnt 0;
+BA_ "GenSigStartValue" SG_ 2550333224 dsp_throttle_volt 0;
+BA_ "GenSigStartValue" SG_ 2550333224 dsp_brake_sts 0;
+BA_ "GenSigStartValue" SG_ 2550333224 turn_light 0;
+BA_ "GenSigStartValue" SG_ 2550333224 reserved 0;
+BA_ "GenSigStartValue" SG_ 2550333224 utc_timestamp 0;
+BA_ "GenSigStartValue" SG_ 2550398760 bms_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550398760 mcu1_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550398760 dsp_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550398760 mcu2_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550398760 ble_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550398760 dsp_cmd_sts 0;
+BA_ "GenSigStartValue" SG_ 2550267897 bms_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550267897 mcu1_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550267897 sw_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550267897 dsp_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550267897 mcu2_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550267897 ble_reset_req 0;
+BA_ "GenSigStartValue" SG_ 2550267897 test_device_sts 0;
+BA_ "GenSigStartValue" SG_ 2555311353 fun_code 0;
+BA_ "GenSigStartValue" SG_ 2555311353 regs_addr 0;
+BA_ "GenSigStartValue" SG_ 2555311353 regs_num 0;
+BA_ "GenSigStartValue" SG_ 2555311353 reg1_data 0;
+BA_ "GenSigStartValue" SG_ 2555311353 reg2_data 0;
+BA_ "GenSigStartValue" SG_ 2555375609 fun_code 0;
+BA_ "GenSigStartValue" SG_ 2555375609 regs_addr 0;
+BA_ "GenSigStartValue" SG_ 2555375609 regs_num 0;
+BA_ "GenSigStartValue" SG_ 2555375609 reg1_data 0;
+BA_ "GenSigStartValue" SG_ 2555375609 reg2_data 0;
+BA_ "GenSigStartValue" SG_ 2552362008 shutdown 0;
+VAL_ 3221225472 sw_reset_req_Copy_1 0 "invalid" 1 "reset" ;
+VAL_ 2558787572 hardware_alarm_case 18 "circuit_sample_resis_over_temp" 17 "fuse broken" 16 "MOS_sampling_NTC_short_circuit" 15 "MOS_sampling_NTC_open_circuit" 14 "cell_sampling_NTC_short_circuit" 13 "cell_sampling_NTC_open_circuit" 12 "AFE_comm_fault" 11 "AFE_over_temp" 10 "cell_sampling_break_line" 9 "DSG_MOS_high_temp" 8 "short_circuit" 7 "high_temp_difference" 6 "DSG_under_temp" 5 "DSG_over_temp" 4 "feedback_over_current" 3 "DSG_over_current" 2 "cell_underVolt" 1 "cell_overVolt" 0 "initial value" ;
+VAL_ 2558787572 power_off_case 6 "doubleBattery_switch" 5 "hardware_error" 4 "ECUandPanel_miss" 3 "ECUandPanel_control" 2 "panel_control_ECU_miss" 1 "ECU_control_panel_miss" 0 "initial value" ;
+VAL_ 2558787572 power_on_case 5 "doubleBattery_switch" 4 "Panel_pre_power_off_ECU_power_on" 3 "ECUandPanel_control" 2 "panel_control_ECU_miss" 1 "ECU_control_panel_miss" 0 "initial value" ;
+VAL_ 2552371444 shutdown 1 "power_off" 2 "power_on" ;
+VAL_ 2550398964 bat_ov 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 bat_uv 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 cell_ov 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 cell_uv 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 cell_dv 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 dsg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 chg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 rchg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 dsg_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 chg_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 dsg_ut 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 chg_ut 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 dt 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 sc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 afe_ov 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 afe_uv 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 afe_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 afe_ut 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 afe_dsg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 afe_chg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 bal_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 chg_mos_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 dsg_mos_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 pdsg_mos_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 chg_mos_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 dsg_mos_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 pdsg_mos_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 chg_mos_short 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 dsg_mos_short 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 pdsg_mos_short 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 cell_ow 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550398964 afe_com_err 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550988788 pack_chg_state 2 "快速充电" 1 "标准充电" 0 "涓流充电" ;
+VAL_ 2550988788 chg_req_sts 4 "充电器不匹配" 3 "电池已充满" 2 "不可恢复充电故障" 1 "可恢复充电故障" 0 "允许充电" ;
+VAL_ 2550267896 chg_err_state 8 "硬件故障" 7 "通讯异常" 6 "CV高压充电超时" 5 "CC大电流充电超时" 4 "预充电超时" 3 "OTP" 2 "OVP" 1 "OCP" 0 "normal" ;
+VAL_ 2550267896 chg_sts 4 "电池不匹配" 3 "充电器充满" 2 "充电器故障" 1 "充电等待" 0 "正在充电" ;
+VAL_ 2550464500 rtc_com_err 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 exflash_com_err 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 ntc_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 ntc_short 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 illegal_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 hw_ov 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 hw_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 hw_ut 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 sf_err 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 soc_low 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 oc_fb 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 mos_ntc_op 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550464500 mos_ntc_sc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550267892 sw_sts 0 "boot" 1 "app" ;
+VAL_ 2550267892 work_sts 0 "invalid" 1 "work" 2 "updating" 3 "fault" 4 "charging" 5 "discharging" 6 "charge fault" 7 "discharge fault" 8 "full charge" 9 "charger plugin" ;
+VAL_ 2550333428 pdsg_mos_sts 0 "disable" 1 "enable" ;
+VAL_ 2550333428 chg_mos_sts 0 "disable" 1 "enable" ;
+VAL_ 2550333428 dsg_mos_sts 0 "disable" 1 "enable" ;
+VAL_ 2550343924 bat_ov 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 bat_uv 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 cell_ov 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 cell_uv 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 cell_dv 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 dsg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 chg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 rchg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 dsg_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 chg_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 dsg_ut 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 chg_ut 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 dt 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 sc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 afe_ov 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 afe_uv 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 afe_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 afe_ut 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 afe_dsg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 afe_chg_oc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 bal_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 chg_mos_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 dsg_mos_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 pdsg_mos_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 chg_mos_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 dsg_mos_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 pdsg_mos_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 chg_mos_short 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 dsg_mos_short 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 pdsg_mos_short 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 cell_ow 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550343924 afe_com_err 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 rtc_com_err 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 exflash_com_err 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 ntc_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 ntc_short 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 illegal_open 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 hw_ov 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 hw_ot 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 hw_ut 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 sf_err 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 soc_low 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 oc_fb 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 mos_ntc_op 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550409460 mos_ntc_sc 0 "no err" 1 "low level" 2 "middle level" 3 "high level" ;
+VAL_ 2550212847 mcu1_sw_sts 0 "boot" 1 "app" ;
+VAL_ 2550212847 mcu2_sw_sts 0 "boot" 1 "app" ;
+VAL_ 2550212847 motor_sts 0 "off 档" 1 "1档" 2 "2档" 3 "3档" 4 "4档" 5 "5档" 10 "扭矩模式" 11 "转速模式" 12 "id iq模式" 13 "vd vq模式" 14 "0点自学习模式" 15 "推车模式" ;
+VAL_ 2550278383 mos_H_shot_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 mos_L_shot_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 overcurr_hw_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 amplifier_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 hall_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 motor_lostphase_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 amplifier_serious_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 brake_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 motor_encoder_comm_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 motor_encoder_study_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 handle_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 hall_angle_big_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 volt_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 under_vol_H 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 chipvolt_low_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 clock_slow_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 clock_fast_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 clock_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 stack_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 RAM_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 flash_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 watchdog_reset_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 CPU_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 drver_enable_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 NTC_short_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 NTC_shot_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 pedal_encoder_comm_timeout_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 pedal_encoder_magneticfield_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 motor_encoder_comm_timeout_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 motor_encoder_magneticfield_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 Trqsensor_comm_timeout_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 Trqsensor_outof_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 Trqsensor_effect_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 Trqsensor_samedata_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 Trqsensor_init_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 speed_sensor_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 SPI_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 SPI_comm_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 SPI_CRC_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 phase_zero_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 buscurr_zero_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 driver_IC_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 overcurr_sw_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 undervolt_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 overvolt_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 mcu_overtemp_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 mcu_overtemp_serious_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 motor_rotorlock_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 EEPROM_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 switch_keyshort_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 phase_imbalance_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 bms_comm_timeout_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 bms_comm_CRC_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550278383 switch_comm_timeout_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 motor_curr_overload_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 motor_curr_overload_serious_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 bmsconnector_curr_overload_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 bmsconnector_curr_overload_seri 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 pedal_encoder_effect_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 pedal_speed_outof_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 motor_encoder_effect_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 phasecurr_sensor_err 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 efuse_5v_pg 0 "no error" 1 "error  trigge" ;
+VAL_ 2550343919 efuse_12v_pg 0 "no error" 1 "error  trigge" ;
+VAL_ 2550267688 bike_type2 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "'" 95 "_" 94 "^" 93 "]" 92 "Description for the value '0x5C'" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" ;
+VAL_ 2550267688 bike_type1 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "'" 95 "_" 94 "^" 93 "]" 92 "Description for the value '0x5C'" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" ;
+VAL_ 2550267688 mcu1_sw_sts 0 "boot" 1 "app" ;
+VAL_ 2550267688 ble_sw_sts 0 "boot" 1 "app" ;
+VAL_ 2550267688 ui_sw_sts 0 "boot" 1 "app" ;
+VAL_ 2550267688 dsp_sts 0 "invalid" 1 "work" 2 "fault" 3 "shutdown" 4 "updating" 5 "updating other component" ;
+VAL_ 2550267688 setting_sts 0 "normal mode" 1 "setting mode" ;
+VAL_ 2550267688 light_req 0 "disable light" 1 "enable light" ;
+VAL_ 2550267688 assist_mode_req 0 "off" 1 "mode 1" 2 "mode 2" 3 "mode 3" 4 "mode 4" 11 "walk" ;
+VAL_ 2550267688 btkey_enable_sts 0 "disable" 1 "enable" ;
+VAL_ 2550267688 btkey_unlock_sts 0 "lock" 1 "unlock" ;
+VAL_ 2550267688 power_req 0 "invalid" 1 "power on" 2 "power off" 3 "pre power off" ;
+VAL_ 2550333224 dsp_brake_sts 0 "disable" 1 "enable" ;
+VAL_ 2550333224 turn_light 0 "invalid" 1 "left" 2 "right" ;
+VAL_ 2550398760 bms_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550398760 mcu1_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550398760 dsp_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550398760 mcu2_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550398760 ble_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550398760 dsp_cmd_sts 0 "invalid" 1 "calibration" 2 "updating other component" ;
+VAL_ 2550267897 bms_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550267897 mcu1_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550267897 sw_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550267897 dsp_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550267897 mcu2_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550267897 ble_reset_req 0 "invalid" 1 "reset" ;
+VAL_ 2550267897 test_device_sts 0 "invalid" 1 "calibration" 2 "updating other component" ;
+VAL_ 2552362008 shutdown 1 "power_off" 2 "power_on" ;
+

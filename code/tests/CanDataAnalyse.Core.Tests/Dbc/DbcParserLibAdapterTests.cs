@@ -70,6 +70,25 @@ public sealed class DbcParserLibAdapterTests
     }
 
     [Test]
+    public void ParseFileNormalizesVectorExtendedFrameFlag()
+    {
+        var parser = new DbcParserLibAdapter();
+        var path = Path.Combine(
+            Path.GetDirectoryName(SampleDbcPath)!,
+            "temp2.dbc");
+
+        var result = parser.ParseFile(path);
+
+        var message = result.Database.Messages.Single(
+            item => item.Name == "b2a_sum_info1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(message.Id, Is.EqualTo(0x1801FFF4));
+            Assert.That(message.Format, Is.EqualTo(CanFrameFormat.Extended));
+        });
+    }
+
+    [Test]
     public void ParseFileReturnsErrorDiagnosticForMissingFile()
     {
         var parser = new DbcParserLibAdapter();

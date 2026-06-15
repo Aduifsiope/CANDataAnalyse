@@ -123,7 +123,7 @@ public partial class MainWindow : Window
             sampleKind == "csv" ? "chart-sample.csv" : "chart-sample.asc");
         var template = sampleKind == "csv"
             ? new CsvTemplateSerializer().Load(
-                Path.Combine(sampleDirectory, "chart-sample.cantemplate.json"))
+                Path.Combine(sampleDirectory, "chart-sample.cantemplate"))
             : null;
 
         return await new ChartLogSeriesLoader().LoadAsync(

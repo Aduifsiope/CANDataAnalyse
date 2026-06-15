@@ -1,0 +1,234 @@
+using System.IO;
+using CanDataAnalyse.Core.Charting;
+using CanDataAnalyse.Core.CsvTemplates;
+using CanDataAnalyse.Core.Dbc;
+using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.LogParsing;
+
+namespace CanDataAnalyse.App.Workspace;
+
+public sealed class MainWorkspaceController
+{
+    private static readonly string[] Palette =
+    [
+        "#2563EB", "#DC2626", "#059669", "#9333EA",
+        "#D97706", "#0891B2", "#DB2777", "#4F46E5",
+        "#65A30D", "#EA580C", "#0F766E", "#7C3AED"
+    ];
+
+    private IReadOnlyList<SignalTreeMessageItem> _messages =
+        Array.Empty<SignalTreeMessageItem>();
+    private IReadOnlyList<SignalTreeMessageItem> _visibleMessages =
+        Array.Empty<SignalTreeMessageItem>();
+    private readonly IWorkspaceChartLoader _chartLoader;
+
+    public MainWorkspaceController(IWorkspaceChartLoader? chartLoader = null)
+    {
+        _chartLoader = chartLoader ?? new WorkspaceChartLoader();
+    }
+
+    public string? DatabasePath { get; private set; }
+
+    public CanDatabase? Database { get; private set; }
+
+    public string? LogPath { get; private set; }
+
+    public string? CsvTemplatePath { get; private set; }
+
+    public CsvTemplate? CsvTemplate { get; private set; }
+
+    public IReadOnlyList<SignalTreeMessageItem> Messages => _messages;
+
+    public IReadOnlyList<SignalTreeMessageItem> VisibleMessages => _visibleMessages;
+
+    public IReadOnlyList<ChartSeriesSource> GeneratedSources { get; private set; } =
+        Array.Empty<ChartSeriesSource>();
+
+    public bool HasGeneratedResult { get; private set; }
+
+    public IReadOnlyList<SelectedSignal> SelectedSignals =>
+        _messages
+            .SelectMany(message => message.Signals)
+            .Where(signal => signal.IsSelected)
+            .Select(signal => signal.ToSelectedSignal())
+            .ToArray();
+
+    public WorkspaceOperationResult LoadDatabase(
+        string filePath,
+        DbcParseResult parseResult)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(parseResult);
+
+        var error = parseResult.Diagnostics.FirstOrDefault(
+            diagnostic => diagnostic.Severity == DbcDiagnosticSeverity.Error);
+        if (error is not null || parseResult.Database.Messages.Count == 0)
+        {
+            return WorkspaceOperationResult.Failure(
+                error?.Message ?? "DBC 中没有可用报文。");
+        }
+
+        var signalIndex = 0;
+        _messages = parseResult.Database.Messages
+            .Select(message =>
+            {
+                var signals = message.Signals.Select(signal =>
+                    new SignalTreeSignalItem(
+                        message,
+                        signal,
+                        Palette[signalIndex++ % Palette.Length]));
+                return new SignalTreeMessageItem(message, signals);
+            })
+            .ToArray();
+        _visibleMessages = _messages;
+        DatabasePath = filePath;
+        Database = parseResult.Database;
+        ClearGeneratedResult();
+
+        return WorkspaceOperationResult.Success(
+            parseResult.Diagnostics.Count(
+                diagnostic => diagnostic.Severity == DbcDiagnosticSeverity.Warning));
+    }
+
+    public void ApplySearch(string? searchText)
+    {
+        var term = searchText?.Trim() ?? string.Empty;
+        if (term.Length == 0)
+        {
+            foreach (var message in _messages)
+            {
+                message.IsVisible = true;
+                message.IsSearchMatch = false;
+                message.IsExpanded = message.Signals.Any(signal => signal.IsSelected);
+                foreach (var signal in message.Signals)
+                {
+                    signal.IsVisible = true;
+                    signal.IsSearchMatch = false;
+                    signal.SearchOpacity = 1;
+                }
+            }
+
+            _visibleMessages = _messages;
+            return;
+        }
+
+        foreach (var message in _messages)
+        {
+            var messageMatches = MatchesMessage(message.Definition, term);
+            var hasSignalMatch = false;
+            foreach (var signal in message.Signals)
+            {
+                var signalMatches =
+                    signal.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    signal.Unit.Contains(term, StringComparison.OrdinalIgnoreCase);
+                hasSignalMatch |= signalMatches;
+                signal.IsVisible = true;
+                signal.IsSearchMatch = signalMatches;
+                signal.SearchOpacity = messageMatches || signalMatches ? 1 : 0.42;
+            }
+
+            message.IsVisible = messageMatches || hasSignalMatch;
+            message.IsSearchMatch = messageMatches;
+            message.IsExpanded = message.IsVisible;
+        }
+
+        _visibleMessages = _messages.Where(message => message.IsVisible).ToArray();
+    }
+
+    public void ClearSelection()
+    {
+        foreach (var signal in _messages.SelectMany(message => message.Signals))
+        {
+            signal.IsSelected = false;
+        }
+    }
+
+    public void SetLog(
+        string filePath,
+        CsvTemplate? csvTemplate,
+        string? csvTemplatePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        LogPath = filePath;
+        CsvTemplate = csvTemplate;
+        CsvTemplatePath = csvTemplatePath;
+        ClearGeneratedResult();
+    }
+
+    public void SetGeneratedSources(IEnumerable<ChartSeriesSource> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        GeneratedSources = Array.AsReadOnly(sources.ToArray());
+        HasGeneratedResult = true;
+    }
+
+    public async Task<WorkspaceGenerationResult> GenerateAsync(
+        IProgress<LogParseProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateGenerationPrerequisites();
+
+        var result = await _chartLoader.LoadAsync(
+            Database!,
+            new LogParseRequest(LogPath!, CsvTemplate),
+            SelectedSignals,
+            progress is null
+                ? null
+                : new Progress<LogParseProgress>(item => progress.Report(
+                    item with { Stage = "解析日志并解码信号" })),
+            cancellationToken);
+
+        if (result.ParseSummary.Status == LogParseStatus.Canceled)
+        {
+            ClearGeneratedResult();
+        }
+        else
+        {
+            SetGeneratedSources(result.Sources);
+        }
+
+        return new WorkspaceGenerationResult(
+            result.Sources,
+            result.ParseSummary,
+            result.DecodingSummary);
+    }
+
+    public void ClearGeneratedResult()
+    {
+        GeneratedSources = Array.Empty<ChartSeriesSource>();
+        HasGeneratedResult = false;
+    }
+
+    private static bool MatchesMessage(
+        CanMessageDefinition message,
+        string term)
+    {
+        return message.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+            message.Id.ToString().Equals(term, StringComparison.OrdinalIgnoreCase) ||
+            $"0x{message.Id:X}".Equals(term, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ValidateGenerationPrerequisites()
+    {
+        if (Database is null)
+        {
+            throw new InvalidOperationException("请先打开有效的 DBC 文件。");
+        }
+
+        if (LogPath is null)
+        {
+            throw new InvalidOperationException("请先选择 CAN 日志文件。");
+        }
+
+        if (Path.GetExtension(LogPath).Equals(".csv", StringComparison.OrdinalIgnoreCase) &&
+            CsvTemplate is null)
+        {
+            throw new InvalidOperationException("CSV 日志必须选择有效模板。");
+        }
+
+        if (SelectedSignals.Count == 0)
+        {
+            throw new InvalidOperationException("请至少选择一个信号。");
+        }
+    }
+}

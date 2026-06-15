@@ -19,6 +19,7 @@
 - 读取单个 `.dbc` 文件，支持中文路径。
 - 输出项目内部统一模型 `CanDatabase`。
 - 列出 Message 的 CAN ID、帧格式、名称、DLC、Transmitter。
+- 识别 Vector DBC 的 `0x80000000` 扩展帧标志，将 `BO_` ID 归一化为低 29 位真实 CAN ID。
 - 列出 Signal 的名称、起始位、长度、大小端、有无符号、factor、offset、min/max、unit、receiver。
 - 解析 Value Table / 枚举文本并挂到对应信号或可查询结构上。
 - 对给定 `CanFrame` 和 `CanSignalDefinition` 解码物理值。
@@ -38,6 +39,7 @@
 - `dotnet test code/CANDataAnalyse.sln` 会执行 DBC 相关 NUnit 测试。
 - `assets/temp.dbc` 可以被解析，且至少能断言样例中存在 `CMOPATIBLE_2`、`Volt`、`current` 等报文/信号。
 - 能解析样例 DBC 顶部的 `VAL_TABLE_ CurrentStatus`，保留中文枚举文本。
+- `assets/temp2.dbc` 中带 Vector 扩展帧标志的 ID 可与 `assets/temp2.csv` 中的 29-bit ID 正确匹配。
 - 能对 Intel unsigned、Intel signed 两类信号完成基础解码。
 - 能对 Motorola 信号保留定义；若解码未覆盖，应通过明确测试锁定“不解码并返回诊断/不支持结果”的行为。
 - `dotnet build code/CANDataAnalyse.sln` 成功。

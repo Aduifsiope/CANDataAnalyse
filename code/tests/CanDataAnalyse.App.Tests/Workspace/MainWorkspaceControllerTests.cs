@@ -1,0 +1,209 @@
+using CanDataAnalyse.App.Workspace;
+using CanDataAnalyse.Core.Dbc;
+using CanDataAnalyse.Core.Domain;
+
+namespace CanDataAnalyse.App.Tests.Workspace;
+
+public sealed class MainWorkspaceControllerTests
+{
+    [Test]
+    public void LoadsSignalsInDbcOrderWithStableColors()
+    {
+        var controller = new MainWorkspaceController();
+
+        var result = controller.LoadDatabase(
+            "sample.dbc",
+            SuccessfulResult());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(controller.Messages.Select(message => message.Name), Is.EqualTo(
+                new[] { "SecondMessage", "FirstMessage" }));
+            Assert.That(
+                controller.Messages.SelectMany(message => message.Signals)
+                    .Select(signal => signal.Name),
+                Is.EqualTo(new[] { "SignalB", "SignalA", "SignalC" }));
+            Assert.That(
+                controller.Messages.SelectMany(message => message.Signals)
+                    .Select(signal => signal.Color)
+                    .Distinct()
+                    .Count(),
+                Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void FailedDatabaseLoadPreservesCurrentDatabaseAndSelection()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        var result = controller.LoadDatabase(
+            "bad.dbc",
+            new DbcParseResult(
+                new CanDatabase(Array.Empty<CanMessageDefinition>()),
+                new[]
+                {
+                    new DbcParseDiagnostic(
+                        DbcDiagnosticSeverity.Error,
+                        "BAD",
+                        "bad dbc",
+                        null)
+                }));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(controller.DatabasePath, Is.EqualTo("sample.dbc"));
+            Assert.That(controller.SelectedSignals, Has.Count.EqualTo(1));
+        });
+    }
+
+    [TestCase("signalb")]
+    [TestCase("secondmessage")]
+    [TestCase("0x200")]
+    [TestCase("512")]
+    [TestCase("km/h")]
+    public void SearchMatchesSupportedSignalFieldsWithoutChangingSelection(string search)
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        controller.ApplySearch(search);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.VisibleMessages, Has.Count.EqualTo(1));
+            Assert.That(controller.VisibleMessages[0].Name, Is.EqualTo("SecondMessage"));
+            Assert.That(controller.SelectedSignals, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void SignalSearchExpandsMessageAndKeepsSiblingSignalsVisible()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+
+        controller.ApplySearch("SignalB");
+
+        var message = controller.VisibleMessages.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(message.IsExpanded, Is.True);
+            Assert.That(message.Signals, Has.Count.EqualTo(2));
+            Assert.That(message.Signals.All(signal => signal.IsVisible), Is.True);
+            Assert.That(message.Signals[0].IsSearchMatch, Is.True);
+            Assert.That(message.Signals[1].IsSearchMatch, Is.False);
+        });
+    }
+
+    [Test]
+    public void ClearingSearchExpandsOnlyMessagesContainingSelectedSignals()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[1].Signals[0].IsSelected = true;
+        controller.ApplySearch("SignalB");
+
+        controller.ApplySearch(string.Empty);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.VisibleMessages, Has.Count.EqualTo(2));
+            Assert.That(controller.Messages[0].IsExpanded, Is.False);
+            Assert.That(controller.Messages[1].IsExpanded, Is.True);
+            Assert.That(
+                controller.Messages.SelectMany(message => message.Signals)
+                    .Any(signal => signal.IsSearchMatch),
+                Is.False);
+        });
+    }
+
+    [Test]
+    public void SelectedSignalsAlwaysFollowDbcTreeOrder()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        var signals = controller.Messages.SelectMany(message => message.Signals).ToArray();
+
+        signals[2].IsSelected = true;
+        signals[0].IsSelected = true;
+
+        Assert.That(
+            controller.SelectedSignals.Select(signal => signal.SignalName),
+            Is.EqualTo(new[] { "SignalB", "SignalC" }));
+    }
+
+    [Test]
+    public void ChangingSelectionKeepsExistingGeneratedSources()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.SetGeneratedSources(Array.Empty<CanDataAnalyse.Core.Charting.ChartSeriesSource>());
+
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        Assert.That(controller.HasGeneratedResult, Is.True);
+    }
+
+    [Test]
+    public void ReplacingLogClearsGeneratedSources()
+    {
+        var controller = new MainWorkspaceController();
+        controller.SetGeneratedSources(Array.Empty<CanDataAnalyse.Core.Charting.ChartSeriesSource>());
+
+        controller.SetLog("sample.asc", null, null);
+
+        Assert.That(controller.HasGeneratedResult, Is.False);
+    }
+
+    private static DbcParseResult SuccessfulResult()
+    {
+        return new DbcParseResult(
+            new CanDatabase(new[]
+            {
+                Message(
+                    0x200,
+                    "SecondMessage",
+                    Signal("SignalB", "km/h"),
+                    Signal("SignalA", "V")),
+                Message(
+                    0x100,
+                    "FirstMessage",
+                    Signal("SignalC", "A"))
+            }),
+            new[]
+            {
+                new DbcParseDiagnostic(
+                    DbcDiagnosticSeverity.Warning,
+                    "WARNING",
+                    "warning",
+                    1)
+            });
+    }
+
+    private static CanMessageDefinition Message(
+        uint id,
+        string name,
+        params CanSignalDefinition[] signals) =>
+        new(id, CanFrameFormat.Standard, name, 8, "ECU", signals);
+
+    private static CanSignalDefinition Signal(string name, string unit) =>
+        new(
+            name,
+            0,
+            8,
+            SignalByteOrder.Intel,
+            false,
+            1,
+            0,
+            0,
+            255,
+            unit,
+            Array.Empty<string>(),
+            Array.Empty<CanValueDescription>());
+}

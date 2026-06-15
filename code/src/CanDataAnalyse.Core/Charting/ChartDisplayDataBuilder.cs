@@ -5,6 +5,7 @@ namespace CanDataAnalyse.Core.Charting;
 public sealed class ChartDisplayDataBuilder
 {
     private const double MaximumHoldSeconds = 2;
+    private const int MarkerSpacingPixels = 12;
 
     public ChartDisplayBuildResult Build(
         IEnumerable<ChartSeriesSource> sources,
@@ -30,8 +31,10 @@ public sealed class ChartDisplayDataBuilder
             var timestamps = source.Series.Timestamps;
             var values = source.Series.Values;
             var selectedIndexes = SelectViewportIndexes(timestamps, viewport);
-            var showMarkers = selectedIndexes.Count <= 2 * viewport.PixelWidth;
-            var displayIndexes = showMarkers
+            var showMarkers = selectedIndexes.Count <= Math.Max(
+                1,
+                viewport.PixelWidth / MarkerSpacingPixels);
+            var displayIndexes = selectedIndexes.Count <= 2 * viewport.PixelWidth
                 ? selectedIndexes
                 : DecimateIndexes(timestamps, values, selectedIndexes, viewport);
             var realTimes = displayIndexes.Select(index => timestamps[index]).ToArray();

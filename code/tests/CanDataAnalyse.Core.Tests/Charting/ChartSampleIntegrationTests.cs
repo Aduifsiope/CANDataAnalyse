@@ -27,7 +27,7 @@ public sealed class ChartSampleIntegrationTests
             database,
             Path.Combine(sampleDirectory, "chart-sample.csv"),
             new CsvTemplateSerializer().Load(
-                Path.Combine(sampleDirectory, "chart-sample.cantemplate.json")));
+                Path.Combine(sampleDirectory, "chart-sample.cantemplate")));
         var asc = ascResult.Sources.Select(source => source.Series).ToArray();
         var csv = csvResult.Sources.Select(source => source.Series).ToArray();
 

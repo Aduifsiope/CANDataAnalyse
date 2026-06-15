@@ -1,37 +1,109 @@
 <Window x:Class="CanDataAnalyse.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:charting="clr-namespace:CanDataAnalyse.App.Charting"
+        xmlns:workspace="clr-namespace:CanDataAnalyse.App.Workspace"
         Title="CAN 数据分析"
+        Icon="/CanDataAnalyse.App;component/Assets/can-analyzer.ico"
         Height="800"
-        MinHeight="560"
+        MinHeight="620"
         Width="1280"
-        MinWidth="980">
-    <DockPanel Background="#F4F6F8">
+        MinWidth="980"
+        Background="#F4F6F8">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <HierarchicalDataTemplate DataType="{x:Type workspace:SignalTreeMessageItem}"
+                                  ItemsSource="{Binding Signals}">
+            <Border Padding="3,1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
+                                <Setter Property="Background" Value="#DBEAFE" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding Header}"
+                           FontWeight="SemiBold" />
+            </Border>
+        </HierarchicalDataTemplate>
+        <DataTemplate DataType="{x:Type workspace:SignalTreeSignalItem}">
+            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                      Visibility="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                      Opacity="{Binding SearchOpacity}"
+                      Checked="SignalSelection_Changed"
+                      Unchecked="SignalSelection_Changed"
+                      Padding="2">
+                <Border Padding="3,1">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
+                                    <Setter Property="Background" Value="#DBEAFE" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Name}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Unit}"
+                                   Foreground="#64748B"
+                                   FontSize="11"
+                                   Margin="8,0,0,0" />
+                    </Grid>
+                </Border>
+            </CheckBox>
+        </DataTemplate>
+    </Window.Resources>
+
+    <DockPanel>
         <ToolBarTray DockPanel.Dock="Top" Background="#EEF2F5">
             <ToolBar>
-                <Button Content="打开 DBC" Padding="12,4" />
+                <Button x:Name="OpenDbcButton"
+                        Content="打开 DBC"
+                        Padding="12,4"
+                        Click="OpenDbc_Click" />
                 <Button x:Name="OpenLogButton"
                         Content="打开日志"
                         Padding="12,4"
                         Click="OpenLog_Click" />
-                <Separator />
-                <Button Content="CSV 模板" Padding="12,4" Click="CsvTemplate_Click" />
-                <Button x:Name="ParseLogButton"
-                        Content="解析日志"
+                <Button x:Name="CsvTemplateButton"
+                        Content="CSV 模板"
                         Padding="12,4"
-                        IsEnabled="False"
-                        Click="ParseLog_Click" />
-                <Button x:Name="CancelParseButton"
+                        Click="CsvTemplate_Click" />
+                <Separator />
+                <Button x:Name="GenerateChartButton"
+                        Content="生成曲线"
+                        Padding="12,4"
+                        FontWeight="SemiBold"
+                        Click="GenerateChart_Click" />
+                <Button x:Name="CancelGenerationButton"
                         Content="取消"
                         Padding="12,4"
                         IsEnabled="False"
-                        Click="CancelParse_Click" />
+                        Click="CancelGeneration_Click" />
                 <Separator />
-                <Button Content="打开工程" Padding="12,4" />
-                <Button Content="保存工程" Padding="12,4" />
-                <Separator />
-                <Button Content="生成曲线" Padding="12,4" FontWeight="SemiBold" />
-                <Button Content="导出 PNG" Padding="12,4" />
+                <Button x:Name="OpenProjectButton"
+                        Content="打开工程"
+                        Padding="12,4"
+                        IsEnabled="False" />
+                <Button x:Name="SaveProjectButton"
+                        Content="保存工程"
+                        Padding="12,4"
+                        IsEnabled="False" />
+                <Button x:Name="ExportPngButton"
+                        Content="导出 PNG"
+                        Padding="12,4"
+                        IsEnabled="False" />
             </ToolBar>
         </ToolBarTray>
 
@@ -41,139 +113,122 @@
                 Background="#FFFFFF"
                 Padding="12,8">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-
                 <StackPanel>
-                    <TextBlock x:Name="LogSelectionText"
-                               Text="日志: 尚未选择"
-                               Foreground="#334155" />
-                    <TextBlock x:Name="ParseStatusText"
-                               Text="就绪。请选择日志文件。"
+                    <TextBlock x:Name="FileStatusText"
+                               Text="DBC: 尚未选择    日志: 尚未选择    模板: 不适用"
+                               Foreground="#334155"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="DiagnosticSummaryText"
+                               Text="就绪。"
                                Foreground="#64748B"
-                               Margin="0,3,0,0" />
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock x:Name="DiagnosticSummaryText"
-                           Grid.Column="1"
-                           Text="数据帧: 0    错误行: 0    跳过: 0"
-                           Foreground="#64748B"
-                           VerticalAlignment="Center"
-                           Margin="16,0,0,0" />
-
-                <Grid Grid.Row="1"
-                      Grid.ColumnSpan="2"
-                      Margin="0,8,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <ProgressBar x:Name="ParseProgressBar"
+                <StackPanel Grid.Column="1"
+                            Width="320"
+                            Margin="16,0,0,0">
+                    <TextBlock x:Name="ProgressDetailText"
+                               Text="0%    0 行    0 B / 0 B"
+                               Foreground="#64748B"
+                               HorizontalAlignment="Right" />
+                    <ProgressBar x:Name="GenerationProgressBar"
                                  Height="8"
                                  Minimum="0"
                                  Maximum="100"
                                  Value="0"
-                                 VerticalAlignment="Center" />
-                    <TextBlock x:Name="ProgressDetailText"
-                               Grid.Column="1"
-                               Text="0%    0 行    0 B / 0 B"
-                               Foreground="#64748B"
-                               VerticalAlignment="Center"
-                               Margin="12,0,0,0" />
-                </Grid>
+                                 Margin="0,6,0,0" />
+                </StackPanel>
             </Grid>
         </Border>
 
-        <Grid Margin="12">
+        <Grid Margin="10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="280" MinWidth="220" MaxWidth="440" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" MinWidth="0" />
             </Grid.ColumnDefinitions>
 
             <Border Background="#FFFFFF"
                     BorderBrush="#D7DEE6"
-                    BorderThickness="1"
-                    Padding="12">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="信号选择"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,10" />
-                    <TextBox DockPanel.Dock="Top"
-                             Margin="0,0,0,10"
-                             Padding="8,5"
-                             Text="搜索信号、报文、CAN ID 或单位" />
-                    <TreeView>
-                        <TreeViewItem Header="DBC 尚未加载" IsExpanded="True">
-                            <TreeViewItem Header="打开 DBC 后显示报文和信号" />
-                        </TreeViewItem>
-                    </TreeView>
-                </DockPanel>
-            </Border>
-
-            <Border Grid.Column="2"
-                    Background="#FFFFFF"
-                    BorderBrush="#D7DEE6"
-                    BorderThickness="1"
-                    Padding="12">
-                <DockPanel>
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                    BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid Margin="10,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="曲线分析"
+                        <TextBlock Text="信号选择"
                                    FontSize="16"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <RadioButton Content="单图叠加" Margin="0,0,12,0" IsChecked="True" />
-                            <RadioButton Content="每信号子图" />
-                        </StackPanel>
+                                   FontWeight="SemiBold" />
+                        <TextBlock x:Name="SelectedSignalCountText"
+                                   Grid.Column="1"
+                                   Text="已选 0"
+                                   Foreground="#2563EB" />
                     </Grid>
-
-                    <Border Background="#F8FAFC"
-                            BorderBrush="#CBD5E1"
-                            BorderThickness="1">
-                        <Grid>
-                            <TextBlock Text="生成曲线后在此显示 ScottPlot 图表"
-                                       Foreground="#64748B"
-                                       FontSize="18"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Border>
-                </DockPanel>
+                    <TextBox x:Name="SignalSearchBox"
+                             Grid.Row="1"
+                             Margin="9,0,9,8"
+                             Padding="7,5"
+                             ToolTip="搜索信号、报文、CAN ID 或单位"
+                             TextChanged="SignalSearchBox_TextChanged" />
+                    <TreeView x:Name="SignalTree"
+                              Grid.Row="2"
+                              BorderThickness="0"
+                              Padding="4"
+                              ScrollViewer.CanContentScroll="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling">
+                        <TreeView.ItemContainerStyle>
+                            <Style TargetType="TreeViewItem">
+                                <Setter Property="IsExpanded"
+                                        Value="{Binding IsExpanded, Mode=TwoWay}" />
+                            </Style>
+                        </TreeView.ItemContainerStyle>
+                    </TreeView>
+                    <Grid Grid.Row="3"
+                          Background="#F8FAFC"
+                          Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DatabaseSummaryText"
+                                   Text="DBC 尚未加载"
+                                   Foreground="#64748B"
+                                   FontSize="11"
+                                   Margin="9,6" />
+                        <Button Grid.Column="1"
+                                Content="清空选择"
+                                Padding="8,2"
+                                Margin="0,4,9,4"
+                                Click="ClearSelection_Click" />
+                    </Grid>
+                </Grid>
             </Border>
 
-            <Border Grid.Column="4"
+            <GridSplitter Grid.Column="1"
+                          Width="6"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          Background="#DCE3E8"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" />
+
+            <Border Grid.Column="2"
                     Background="#FFFFFF"
                     BorderBrush="#D7DEE6"
-                    BorderThickness="1"
-                    Padding="12">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="已选信号"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,10" />
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="清空" Padding="12,4" Margin="0,0,8,0" />
-                        <Button Content="删除" Padding="12,4" />
-                    </StackPanel>
-                    <ListView Margin="0,0,0,10">
-                        <ListViewItem Content="尚未选择信号" />
-                    </ListView>
-                </DockPanel>
+                    BorderThickness="1">
+                <charting:ChartWorkspaceControl x:Name="ChartWorkspace" />
             </Border>
         </Grid>
     </DockPanel>

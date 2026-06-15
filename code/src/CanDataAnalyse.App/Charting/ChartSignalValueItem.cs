@@ -18,6 +18,7 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         SignalName = legend.SignalName;
         Unit = legend.Unit;
         Color = legend.Color;
+        StatisticsText = legend.StatisticsText;
         _isVisible = legend.IsVisible;
     }
 
@@ -32,6 +33,8 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
     public string Unit { get; }
 
     public string Color { get; }
+
+    public string StatisticsText { get; }
 
     public bool IsVisible
     {

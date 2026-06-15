@@ -9,7 +9,7 @@ template editor. The milestone is validated against the existing
 The implementation must:
 
 - define a serializable CSV template model;
-- save and load `.cantemplate.json` files;
+- save and load `.cantemplate` files containing JSON;
 - parse a configurable number of CSV rows into preview `CanFrame` values;
 - report row-level and field-level preview diagnostics;
 - provide a WPF editor for configuring, testing, and saving templates.
@@ -74,7 +74,8 @@ paths, template values, and preview limits, and returns data-only results.
 `CanDataAnalyse.App` owns:
 
 - the CSV template editor window;
-- file selection and save dialogs;
+- the application-local template directory and template selection window;
+- CSV sample file selection;
 - binding editor values to a template;
 - invoking preview parsing;
 - rendering preview frames and diagnostics;
@@ -215,6 +216,22 @@ reported to the App as exceptions.
 The editor is a separate `CsvTemplateEditorWindow` opened from the existing
 `CSV 模板` toolbar command.
 
+All user templates are stored directly under
+`AppContext.BaseDirectory\Templates`. The App creates this directory when it
+does not exist. Template discovery scans only this directory's first level for
+`*.cantemplate`; subdirectories and templates outside this directory are
+not part of the application template library.
+
+Template files contain JSON but use the single `.cantemplate` extension. The
+base file name must not contain a dot, so a complete template file name has
+exactly one extension separator.
+
+Template selection uses an application-owned WPF window instead of a system
+file dialog. The window lists the available template name and file name,
+supports refresh, confirm, and cancel, and does not change the current template
+when canceled. Invalid template files remain visible with an error state and
+cannot be confirmed.
+
 The window uses the approved two-column layout:
 
 - left: template configuration;
@@ -223,9 +240,11 @@ The window uses the approved two-column layout:
 - right bottom: diagnostic summary and detailed failures.
 
 The toolbar provides New, Open Template, Copy Built-in Template, Save As, and
-Save Template commands. The first milestone implementation may expose one
-built-in read-only template for `assets/temp.csv`; editing it requires making
-a copy.
+Save Template commands. Open Template uses the application template selection
+window. Save and Save As write only to the application template directory;
+Save As asks for a template file name inside that directory rather than opening
+a filesystem picker. The first milestone implementation may expose one built-in
+read-only template for `assets/temp.csv`; editing it requires making a copy.
 
 Configuration changes never trigger parsing automatically. The user must
 select a CSV and click `测试解析`. Preview row count is selected from 100,
@@ -235,20 +254,24 @@ Saving validates the template configuration but does not require a successful
 preview. Preview failures remain visible until another preview starts or the
 selected CSV changes.
 
-Blocking errors use a dialog. Preview row failures are displayed in the
+Failure to create, enumerate, read, or write the application template directory
+is blocking and uses a Chinese dialog. The App does not fall back to an
+arbitrary filesystem location. Preview row failures are displayed in the
 diagnostic area and do not generate repeated dialogs.
 
 ## 8. Data Flow
 
 1. The user opens the template editor.
-2. The App loads a built-in or external template into editable state.
+2. The App loads a built-in template or a template selected from the
+   application template directory into editable state.
 3. The user selects a CSV and chooses the preview row count.
 4. The user clicks `测试解析`.
 5. The App validates the editor state and creates a `CsvTemplate`.
 6. Core reads the requested rows and parses each row independently.
 7. Core returns successful frames and detailed failures.
 8. The App replaces the preview table and diagnostic area with the result.
-9. The user saves the validated template as `.cantemplate.json`.
+9. The user saves the validated template as `.cantemplate` under
+   `AppContext.BaseDirectory\Templates`.
 
 ## 9. Testing Strategy
 
@@ -277,7 +300,8 @@ smoke test:
 3. select `assets/temp.csv`;
 4. preview 100 rows;
 5. verify parsed columns and success/failure summary;
-6. save and reopen a `.cantemplate.json` file.
+6. save and reopen a `.cantemplate` file from the application template
+   selection window.
 
 ## 10. Acceptance Criteria
 
@@ -288,7 +312,10 @@ Milestone 3 is accepted when:
   time with the trailing segment ignored;
 - preview rows expose the expected `CanFrame` fields;
 - invalid fields produce line and field-specific diagnostics;
-- templates can be saved and loaded without losing configuration;
+- templates can be saved and loaded from
+  `AppContext.BaseDirectory\Templates` without losing configuration;
+- template selection uses the application-owned window and does not expose an
+  arbitrary template file picker;
 - the WPF template editor implements the approved two-column workflow;
 - all Core NUnit tests pass;
 - the full solution builds successfully.

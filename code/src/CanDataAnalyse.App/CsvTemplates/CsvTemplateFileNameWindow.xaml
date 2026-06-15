@@ -1,0 +1,38 @@
+<Window x:Class="CanDataAnalyse.App.CsvTemplates.CsvTemplateFileNameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="保存 CSV 模板"
+        Icon="/CanDataAnalyse.App;component/Assets/can-analyzer.ico"
+        Width="460"
+        Height="180"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#F4F6F8">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="模板将保存到应用程序根目录的 Templates 文件夹。" />
+        <TextBox x:Name="FileNameTextBox"
+                 Grid.Row="1"
+                 Margin="0,10,0,0"
+                 Padding="7,5" />
+        <StackPanel Grid.Row="2"
+                    Margin="0,14,0,0"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right">
+            <Button Content="取消"
+                    MinWidth="82"
+                    Padding="12,4"
+                    Margin="0,0,8,0"
+                    IsCancel="True" />
+            <Button Content="保存"
+                    MinWidth="82"
+                    Padding="12,4"
+                    IsDefault="True"
+                    Click="Save_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

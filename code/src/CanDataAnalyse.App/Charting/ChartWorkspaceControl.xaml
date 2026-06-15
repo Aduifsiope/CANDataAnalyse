@@ -11,11 +11,15 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="235" />
+            <ColumnDefinition x:Name="SignalValueColumn"
+                              Width="190"
+                              MinWidth="160"
+                              MaxWidth="260" />
+            <ColumnDefinition Width="5" />
             <ColumnDefinition Width="*" MinWidth="0" />
         </Grid.ColumnDefinitions>
 
-        <Border Grid.ColumnSpan="2"
+        <Border Grid.ColumnSpan="3"
                 BorderBrush="#D7DEE6"
                 BorderThickness="0,0,0,1"
                 Padding="8,6">
@@ -49,7 +53,7 @@
         </Border>
 
         <Grid Grid.Row="1"
-              Grid.Column="1"
+              Grid.Column="2"
               MinWidth="0"
               MinHeight="0"
               ClipToBounds="True">
@@ -78,7 +82,7 @@
                 Grid.Column="0"
                 BorderBrush="#D7DEE6"
                 BorderThickness="0,0,1,0"
-                Padding="10">
+                Padding="7">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top"
                            Text="信号 / 当前值"
@@ -115,11 +119,11 @@
                     <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Button Click="SignalButton_Click"
-                                        ToolTip="{Binding DisplayName}"
+                                        ToolTip="{Binding StatisticsText}"
                                         HorizontalContentAlignment="Stretch"
                                         Background="Transparent"
                                         BorderThickness="0"
-                                        Padding="3,5"
+                                        Padding="2,3"
                                         Margin="0,1">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -171,8 +175,17 @@
             </DockPanel>
         </Border>
 
+        <GridSplitter Grid.Row="1"
+                      Grid.Column="1"
+                      Width="5"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      Background="#E2E8F0"
+                      ResizeDirection="Columns"
+                      ResizeBehavior="PreviousAndNext" />
+
         <Border Grid.Row="2"
-                Grid.ColumnSpan="2"
+                Grid.ColumnSpan="3"
                 BorderBrush="#D7DEE6"
                 BorderThickness="0,1,0,0"
                 Padding="8,5">

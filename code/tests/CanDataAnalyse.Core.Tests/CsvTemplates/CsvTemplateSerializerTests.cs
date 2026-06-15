@@ -7,7 +7,7 @@ public sealed class CsvTemplateSerializerTests
     [Test]
     public void SaveAndLoadRoundTripPreservesTemplate()
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "roundtrip.cantemplate.json");
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "roundtrip.cantemplate");
         var template = CsvTemplate.CreateCurrentSampleTemplate();
         var serializer = new CsvTemplateSerializer();
 
@@ -23,7 +23,7 @@ public sealed class CsvTemplateSerializerTests
     [Test]
     public void LoadRejectsMalformedJsonWithClearMessage()
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "malformed.cantemplate.json");
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "malformed.cantemplate");
         File.WriteAllText(path, "{not json");
         var serializer = new CsvTemplateSerializer();
 
@@ -35,7 +35,7 @@ public sealed class CsvTemplateSerializerTests
     [Test]
     public void SaveAndLoadPreservesExtendedTemplateConfiguration()
     {
-        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "extended.cantemplate.json");
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "extended.cantemplate");
         var template = CsvTemplate.CreateCurrentSampleTemplate() with
         {
             Columns = new CsvColumnMappings(

@@ -172,6 +172,9 @@ public sealed partial class CustomDbcParser : IDbcParser
 
     private sealed class MutableMessage
     {
+        private const uint ExtendedFrameFlag = 0x80000000;
+        private const uint CanIdMask = 0x1FFFFFFF;
+
         public MutableMessage(uint id, string name, int dlc, string transmitter)
         {
             Id = id;
@@ -192,8 +195,29 @@ public sealed partial class CustomDbcParser : IDbcParser
 
         public CanMessageDefinition ToDefinition()
         {
-            var format = Id <= 0x7FF ? CanFrameFormat.Standard : CanFrameFormat.Extended;
-            return new CanMessageDefinition(Id, format, Name, Dlc, Transmitter, Signals);
+            if (Name == "VECTOR__INDEPENDENT_SIG_MSG")
+            {
+                return new CanMessageDefinition(
+                    Id,
+                    CanFrameFormat.Extended,
+                    Name,
+                    Dlc,
+                    Transmitter,
+                    Signals);
+            }
+
+            var isVectorExtended = (Id & ExtendedFrameFlag) != 0;
+            var normalizedId = isVectorExtended ? Id & CanIdMask : Id;
+            var format = isVectorExtended || normalizedId > 0x7FF
+                ? CanFrameFormat.Extended
+                : CanFrameFormat.Standard;
+            return new CanMessageDefinition(
+                normalizedId,
+                format,
+                Name,
+                Dlc,
+                Transmitter,
+                Signals);
         }
     }
 }

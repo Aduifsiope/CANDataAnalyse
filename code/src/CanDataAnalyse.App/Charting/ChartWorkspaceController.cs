@@ -36,7 +36,8 @@ public sealed class ChartWorkspaceController
                         signal.SignalName,
                         signal.Unit,
                         signal.Color,
-                        IsVisible(source.Key));
+                        IsVisible(source.Key),
+                        FormatStatistics(source.Statistics));
                 })
                 .ToArray();
         }
@@ -159,5 +160,18 @@ public sealed class ChartWorkspaceController
             .Distinct(StringComparer.Ordinal)
             .Take(2)
             .Count() > 1;
+    }
+
+    private static string FormatStatistics(ChartSeriesStatistics statistics)
+    {
+        if (statistics.Count == 0)
+        {
+            return "点数: 0";
+        }
+
+        return $"点数: {statistics.Count:N0}\n" +
+            $"最小值: {statistics.Minimum:0.###}\n" +
+            $"最大值: {statistics.Maximum:0.###}\n" +
+            $"平均值: {statistics.Average:0.###}";
     }
 }

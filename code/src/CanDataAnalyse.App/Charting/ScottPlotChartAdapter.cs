@@ -174,13 +174,14 @@ public sealed class ScottPlotChartAdapter
         ChartWorkspaceViewport viewport,
         IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges)
     {
-        var plots = snapshot.Series.Select(series =>
+        var plots = snapshot.Series.Select((series, index) =>
         {
             var plot = new Plot();
             ConfigurePlot(plot);
+            plot.Title(false);
+            plot.Axes.Bottom.TickLabelStyle.IsVisible =
+                index == snapshot.Series.Count - 1;
             AddSeries(plot, series);
-            var signal = series.Source.Series.Signal;
-            plot.Title(FormatSignalLabel(signal, includeMessageName: true));
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
             ApplyYRange(
                 plot,
@@ -200,6 +201,38 @@ public sealed class ScottPlotChartAdapter
 
         _plotControl.Multiplot.Layout = new ScottPlot.MultiplotLayouts.Rows();
         _plotControl.Multiplot.SharedAxes.ShareX(plots);
+        ApplyMeasuredStackedLayout(plots, viewport.PixelWidth);
+    }
+
+    private void ApplyMeasuredStackedLayout(
+        IReadOnlyList<Plot> plots,
+        int requestedWidth)
+    {
+        var width = Math.Max(400, requestedWidth);
+        var height = Math.Max(
+            320,
+            (int)Math.Round(_plotControl.ActualHeight));
+
+        foreach (var plot in plots)
+        {
+            plot.Layout.Default();
+        }
+
+        using var measurement = _plotControl.Multiplot.Render(width, height);
+        var left = plots.Max(plot => plot.LastRender.DataRect.Left);
+        var right = width - plots.Min(plot => plot.LastRender.DataRect.Right);
+        left = Math.Clamp(left, 48, width / 3f);
+        right = Math.Clamp(right, 12, width / 4f);
+
+        for (var index = 0; index < plots.Count; index++)
+        {
+            var bottom = index == plots.Count - 1 ? 34 : 8;
+            plots[index].Layout.Fixed(new PixelPadding(
+                left,
+                right,
+                bottom,
+                top: 6));
+        }
     }
 
     private static void ConfigurePlot(Plot plot)

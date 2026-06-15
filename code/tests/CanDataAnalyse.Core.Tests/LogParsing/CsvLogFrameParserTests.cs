@@ -267,7 +267,7 @@ public sealed class CsvLogFrameParserTests
     public async Task ParsesRepositoryCsvSampleWithSavedTemplate()
     {
         var csvPath = FindRepositoryFile("assets", "temp.csv");
-        var templatePath = FindRepositoryFile("assets", "temp.cantemplate.json");
+        var templatePath = FindRepositoryFile("assets", "temp.cantemplate");
         var template = new CsvTemplateSerializer().Load(templatePath);
         long consumed = 0;
 

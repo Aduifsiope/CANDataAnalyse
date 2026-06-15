@@ -96,7 +96,7 @@ $files = @{
     'chart-sample.dbc' = $dbc
     'chart-sample.asc' = $asc
     'chart-sample.csv' = $csv
-    'chart-sample.cantemplate.json' = $template
+    'chart-sample.cantemplate' = $template
     'chart-sample.expected.json' = $expected
 }
 

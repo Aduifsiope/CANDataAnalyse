@@ -8,4 +8,5 @@ public sealed record ChartLegendItem(
     string SignalName,
     string Unit,
     string Color,
-    bool IsVisible);
+    bool IsVisible,
+    string StatisticsText);

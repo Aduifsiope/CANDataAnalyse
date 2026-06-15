@@ -1,0 +1,32 @@
+{
+  "Name": "temp2 GBK 多列 Data",
+  "Encoding": "Gbk",
+  "Delimiter": ",",
+  "HeaderRowCount": 1,
+  "Columns": {
+    "Timestamp": 3,
+    "CanId": 4,
+    "Dlc": 7,
+    "Data": null,
+    "DataColumns": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "Channel": null,
+    "Direction": 2,
+    "FrameFormat": 6,
+    "FrameKind": 5
+  },
+  "TimestampFormat": "TimeOfDayIgnoreTrailingSegment",
+  "CanIdFormat": "Hexadecimal",
+  "DlcFormat": "DecimalOrHexadecimal",
+  "DataFormat": "MultipleColumnsHexBytes",
+  "TimeUnit": "Seconds",
+  "TimestampPattern": null
+}

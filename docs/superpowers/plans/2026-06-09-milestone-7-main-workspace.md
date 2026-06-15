@@ -12,7 +12,8 @@
 
 ### Task 1: Workspace contracts and signal tree
 
-- [ ] Add failing tests for DBC-order signal nodes, filtering, selection persistence, stable identity, stable colors, and clear-selection.
+- [ ] Add failing tests for DBC-order signal nodes, search matching, selection persistence, stable identity, stable colors, and clear-selection.
+- [ ] Add failing tests that search expands matching messages, highlights matching signals, retains sibling signals with reduced emphasis, and clearing search expands only messages containing selected signals.
 - [ ] Implement observable message/signal tree items and a fixed chart color palette.
 - [ ] Run the workspace controller tests and confirm they pass.
 
@@ -34,11 +35,17 @@
 - [ ] Add WPF structure tests for the two-column layout, absent selected-signal panel, virtualized tree, disabled milestone 8 commands, and chart binding.
 - [ ] Replace the current parsing skeleton with the V2 toolbar, signal tree, splitter, chart workspace, progress, and diagnostics.
 - [ ] Bind search, checkboxes, clear selection, mode switching, generate, and cancel actions.
+- [ ] Keep stacked subplot DataRects aligned within one pixel across varying Y-axis label widths and all viewport interactions.
+- [ ] Measure and unify subplot horizontal padding dynamically, show shared X labels only on the bottom subplot, and keep the current-value column compact and resizable.
+- [ ] Omit repeated subplot titles and use the left signal-value list as the sole color-coded signal identity.
 - [ ] Verify generation keeps the UI responsive and only cancel remains enabled while running.
 
 ### Task 5: CSV template handoff and application icon
 
-- [ ] Add tests for `LastSavedTemplatePath` and project/window icon configuration.
+- [ ] Add tests for the application template directory, template discovery, invalid-template state, selection cancellation, `LastSavedTemplatePath`, and project/window icon configuration.
+- [ ] Use `AppContext.BaseDirectory\Templates` as the only user template directory, create it when absent, and scan only its first-level `*.cantemplate` files.
+- [ ] Add an application-owned template selection window with refresh, confirm, and cancel; do not expose a system template file picker.
+- [ ] Make editor Open reuse the selection window, and make Save and Save As write only to the application template directory.
 - [ ] Return the last saved template path from the editor and let the main window adopt it.
 - [ ] package `can-analyzer.ico`, configure `ApplicationIcon`, and apply the icon to production windows.
 - [ ] Run the focused WPF tests.
@@ -48,5 +55,5 @@
 - [ ] Run DBC + ASC and DBC + CSV repository sample integration tests.
 - [ ] Run charting and main-workspace focused test suites.
 - [ ] Run the full solution build and test suite.
-- [ ] Launch the WPF app and verify search, selection, generation, cancellation, chart modes, diagnostics, responsiveness, and icons.
+- [ ] Launch the WPF app and verify search expansion/highlighting, selection, template-library selection and saving, generation, cancellation, chart modes, diagnostics, responsiveness, and icons.
 - [ ] Run `git diff --check` and leave implementation changes uncommitted for review.
