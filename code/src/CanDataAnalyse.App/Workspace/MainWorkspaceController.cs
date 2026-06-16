@@ -37,6 +37,13 @@ public sealed class MainWorkspaceController
 
     public CsvTemplate? CsvTemplate { get; private set; }
 
+    public CsvTemplateMatchResult CsvTemplateMatch { get; private set; } =
+        CsvTemplateMatchResult.NotValidated;
+
+    public bool RequiresCsvTemplateMatch =>
+        LogPath is not null &&
+        Path.GetExtension(LogPath).Equals(".csv", StringComparison.OrdinalIgnoreCase);
+
     public IReadOnlyList<SignalTreeMessageItem> Messages => _messages;
 
     public IReadOnlyList<SignalTreeMessageItem> VisibleMessages => _visibleMessages;
@@ -152,7 +159,19 @@ public sealed class MainWorkspaceController
         LogPath = filePath;
         CsvTemplate = csvTemplate;
         CsvTemplatePath = csvTemplatePath;
+        ResetCsvTemplateMatch();
         ClearGeneratedResult();
+    }
+
+    public void UpdateCsvTemplateMatch(CsvTemplateMatchResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        CsvTemplateMatch = result;
+    }
+
+    public void ResetCsvTemplateMatch()
+    {
+        CsvTemplateMatch = CsvTemplateMatchResult.NotValidated;
     }
 
     public void SetGeneratedSources(IEnumerable<ChartSeriesSource> sources)
@@ -224,6 +243,12 @@ public sealed class MainWorkspaceController
             CsvTemplate is null)
         {
             throw new InvalidOperationException("CSV 日志必须选择有效模板。");
+        }
+
+        if (RequiresCsvTemplateMatch &&
+            CsvTemplateMatch.Status != CsvTemplateMatchStatus.Passed)
+        {
+            throw new InvalidOperationException("CSV 模板匹配验证未通过，不能生成曲线。");
         }
 
         if (SelectedSignals.Count == 0)

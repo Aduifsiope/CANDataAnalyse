@@ -7,7 +7,9 @@ using System.Windows.Media;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Charting;
 using CanDataAnalyse.App.Exporting;
+using CanDataAnalyse.App.Workspace;
 using CanDataAnalyse.Core.Charting;
+using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.SignalDecoding;
 
@@ -112,6 +114,122 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void MainWindowExposesDragImportOverlayAndSharedImportEntry()
+    {
+        var window = new MainWindow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(window.AllowDrop, Is.True);
+            Assert.That(GetField<Border>(window, "DragImportOverlay"), Is.Not.Null);
+            Assert.That(
+                GetField<Border>(window, "DragImportOverlay").Visibility,
+                Is.EqualTo(Visibility.Collapsed));
+            Assert.That(GetField<TextBlock>(window, "DragImportStatusText"), Is.Not.Null);
+            Assert.That(GetField<TextBlock>(window, "DragImportFileListText"), Is.Not.Null);
+            Assert.That(
+                typeof(MainWindow).GetMethod(
+                    "ImportFilesAsync",
+                    BindingFlags.Instance | BindingFlags.NonPublic),
+                Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public void MainWindowShowsCsvTemplateMatchStatusActions()
+    {
+        var window = new MainWindow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<TextBlock>(window, "CsvMatchStatusText"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "ValidateCsvTemplateButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "CancelCsvTemplateValidationButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "ChangeCsvTemplateButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "EditCsvTemplateButton"), Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public void CsvTemplateMatchFailureUsesRedStatusText()
+    {
+        var window = new MainWindow();
+        var statusText = GetField<TextBlock>(window, "CsvMatchStatusText");
+
+        typeof(MainWindow)
+            .GetMethod(
+                "RefreshCsvMatchStatus",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(
+                window,
+                new object[]
+                {
+                    CsvTemplateMatchResult.Failed(
+                        100,
+                        80,
+                        20,
+                        new[]
+                        {
+                            new CsvTemplateMatchIssue("CAN ID", "无效", 20)
+                        })
+                });
+
+        var brush = (SolidColorBrush)statusText.Foreground;
+        Assert.That(brush.Color, Is.EqualTo(Color.FromRgb(220, 38, 38)));
+    }
+
+    [Test]
+    public void DragImportFileListShowsFileTypeAndName()
+    {
+        var result = WorkspaceImportPreflight.Analyze(new[]
+        {
+            WriteTempFile("sample.dbc"),
+            WriteTempFile("sample.csv")
+        });
+
+        var text = (string)typeof(MainWindow)
+            .GetMethod(
+                "FormatDragImportFileList",
+                BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, new object[] { result })!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Does.Contain("DBC"));
+            Assert.That(text, Does.Contain("日志"));
+            Assert.That(text, Does.Contain("sample.dbc"));
+            Assert.That(text, Does.Contain("sample.csv"));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateActionsAreDisabledForAscLog()
+    {
+        var window = new MainWindow();
+        var controller = (MainWorkspaceController)typeof(MainWindow)
+            .GetField(
+                "_controller",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(window)!;
+        controller.SetLog("sample.asc", null, null);
+
+        typeof(MainWindow)
+            .GetMethod(
+                "RefreshCsvMatchStatus",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, new object[] { controller.CsvTemplateMatch });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<Button>(window, "ValidateCsvTemplateButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "CancelCsvTemplateValidationButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "ChangeCsvTemplateButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "EditCsvTemplateButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "CsvTemplateButton").IsEnabled, Is.True);
+        });
+    }
+
+    [Test]
     public void ChartDisplayModeControlsAreOwnedOnlyByChartWorkspace()
     {
         var window = new MainWindow();
@@ -191,5 +309,14 @@ public sealed class MainWindowLayoutTests
         }
 
         return false;
+    }
+
+    private static string WriteTempFile(string fileName)
+    {
+        var path = Path.Combine(
+            TestContext.CurrentContext.WorkDirectory,
+            $"{Guid.NewGuid():N}-{fileName}");
+        File.WriteAllText(path, string.Empty);
+        return path;
     }
 }

@@ -17,10 +17,14 @@ public sealed record ChartDisplaySeries
         ArgumentNullException.ThrowIfNull(realValues);
 
         Source = source;
-        LineTimes = Array.AsReadOnly(lineTimes.ToArray());
-        LineValues = Array.AsReadOnly(lineValues.ToArray());
-        RealTimes = Array.AsReadOnly(realTimes.ToArray());
-        RealValues = Array.AsReadOnly(realValues.ToArray());
+        LineTimesArray = lineTimes as double[] ?? lineTimes.ToArray();
+        LineValuesArray = lineValues as double[] ?? lineValues.ToArray();
+        RealTimesArray = realTimes as double[] ?? realTimes.ToArray();
+        RealValuesArray = realValues as double[] ?? realValues.ToArray();
+        LineTimes = LineTimesArray;
+        LineValues = LineValuesArray;
+        RealTimes = RealTimesArray;
+        RealValues = RealValuesArray;
         ShowMarkers = showMarkers;
 
         if (LineTimes.Count != LineValues.Count)
@@ -35,6 +39,14 @@ public sealed record ChartDisplaySeries
     }
 
     public ChartSeriesSource Source { get; }
+
+    public double[] LineTimesArray { get; }
+
+    public double[] LineValuesArray { get; }
+
+    public double[] RealTimesArray { get; }
+
+    public double[] RealValuesArray { get; }
 
     public IReadOnlyList<double> LineTimes { get; }
 

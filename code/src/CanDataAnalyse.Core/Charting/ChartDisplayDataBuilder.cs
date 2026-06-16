@@ -37,8 +37,8 @@ public sealed class ChartDisplayDataBuilder
             var displayIndexes = selectedIndexes.Count <= 2 * viewport.PixelWidth
                 ? selectedIndexes
                 : DecimateIndexes(timestamps, values, selectedIndexes, viewport);
-            var realTimes = displayIndexes.Select(index => timestamps[index]).ToArray();
-            var realValues = displayIndexes.Select(index => values[index]).ToArray();
+            var realTimes = CopyIndexedValues(timestamps, displayIndexes);
+            var realValues = CopyIndexedValues(values, displayIndexes);
             var (lineTimes, lineValues) = BuildHoldLine(
                 timestamps,
                 values,
@@ -182,13 +182,27 @@ public sealed class ChartDisplayDataBuilder
         return output.ToArray();
     }
 
+    private static double[] CopyIndexedValues(
+        IReadOnlyList<double> values,
+        IReadOnlyList<int> indexes)
+    {
+        var output = new double[indexes.Count];
+        for (var index = 0; index < output.Length; index++)
+        {
+            output[index] = values[indexes[index]];
+        }
+
+        return output;
+    }
+
     private static (IReadOnlyList<double> Times, IReadOnlyList<double> Values) BuildHoldLine(
         IReadOnlyList<double> timestamps,
         IReadOnlyList<double> values,
         IReadOnlyList<int> displayIndexes)
     {
-        var lineTimes = new List<double> { timestamps[displayIndexes[0]] };
-        var lineValues = new List<double> { values[displayIndexes[0]] };
+        var estimatedLinePointCount = Math.Max(1, Math.Min(displayIndexes.Count * 4, displayIndexes.Count + 4_096));
+        var lineTimes = new List<double>(estimatedLinePointCount) { timestamps[displayIndexes[0]] };
+        var lineValues = new List<double>(estimatedLinePointCount) { values[displayIndexes[0]] };
 
         for (var position = 1; position < displayIndexes.Count; position++)
         {
@@ -230,8 +244,8 @@ public sealed class ChartDisplayDataBuilder
         }
 
         return (
-            Array.AsReadOnly(lineTimes.ToArray()),
-            Array.AsReadOnly(lineValues.ToArray()));
+            lineTimes.ToArray(),
+            lineValues.ToArray());
     }
 
     private static void AppendHoldTransition(

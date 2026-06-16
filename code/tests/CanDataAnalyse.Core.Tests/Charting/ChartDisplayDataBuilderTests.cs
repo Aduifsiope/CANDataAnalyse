@@ -46,6 +46,32 @@ public sealed class ChartDisplayDataBuilderTests
     }
 
     [Test]
+    public void DisplaySeriesReusesInputArraysForRenderer()
+    {
+        var source = Source("Arrays", new[] { 0d }, new[] { 1d });
+        var lineTimes = new[] { 0d, 1d };
+        var lineValues = new[] { 10d, 20d };
+        var realTimes = new[] { 0d };
+        var realValues = new[] { 10d };
+
+        var series = new ChartDisplaySeries(
+            source,
+            lineTimes,
+            lineValues,
+            realTimes,
+            realValues,
+            showMarkers: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(series.LineTimesArray, Is.SameAs(lineTimes));
+            Assert.That(series.LineValuesArray, Is.SameAs(lineValues));
+            Assert.That(series.RealTimesArray, Is.SameAs(realTimes));
+            Assert.That(series.RealValuesArray, Is.SameAs(realValues));
+        });
+    }
+
+    [Test]
     public void RepeatedTimestampsAreAllowed()
     {
         var source = Source("Repeated", new[] { 1d, 1d, 2d }, new[] { 10d, 11d, 12d });

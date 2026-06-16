@@ -76,6 +76,10 @@ public sealed class WorkspaceGenerationTests
             Path.Combine(sampleDirectory, "chart-sample.csv"),
             new CsvTemplateSerializer().Load(templatePath),
             templatePath);
+        controller.UpdateCsvTemplateMatch(CsvTemplateMatchResult.Passed(
+            100,
+            100,
+            Array.Empty<CsvTemplateMatchIssue>()));
 
         var result = await controller.GenerateAsync();
 
@@ -119,6 +123,10 @@ public sealed class WorkspaceGenerationTests
             Path.Combine(assets, "temp2.csv"),
             template,
             Path.Combine(assets, "temp2.cantemplate"));
+        controller.UpdateCsvTemplateMatch(CsvTemplateMatchResult.Passed(
+            100,
+            100,
+            Array.Empty<CsvTemplateMatchIssue>()));
 
         var result = await controller.GenerateAsync();
 

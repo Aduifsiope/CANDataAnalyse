@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.App.Workspace;
@@ -14,26 +15,42 @@ using Microsoft.Win32;
 
 namespace CanDataAnalyse.App;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspaceReplacementPrompt
 {
     private readonly MainWorkspaceController _controller = new();
     private readonly CsvTemplateSerializer _templateSerializer = new();
     private readonly CsvTemplateLibrary _templateLibrary = new();
     private readonly IDbcParser _dbcParser = new DbcParserLibAdapter();
+    private readonly WorkspaceImportCoordinator _importCoordinator;
+    private readonly CsvTemplateMatchService _csvTemplateMatchService;
     private CancellationTokenSource? _generationCancellation;
     private bool _isGenerating;
 
     public MainWindow()
     {
         InitializeComponent();
+        _importCoordinator = new WorkspaceImportCoordinator(
+            _controller,
+            _dbcParser,
+            this,
+            this);
+        _csvTemplateMatchService = new CsvTemplateMatchService(_controller);
+        _csvTemplateMatchService.MatchChanged += (_, result) =>
+            Dispatcher.Invoke(() => RefreshCsvMatchStatus(result));
+
         SignalTree.ItemsSource = _controller.VisibleMessages;
         ChartWorkspace.ExportAvailabilityChanged +=
             (_, _) => RefreshExportAvailability();
-        Closing += (_, _) => _generationCancellation?.Cancel();
+        Closing += (_, _) =>
+        {
+            _generationCancellation?.Cancel();
+            _csvTemplateMatchService.Dispose();
+        };
+        RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
         RefreshExportAvailability();
     }
 
-    private void OpenDbc_Click(object sender, RoutedEventArgs e)
+    private async void OpenDbc_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
         {
@@ -41,61 +58,24 @@ public partial class MainWindow : Window
             Filter = "DBC 文件 (*.dbc)|*.dbc",
             CheckFileExists = true
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(this) == true)
         {
-            return;
+            await ImportFilesAsync(new[] { dialog.FileName });
         }
-
-        var result = _controller.LoadDatabase(
-            dialog.FileName,
-            _dbcParser.ParseFile(dialog.FileName));
-        if (!result.IsSuccess)
-        {
-            ShowBlockingError("DBC 加载失败", result.ErrorMessage!);
-            return;
-        }
-
-        RefreshSignalTree();
-        DatabaseSummaryText.Text =
-            $"{_controller.Messages.Count} 个报文 · " +
-            $"{_controller.Messages.Sum(message => message.Signals.Count)} 个信号";
-        DiagnosticSummaryText.Text = result.WarningCount == 0
-            ? "DBC 加载完成。"
-            : $"DBC 加载完成，包含 {result.WarningCount} 个警告。";
-        RefreshFileStatus();
-        ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
     }
 
-    private void OpenLog_Click(object sender, RoutedEventArgs e)
+    private async void OpenLog_Click(object sender, RoutedEventArgs e)
     {
-        var logDialog = new OpenFileDialog
+        var dialog = new OpenFileDialog
         {
             Title = "选择 CAN 日志",
             Filter = "CAN 日志 (*.asc;*.csv)|*.asc;*.csv|ASC 日志 (*.asc)|*.asc|CSV 日志 (*.csv)|*.csv",
             CheckFileExists = true
         };
-        if (logDialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(this) == true)
         {
-            return;
+            await ImportFilesAsync(new[] { dialog.FileName });
         }
-
-        CsvTemplate? template = null;
-        string? templatePath = null;
-        if (Path.GetExtension(logDialog.FileName)
-            .Equals(".csv", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!TrySelectTemplate(out template, out templatePath))
-            {
-                return;
-            }
-        }
-
-        _controller.SetLog(logDialog.FileName, template, templatePath);
-        ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
-        GenerationProgressBar.Value = 0;
-        ProgressDetailText.Text = "0%    0 行    0 B / 0 B";
-        DiagnosticSummaryText.Text = "日志已选择，等待生成曲线。";
-        RefreshFileStatus();
     }
 
     private void CsvTemplate_Click(object sender, RoutedEventArgs e)
@@ -122,6 +102,7 @@ public partial class MainWindow : Window
                     template,
                     editor.LastSavedTemplatePath);
                 ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+                StartCsvTemplateValidation();
             }
 
             DiagnosticSummaryText.Text =
@@ -274,6 +255,219 @@ public partial class MainWindow : Window
         RefreshSelectionCount();
     }
 
+    private void ValidateCsvTemplate_Click(object sender, RoutedEventArgs e) =>
+        StartCsvTemplateValidation();
+
+    private void CancelCsvTemplateValidation_Click(object sender, RoutedEventArgs e) =>
+        _csvTemplateMatchService.Cancel();
+
+    private void ChangeCsvTemplate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_controller.LogPath is null ||
+            !_controller.RequiresCsvTemplateMatch)
+        {
+            return;
+        }
+
+        if (!TrySelectTemplate(out var template, out var templatePath))
+        {
+            return;
+        }
+
+        _controller.SetLog(_controller.LogPath, template, templatePath);
+        ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+        RefreshFileStatus();
+        StartCsvTemplateValidation();
+    }
+
+    private async Task ImportFilesAsync(IEnumerable<string> filePaths)
+    {
+        var result = await _importCoordinator.ImportAsync(filePaths);
+        if (result.IsCanceled)
+        {
+            DiagnosticSummaryText.Text = result.ErrorMessage ?? "已取消。";
+            return;
+        }
+
+        if (!result.IsSuccess)
+        {
+            ShowBlockingError("导入失败", result.ErrorMessage ?? "文件导入失败。");
+            return;
+        }
+
+        RefreshSignalTree();
+        DatabaseSummaryText.Text = _controller.Database is null
+            ? "DBC 尚未加载"
+            : $"{_controller.Messages.Count} 个报文 · " +
+                $"{_controller.Messages.Sum(message => message.Signals.Count)} 个信号";
+        ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+        GenerationProgressBar.Value = 0;
+        ProgressDetailText.Text = "0%    0 行    0 B / 0 B";
+        DiagnosticSummaryText.Text = result.WarningCount == 0
+            ? "文件导入完成，等待生成曲线。"
+            : $"文件导入完成，DBC 包含 {result.WarningCount} 个警告。";
+        RefreshFileStatus();
+        StartCsvTemplateValidation();
+    }
+
+    private void MainWindow_PreviewDragEnter(object sender, DragEventArgs e) =>
+        UpdateDragOverlay(e);
+
+    private void MainWindow_PreviewDragOver(object sender, DragEventArgs e) =>
+        UpdateDragOverlay(e);
+
+    private void MainWindow_PreviewDragLeave(object sender, DragEventArgs e) =>
+        DragImportOverlay.Visibility = Visibility.Collapsed;
+
+    private async void MainWindow_Drop(object sender, DragEventArgs e)
+    {
+        DragImportOverlay.Visibility = Visibility.Collapsed;
+        if (!TryGetDroppedFiles(e, out var files))
+        {
+            return;
+        }
+
+        await ImportFilesAsync(files);
+    }
+
+    private void UpdateDragOverlay(DragEventArgs e)
+    {
+        if (!TryGetDroppedFiles(e, out var files))
+        {
+            e.Effects = DragDropEffects.None;
+            DragImportOverlay.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+            return;
+        }
+
+        var preflight = WorkspaceImportPreflight.Analyze(files);
+        DragImportStatusText.Text = preflight.IsAccepted
+            ? "释放以导入文件"
+            : "无法导入这些文件";
+        DragImportFileListText.Text = preflight.IsAccepted
+            ? FormatDragImportFileList(preflight)
+            : string.Join(Environment.NewLine, preflight.Errors);
+        DragImportOverlay.Visibility = Visibility.Visible;
+        e.Effects = preflight.IsAccepted ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private static bool TryGetDroppedFiles(DragEventArgs e, out string[] files)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
+            e.Data.GetData(DataFormats.FileDrop) is string[] droppedFiles)
+        {
+            files = droppedFiles;
+            return true;
+        }
+
+        files = Array.Empty<string>();
+        return false;
+    }
+
+    public bool TrySelectTemplate(
+        out CsvTemplate? template,
+        out string? templatePath)
+    {
+        var dialog = new CsvTemplateSelectionWindow(_templateLibrary)
+        {
+            Owner = this
+        };
+        if (dialog.ShowDialog() != true ||
+            dialog.SelectedTemplate is null ||
+            dialog.SelectedTemplatePath is null)
+        {
+            template = null;
+            templatePath = null;
+            return false;
+        }
+
+        template = dialog.SelectedTemplate;
+        templatePath = dialog.SelectedTemplatePath;
+        return true;
+    }
+
+    public bool ConfirmReplacement(IReadOnlyList<string> replacementItems)
+    {
+        var message = "将替换当前已加载的文件：" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, replacementItems) +
+            Environment.NewLine +
+            "是否继续？";
+        return MessageBox.Show(
+            this,
+            message,
+            "确认替换",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question) == MessageBoxResult.Yes;
+    }
+
+    private void StartCsvTemplateValidation()
+    {
+        if (!_controller.RequiresCsvTemplateMatch)
+        {
+            _csvTemplateMatchService.Cancel();
+            _controller.ResetCsvTemplateMatch();
+            RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
+            return;
+        }
+
+        _csvTemplateMatchService.StartIfNeeded();
+    }
+
+    private void RefreshCsvMatchStatus(CsvTemplateMatchResult result)
+    {
+        CsvMatchStatusText.Foreground = result.Status == CsvTemplateMatchStatus.Failed
+            ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
+            : new SolidColorBrush(Color.FromRgb(100, 116, 139));
+        CsvMatchStatusText.Text = result.Status switch
+        {
+            CsvTemplateMatchStatus.NotValidated => _controller.RequiresCsvTemplateMatch
+                ? "CSV 模板匹配：未验证"
+                : "CSV 模板匹配：不适用",
+            CsvTemplateMatchStatus.Validating => "CSV 模板匹配：验证中...",
+            CsvTemplateMatchStatus.Passed =>
+                $"CSV 模板匹配：通过（{result.SuccessRate:P1}，{result.CandidateRows:N0} 行）",
+            CsvTemplateMatchStatus.Failed =>
+                $"CSV 模板匹配：失败（{result.SuccessRate:P1}，{FirstIssue(result)}）",
+            CsvTemplateMatchStatus.Canceled => "CSV 模板匹配：已取消",
+            _ => "CSV 模板匹配：未知"
+        };
+
+        if (result.Status == CsvTemplateMatchStatus.Validating)
+        {
+            CsvMatchStatusText.Text = "CSV 模板匹配：验证中... 0 / 1,000 行";
+        }
+
+        var requiresCsv = _controller.RequiresCsvTemplateMatch;
+        ValidateCsvTemplateButton.IsEnabled = !_isGenerating && requiresCsv;
+        CancelCsvTemplateValidationButton.IsEnabled =
+            !_isGenerating && result.Status == CsvTemplateMatchStatus.Validating;
+        ChangeCsvTemplateButton.IsEnabled = !_isGenerating && requiresCsv;
+        EditCsvTemplateButton.IsEnabled = !_isGenerating && requiresCsv;
+        CsvTemplateButton.IsEnabled = !_isGenerating;
+        RefreshGenerateAvailability();
+    }
+
+    private static string FirstIssue(CsvTemplateMatchResult result) =>
+        result.Issues.Count == 0
+            ? "没有错误摘要"
+            : $"{result.Issues[0].FieldName}: {result.Issues[0].Message}";
+
+    private static string FormatDragImportFileList(WorkspaceImportPreflightResult result) =>
+        string.Join(
+            Environment.NewLine,
+            result.Candidates.Select(candidate =>
+                $"{FormatImportFileType(candidate.FileType)}：{candidate.DisplayName}"));
+
+    private static string FormatImportFileType(WorkspaceImportFileType fileType) =>
+        fileType switch
+        {
+            WorkspaceImportFileType.Database => "DBC",
+            WorkspaceImportFileType.Log => "日志",
+            _ => "不支持"
+        };
+
     private void RefreshSignalTree()
     {
         SignalTree.ItemsSource = null;
@@ -327,37 +521,21 @@ public partial class MainWindow : Window
         _isGenerating = isGenerating;
         OpenDbcButton.IsEnabled = !isGenerating;
         OpenLogButton.IsEnabled = !isGenerating;
-        CsvTemplateButton.IsEnabled = !isGenerating;
-        GenerateChartButton.IsEnabled = !isGenerating;
         CancelGenerationButton.IsEnabled = isGenerating;
+        RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
         RefreshExportAvailability();
+    }
+
+    private void RefreshGenerateAvailability()
+    {
+        GenerateChartButton.IsEnabled = !_isGenerating &&
+            (!_controller.RequiresCsvTemplateMatch ||
+                _controller.CsvTemplateMatch.Status == CsvTemplateMatchStatus.Passed);
     }
 
     private void RefreshExportAvailability() =>
         ExportPngButton.IsEnabled =
             !_isGenerating && ChartWorkspace.HasVisibleSeries;
-
-    private bool TrySelectTemplate(
-        out CsvTemplate? template,
-        out string? templatePath)
-    {
-        var dialog = new CsvTemplateSelectionWindow(_templateLibrary)
-        {
-            Owner = this
-        };
-        if (dialog.ShowDialog() != true ||
-            dialog.SelectedTemplate is null ||
-            dialog.SelectedTemplatePath is null)
-        {
-            template = null;
-            templatePath = null;
-            return false;
-        }
-
-        template = dialog.SelectedTemplate;
-        templatePath = dialog.SelectedTemplatePath;
-        return true;
-    }
 
     private void ShowBlockingError(string title, string message) =>
         MessageBox.Show(

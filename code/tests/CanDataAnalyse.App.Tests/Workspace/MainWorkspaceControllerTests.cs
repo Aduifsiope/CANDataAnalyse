@@ -1,6 +1,10 @@
 using CanDataAnalyse.App.Workspace;
+using CanDataAnalyse.Core.Charting;
+using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.LogParsing;
+using CanDataAnalyse.Core.SignalDecoding;
 
 namespace CanDataAnalyse.App.Tests.Workspace;
 
@@ -161,6 +165,61 @@ public sealed class MainWorkspaceControllerTests
         Assert.That(controller.HasGeneratedResult, Is.False);
     }
 
+    [Test]
+    public void CsvLogRequiresPassedTemplateMatchBeforeGeneration()
+    {
+        var controller = new MainWorkspaceController(new StubChartLoader());
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.SetLog("sample.csv", CsvTemplate.CreateCurrentSampleTemplate(), "sample.cantemplate");
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        var exception = Assert.ThrowsAsync<InvalidOperationException>(
+            () => controller.GenerateAsync());
+
+        Assert.That(exception!.Message, Does.Contain("CSV 模板匹配验证未通过"));
+    }
+
+    [Test]
+    public void PassedTemplateMatchAllowsCsvGeneration()
+    {
+        var controller = new MainWorkspaceController(new StubChartLoader());
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.SetLog("sample.csv", CsvTemplate.CreateCurrentSampleTemplate(), "sample.cantemplate");
+        controller.UpdateCsvTemplateMatch(CsvTemplateMatchResult.Passed(
+            100,
+            100,
+            Array.Empty<CsvTemplateMatchIssue>()));
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        Assert.That(async () => await controller.GenerateAsync(), Throws.Nothing);
+    }
+
+    [Test]
+    public void AscLogDoesNotRequireCsvTemplateMatch()
+    {
+        var controller = new MainWorkspaceController(new StubChartLoader());
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.SetLog("sample.asc", null, null);
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        Assert.That(async () => await controller.GenerateAsync(), Throws.Nothing);
+    }
+
+    [Test]
+    public void ChangingCsvLogResetsTemplateMatch()
+    {
+        var controller = new MainWorkspaceController();
+        controller.SetLog("sample.csv", CsvTemplate.CreateCurrentSampleTemplate(), "sample.cantemplate");
+        controller.UpdateCsvTemplateMatch(CsvTemplateMatchResult.Passed(
+            100,
+            100,
+            Array.Empty<CsvTemplateMatchIssue>()));
+
+        controller.SetLog("other.csv", CsvTemplate.CreateCurrentSampleTemplate(), "sample.cantemplate");
+
+        Assert.That(controller.CsvTemplateMatch.Status, Is.EqualTo(CsvTemplateMatchStatus.NotValidated));
+    }
+
     private static DbcParseResult SuccessfulResult()
     {
         return new DbcParseResult(
@@ -206,4 +265,33 @@ public sealed class MainWorkspaceControllerTests
             unit,
             Array.Empty<string>(),
             Array.Empty<CanValueDescription>());
+
+    private sealed class StubChartLoader : IWorkspaceChartLoader
+    {
+        public Task<ChartLogSeriesLoadResult> LoadAsync(
+            CanDatabase database,
+            LogParseRequest request,
+            IEnumerable<SelectedSignal> selectedSignals,
+            IProgress<LogParseProgress>? progress,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new ChartLogSeriesLoadResult(
+                Array.Empty<ChartSeriesSource>(),
+                new LogParseSummary(
+                    LogParseStatus.Completed,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    false),
+                new SignalDecodingSummary(
+                    0,
+                    0,
+                    Array.Empty<uint>(),
+                    0,
+                    Array.Empty<SelectedSignal>())));
+    }
 }

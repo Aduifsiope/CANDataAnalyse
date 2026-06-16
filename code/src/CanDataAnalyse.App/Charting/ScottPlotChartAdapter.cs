@@ -281,8 +281,8 @@ public sealed class ScottPlotChartAdapter
     {
         var color = ParseColor(series.Source.Series.Signal.Color);
         var line = plot.Add.ScatterLine(
-            series.LineTimes.ToArray(),
-            series.LineValues.ToArray(),
+            series.LineTimesArray,
+            series.LineValuesArray,
             color);
         line.LineWidth = 1.5f;
         line.MarkerSize = 0;
@@ -291,8 +291,8 @@ public sealed class ScottPlotChartAdapter
         if (series.ShowMarkers)
         {
             var points = plot.Add.ScatterPoints(
-                series.RealTimes.ToArray(),
-                series.RealValues.ToArray(),
+                series.RealTimesArray,
+                series.RealValuesArray,
                 color);
             points.MarkerSize = 4;
             points.LineWidth = 0;
@@ -325,18 +325,30 @@ public sealed class ScottPlotChartAdapter
             return;
         }
 
-        var finiteValues = series
-            .SelectMany(item => item.RealValues)
-            .Where(double.IsFinite)
-            .ToArray();
-        if (finiteValues.Length == 0)
+        var hasFiniteValue = false;
+        var minimum = double.PositiveInfinity;
+        var maximum = double.NegativeInfinity;
+        foreach (var item in series)
+        {
+            foreach (var value in item.RealValues)
+            {
+                if (!double.IsFinite(value))
+                {
+                    continue;
+                }
+
+                hasFiniteValue = true;
+                minimum = Math.Min(minimum, value);
+                maximum = Math.Max(maximum, value);
+            }
+        }
+
+        if (!hasFiniteValue)
         {
             plot.Axes.SetLimitsY(-1, 1);
             return;
         }
 
-        var minimum = finiteValues.Min();
-        var maximum = finiteValues.Max();
         var padding = maximum > minimum
             ? (maximum - minimum) * 0.05
             : Math.Max(1, Math.Abs(minimum) * 0.05);
