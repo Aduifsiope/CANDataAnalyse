@@ -179,6 +179,132 @@ public sealed class WorkspaceGenerationTests
         Assert.That(controller.HasGeneratedResult, Is.False);
     }
 
+    [Test]
+    public async Task GenerationResultDoesNotOverwriteWorkspaceChangedDuringLoad()
+    {
+        var loader = new ControlledLoader();
+        var controller = new MainWorkspaceController(loader);
+        var dbcPath = Path.Combine(
+            FindRepositoryRoot(),
+            "assets",
+            "chart-samples",
+            "chart-sample.dbc");
+        controller.LoadDatabase(
+            dbcPath,
+            new DbcParserLibAdapter().ParseFile(dbcPath));
+        controller.Messages[0].Signals[0].IsSelected = true;
+        controller.SetLog("first.asc", null, null);
+
+        var generation = controller.GenerateAsync();
+        await loader.Started.Task;
+
+        controller.SetLog("second.asc", null, null);
+        loader.Complete(CompletedResultWithSources(controller.SelectedSignals));
+        var result = await generation;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsStale, Is.True);
+            Assert.That(controller.HasGeneratedResult, Is.False);
+            Assert.That(
+                controller.Messages.Any(message => message.IsMissingInLatestLog),
+                Is.False);
+        });
+    }
+
+    [Test]
+    public async Task GenerationResultDoesNotOverwriteSignalSelectionChangedDuringLoad()
+    {
+        var loader = new ControlledLoader();
+        var controller = new MainWorkspaceController(loader);
+        var dbcPath = Path.Combine(
+            FindRepositoryRoot(),
+            "assets",
+            "chart-samples",
+            "chart-sample.dbc");
+        controller.LoadDatabase(
+            dbcPath,
+            new DbcParserLibAdapter().ParseFile(dbcPath));
+        controller.Messages[0].Signals[0].IsSelected = true;
+        var originalSelection = controller.SelectedSignals;
+        controller.SetLog("sample.asc", null, null);
+
+        var generation = controller.GenerateAsync();
+        await loader.Started.Task;
+
+        controller.Messages[0].Signals[0].IsSelected = false;
+        controller.Messages[0].Signals[1].IsSelected = true;
+        controller.NotifySignalSelectionChanged();
+        loader.Complete(CompletedResultWithSources(originalSelection));
+        var result = await generation;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsStale, Is.True);
+            Assert.That(controller.HasGeneratedResult, Is.False);
+            Assert.That(
+                controller.Messages.Any(message => message.IsMissingInLatestLog),
+                Is.False);
+        });
+    }
+
+    [Test]
+    public void CanceledCoverageResultPreservesPreviousCompletedCoverageState()
+    {
+        var controller = new MainWorkspaceController();
+        var dbcPath = Path.Combine(
+            FindRepositoryRoot(),
+            "assets",
+            "chart-samples",
+            "chart-sample.dbc");
+        controller.LoadDatabase(
+            dbcPath,
+            new DbcParserLibAdapter().ParseFile(dbcPath));
+        controller.ApplyLatestCoverage(new WorkspaceGenerationResult(
+            Array.Empty<ChartSeriesSource>(),
+            new LogParseSummary(
+                LogParseStatus.Completed,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                false),
+            new SignalDecodingSummary(
+                1,
+                0,
+                Array.Empty<uint>(),
+                0,
+                Array.Empty<SelectedSignal>(),
+                Array.Empty<ObservedMessageKey>())));
+
+        controller.ApplyLatestCoverage(new WorkspaceGenerationResult(
+            Array.Empty<ChartSeriesSource>(),
+            new LogParseSummary(
+                LogParseStatus.Canceled,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                false),
+            new SignalDecodingSummary(
+                0,
+                0,
+                Array.Empty<uint>(),
+                0,
+                Array.Empty<SelectedSignal>(),
+                Array.Empty<ObservedMessageKey>())));
+
+        Assert.That(controller.Messages.Any(message => message.IsMissingInLatestLog), Is.True);
+    }
+
     private static string FindRepositoryRoot()
     {
         var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
@@ -211,5 +337,67 @@ public sealed class WorkspaceGenerationTests
             IProgress<LogParseProgress>? progress,
             CancellationToken cancellationToken) =>
             Task.FromResult(_result);
+    }
+
+    private sealed class ControlledLoader : IWorkspaceChartLoader
+    {
+        private readonly TaskCompletionSource<ChartLogSeriesLoadResult> _completion = new();
+
+        public TaskCompletionSource Started { get; } = new();
+
+        public Task<ChartLogSeriesLoadResult> LoadAsync(
+            CanDatabase database,
+            LogParseRequest request,
+            IEnumerable<SelectedSignal> selectedSignals,
+            IProgress<LogParseProgress>? progress,
+            CancellationToken cancellationToken)
+        {
+            Started.SetResult();
+            return _completion.Task;
+        }
+
+        public void Complete(ChartLogSeriesLoadResult result) =>
+            _completion.SetResult(result);
+    }
+
+    private static ChartLogSeriesLoadResult CompletedResultWithSources(
+        IEnumerable<SelectedSignal> selectedSignals)
+    {
+        var selected = selectedSignals.FirstOrDefault() ??
+            new SelectedSignal(
+                0x100,
+                CanFrameFormat.Standard,
+                "Message",
+                "Signal",
+                "unit",
+                "#2563EB",
+                true);
+        return new ChartLogSeriesLoadResult(
+            new[]
+            {
+                new ChartSeriesSource(
+                    new SignalTimeSeries(
+                        selected,
+                        new[] { 0d, 1d },
+                        new[] { 1d, 2d }))
+            },
+            new LogParseSummary(
+                LogParseStatus.Completed,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                false),
+            new SignalDecodingSummary(
+                1,
+                0,
+                Array.Empty<uint>(),
+                0,
+                Array.Empty<SelectedSignal>(),
+                new[] { new ObservedMessageKey(selected.MessageId, selected.MessageFormat) }));
     }
 }

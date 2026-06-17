@@ -9,6 +9,9 @@ public sealed class SignalTreeMessageItem : INotifyPropertyChanged
     private bool _isExpanded;
     private bool _isSearchMatch;
     private bool _isVisible = true;
+    private bool _isMissingInLatestLog;
+    private string _coverageText = string.Empty;
+    private double _coverageOpacity = 1;
 
     public SignalTreeMessageItem(
         CanMessageDefinition definition,
@@ -45,6 +48,31 @@ public sealed class SignalTreeMessageItem : INotifyPropertyChanged
     {
         get => _isVisible;
         internal set => SetField(ref _isVisible, value);
+    }
+
+    public bool IsMissingInLatestLog
+    {
+        get => _isMissingInLatestLog;
+        private set => SetField(ref _isMissingInLatestLog, value);
+    }
+
+    public string CoverageText
+    {
+        get => _coverageText;
+        private set => SetField(ref _coverageText, value);
+    }
+
+    public double CoverageOpacity
+    {
+        get => _coverageOpacity;
+        private set => SetField(ref _coverageOpacity, value);
+    }
+
+    internal void SetMissingInLatestLog(bool isMissing)
+    {
+        IsMissingInLatestLog = isMissing;
+        CoverageText = isMissing ? "日志中未出现" : string.Empty;
+        CoverageOpacity = isMissing ? 0.45 : 1;
     }
 
     private void SetField<T>(

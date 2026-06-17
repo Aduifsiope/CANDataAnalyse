@@ -11,6 +11,9 @@ public sealed class SignalTreeSignalItem : INotifyPropertyChanged
     private bool _isSearchMatch;
     private bool _isVisible = true;
     private double _searchOpacity = 1;
+    private bool _isMissingInLatestLog;
+    private string _coverageText = string.Empty;
+    private double _coverageOpacity = 1;
 
     public SignalTreeSignalItem(
         CanMessageDefinition message,
@@ -58,8 +61,40 @@ public sealed class SignalTreeSignalItem : INotifyPropertyChanged
     public double SearchOpacity
     {
         get => _searchOpacity;
-        internal set => SetField(ref _searchOpacity, value);
+        internal set
+        {
+            if (SetField(ref _searchOpacity, value))
+            {
+                OnPropertyChanged(nameof(DisplayOpacity));
+            }
+        }
     }
+
+    public bool IsMissingInLatestLog
+    {
+        get => _isMissingInLatestLog;
+        private set => SetField(ref _isMissingInLatestLog, value);
+    }
+
+    public string CoverageText
+    {
+        get => _coverageText;
+        private set => SetField(ref _coverageText, value);
+    }
+
+    public double CoverageOpacity
+    {
+        get => _coverageOpacity;
+        private set
+        {
+            if (SetField(ref _coverageOpacity, value))
+            {
+                OnPropertyChanged(nameof(DisplayOpacity));
+            }
+        }
+    }
+
+    public double DisplayOpacity => Math.Min(SearchOpacity, CoverageOpacity);
 
     public SelectedSignal ToSelectedSignal() =>
         new(
@@ -71,17 +106,28 @@ public sealed class SignalTreeSignalItem : INotifyPropertyChanged
             Color,
             true);
 
-    private void SetField<T>(
+    internal void SetMissingInLatestLog(bool isMissing)
+    {
+        IsMissingInLatestLog = isMissing;
+        CoverageText = isMissing ? "日志中未出现" : string.Empty;
+        CoverageOpacity = isMissing ? 0.45 : 1;
+    }
+
+    private bool SetField<T>(
         ref T field,
         T value,
         [CallerMemberName] string? propertyName = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
         {
-            return;
+            return false;
         }
 
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        OnPropertyChanged(propertyName);
+        return true;
     }
+
+    private void OnPropertyChanged(string? propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

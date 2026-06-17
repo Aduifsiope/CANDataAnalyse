@@ -30,14 +30,21 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <TextBlock Text="{Binding Header}"
-                           FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal"
+                            Opacity="{Binding CoverageOpacity}">
+                    <TextBlock Text="{Binding Header}"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding CoverageText}"
+                               Foreground="#94A3B8"
+                               FontSize="11"
+                               Margin="8,0,0,0" />
+                </StackPanel>
             </Border>
         </HierarchicalDataTemplate>
         <DataTemplate DataType="{x:Type workspace:SignalTreeSignalItem}">
             <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
                       Visibility="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
-                      Opacity="{Binding SearchOpacity}"
+                      Opacity="{Binding DisplayOpacity}"
                       Checked="SignalSelection_Changed"
                       Unchecked="SignalSelection_Changed"
                       Padding="2">
@@ -56,12 +63,18 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding Name}"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="1"
                                    Text="{Binding Unit}"
                                    Foreground="#64748B"
+                                   FontSize="11"
+                                   Margin="8,0,0,0" />
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding CoverageText}"
+                                   Foreground="#94A3B8"
                                    FontSize="11"
                                    Margin="8,0,0,0" />
                     </Grid>
@@ -174,24 +187,44 @@
 
         <Grid Margin="10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280" MinWidth="220" MaxWidth="440" />
+                <ColumnDefinition x:Name="SignalPanelColumn"
+                                  Width="280"
+                                  MinWidth="34"
+                                  MaxWidth="440" />
                 <ColumnDefinition Width="6" />
                 <ColumnDefinition Width="*" MinWidth="0" />
             </Grid.ColumnDefinitions>
 
-            <Border Background="#FFFFFF"
+            <Border x:Name="SignalPanelCollapsedRail"
+                    Background="#FFFFFF"
+                    BorderBrush="#D7DEE6"
+                    BorderThickness="1"
+                    Visibility="Collapsed">
+                <Button x:Name="ExpandSignalPanelButton"
+                        Content="›"
+                        FontSize="18"
+                        FontWeight="SemiBold"
+                        ToolTip="展开信号选择"
+                        Click="ExpandSignalPanel_Click" />
+            </Border>
+
+            <Border x:Name="SignalPanelContent"
+                    Background="#FFFFFF"
                     BorderBrush="#D7DEE6"
                     BorderThickness="1">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Grid Margin="10,8">
+                    <Grid x:Name="SignalPanelHeaderGrid"
+                          Margin="10,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="信号选择"
@@ -200,16 +233,42 @@
                         <TextBlock x:Name="SelectedSignalCountText"
                                    Grid.Column="1"
                                    Text="已选 0"
-                                   Foreground="#2563EB" />
+                                   Foreground="#2563EB"
+                                   VerticalAlignment="Center" />
+                        <Button x:Name="CollapseSignalPanelButton"
+                                Grid.Column="2"
+                                Content="‹"
+                                Width="24"
+                                Margin="8,0,0,0"
+                                ToolTip="收起信号选择"
+                                Click="CollapseSignalPanel_Click" />
                     </Grid>
-                    <TextBox x:Name="SignalSearchBox"
-                             Grid.Row="1"
-                             Margin="9,0,9,8"
-                             Padding="7,5"
-                             ToolTip="搜索信号、报文、CAN ID 或单位"
-                             TextChanged="SignalSearchBox_TextChanged" />
+                    <CheckBox x:Name="OnlySelectedSignalsCheckBox"
+                              Grid.Row="1"
+                              Content="仅显示已选信号"
+                              Margin="9,0,9,6"
+                              Checked="OnlySelectedSignals_Changed"
+                              Unchecked="OnlySelectedSignals_Changed" />
+                    <Grid Grid.Row="2"
+                          Margin="9,0,9,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="SignalSearchBox"
+                                 Padding="7,5"
+                                 ToolTip="搜索信号、报文、CAN ID 或单位"
+                                 TextChanged="SignalSearchBox_TextChanged" />
+                        <Button x:Name="ClearSignalSearchButton"
+                                Grid.Column="1"
+                                Content="×"
+                                Width="28"
+                                Margin="4,0,0,0"
+                                ToolTip="清空搜索"
+                                Click="ClearSignalSearch_Click" />
+                    </Grid>
                     <TreeView x:Name="SignalTree"
-                              Grid.Row="2"
+                              Grid.Row="3"
                               BorderThickness="0"
                               Padding="4"
                               ScrollViewer.CanContentScroll="True"
@@ -222,7 +281,7 @@
                             </Style>
                         </TreeView.ItemContainerStyle>
                     </TreeView>
-                    <Grid Grid.Row="3"
+                    <Grid Grid.Row="4"
                           Background="#F8FAFC"
                           Margin="0,6,0,0">
                         <Grid.ColumnDefinitions>
@@ -243,7 +302,8 @@
                 </Grid>
             </Border>
 
-            <GridSplitter Grid.Column="1"
+            <GridSplitter x:Name="SignalPanelSplitter"
+                          Grid.Column="1"
                           Width="6"
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch"

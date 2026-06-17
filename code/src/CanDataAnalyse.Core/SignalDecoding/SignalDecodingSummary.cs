@@ -9,7 +9,8 @@ public sealed record SignalDecodingSummary
         long unknownFrameCount,
         IEnumerable<uint> unknownCanIds,
         long decodeFailureCount,
-        IEnumerable<SelectedSignal> missingSignals)
+        IEnumerable<SelectedSignal> missingSignals,
+        IEnumerable<ObservedMessageKey>? observedMessages = null)
     {
         ArgumentNullException.ThrowIfNull(unknownCanIds);
         ArgumentNullException.ThrowIfNull(missingSignals);
@@ -20,6 +21,12 @@ public sealed record SignalDecodingSummary
             unknownCanIds.Distinct().Order().ToArray());
         DecodeFailureCount = decodeFailureCount;
         MissingSignals = Array.AsReadOnly(missingSignals.ToArray());
+        ObservedMessages = Array.AsReadOnly(
+            (observedMessages ?? Array.Empty<ObservedMessageKey>())
+                .Distinct()
+                .OrderBy(message => message.MessageId)
+                .ThenBy(message => message.MessageFormat)
+                .ToArray());
     }
 
     public long TotalFrames { get; }
@@ -31,4 +38,6 @@ public sealed record SignalDecodingSummary
     public long DecodeFailureCount { get; }
 
     public IReadOnlyList<SelectedSignal> MissingSignals { get; }
+
+    public IReadOnlyList<ObservedMessageKey> ObservedMessages { get; }
 }

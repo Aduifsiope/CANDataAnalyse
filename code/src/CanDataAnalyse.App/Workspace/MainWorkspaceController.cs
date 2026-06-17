@@ -4,6 +4,7 @@ using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
+using CanDataAnalyse.Core.SignalDecoding;
 
 namespace CanDataAnalyse.App.Workspace;
 
@@ -21,6 +22,8 @@ public sealed class MainWorkspaceController
     private IReadOnlyList<SignalTreeMessageItem> _visibleMessages =
         Array.Empty<SignalTreeMessageItem>();
     private readonly IWorkspaceChartLoader _chartLoader;
+    private string _searchText = string.Empty;
+    private long _workspaceRevision;
 
     public MainWorkspaceController(IWorkspaceChartLoader? chartLoader = null)
     {
@@ -48,10 +51,16 @@ public sealed class MainWorkspaceController
 
     public IReadOnlyList<SignalTreeMessageItem> VisibleMessages => _visibleMessages;
 
+    public bool ShowOnlySelectedSignals { get; private set; }
+
+    public bool IsSignalPanelCollapsed { get; private set; }
+
     public IReadOnlyList<ChartSeriesSource> GeneratedSources { get; private set; } =
         Array.Empty<ChartSeriesSource>();
 
     public bool HasGeneratedResult { get; private set; }
+
+    public long WorkspaceRevision => _workspaceRevision;
 
     public IReadOnlyList<SelectedSignal> SelectedSignals =>
         _messages
@@ -87,9 +96,11 @@ public sealed class MainWorkspaceController
                 return new SignalTreeMessageItem(message, signals);
             })
             .ToArray();
-        _visibleMessages = _messages;
+        RefreshVisibleMessages();
         DatabasePath = filePath;
         Database = parseResult.Database;
+        AdvanceWorkspaceRevision();
+        ClearCoverageState();
         ClearGeneratedResult();
 
         return WorkspaceOperationResult.Success(
@@ -99,23 +110,52 @@ public sealed class MainWorkspaceController
 
     public void ApplySearch(string? searchText)
     {
-        var term = searchText?.Trim() ?? string.Empty;
+        _searchText = searchText?.Trim() ?? string.Empty;
+        RefreshVisibleMessages();
+    }
+
+    public void SetShowOnlySelectedSignals(bool showOnlySelectedSignals)
+    {
+        ShowOnlySelectedSignals = showOnlySelectedSignals;
+        RefreshVisibleMessages();
+    }
+
+    public void SetSignalPanelCollapsed(bool isCollapsed)
+    {
+        IsSignalPanelCollapsed = isCollapsed;
+    }
+
+    public void RefreshSignalVisibility()
+    {
+        RefreshVisibleMessages();
+    }
+
+    public void NotifySignalSelectionChanged()
+    {
+        AdvanceWorkspaceRevision();
+        RefreshVisibleMessages();
+    }
+
+    private void RefreshVisibleMessages()
+    {
+        var term = _searchText;
         if (term.Length == 0)
         {
             foreach (var message in _messages)
             {
-                message.IsVisible = true;
+                var hasSelectedSignal = message.Signals.Any(signal => signal.IsSelected);
+                message.IsVisible = !ShowOnlySelectedSignals || hasSelectedSignal;
                 message.IsSearchMatch = false;
-                message.IsExpanded = message.Signals.Any(signal => signal.IsSelected);
+                message.IsExpanded = hasSelectedSignal;
                 foreach (var signal in message.Signals)
                 {
-                    signal.IsVisible = true;
+                    signal.IsVisible = !ShowOnlySelectedSignals || signal.IsSelected;
                     signal.IsSearchMatch = false;
                     signal.SearchOpacity = 1;
                 }
             }
 
-            _visibleMessages = _messages;
+            _visibleMessages = _messages.Where(message => message.IsVisible).ToArray();
             return;
         }
 
@@ -125,16 +165,20 @@ public sealed class MainWorkspaceController
             var hasSignalMatch = false;
             foreach (var signal in message.Signals)
             {
+                var isCandidate = !ShowOnlySelectedSignals || signal.IsSelected;
                 var signalMatches =
+                    isCandidate &&
                     signal.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    isCandidate &&
                     signal.Unit.Contains(term, StringComparison.OrdinalIgnoreCase);
                 hasSignalMatch |= signalMatches;
-                signal.IsVisible = true;
+                signal.IsVisible = isCandidate;
                 signal.IsSearchMatch = signalMatches;
                 signal.SearchOpacity = messageMatches || signalMatches ? 1 : 0.42;
             }
 
-            message.IsVisible = messageMatches || hasSignalMatch;
+            var hasCandidateSignal = message.Signals.Any(signal => signal.IsVisible);
+            message.IsVisible = hasCandidateSignal && (messageMatches || hasSignalMatch);
             message.IsSearchMatch = messageMatches;
             message.IsExpanded = message.IsVisible;
         }
@@ -148,6 +192,9 @@ public sealed class MainWorkspaceController
         {
             signal.IsSelected = false;
         }
+
+        AdvanceWorkspaceRevision();
+        RefreshVisibleMessages();
     }
 
     public void SetLog(
@@ -159,7 +206,9 @@ public sealed class MainWorkspaceController
         LogPath = filePath;
         CsvTemplate = csvTemplate;
         CsvTemplatePath = csvTemplatePath;
+        AdvanceWorkspaceRevision();
         ResetCsvTemplateMatch();
+        ClearCoverageState();
         ClearGeneratedResult();
     }
 
@@ -186,6 +235,7 @@ public sealed class MainWorkspaceController
         CancellationToken cancellationToken = default)
     {
         ValidateGenerationPrerequisites();
+        var generationRevision = _workspaceRevision;
 
         var result = await _chartLoader.LoadAsync(
             Database!,
@@ -197,6 +247,18 @@ public sealed class MainWorkspaceController
                     item with { Stage = "解析日志并解码信号" })),
             cancellationToken);
 
+        var isStale = generationRevision != _workspaceRevision;
+        var workspaceResult = new WorkspaceGenerationResult(
+            result.Sources,
+            result.ParseSummary,
+            result.DecodingSummary,
+            isStale);
+
+        if (isStale)
+        {
+            return workspaceResult;
+        }
+
         if (result.ParseSummary.Status == LogParseStatus.Canceled)
         {
             ClearGeneratedResult();
@@ -206,16 +268,62 @@ public sealed class MainWorkspaceController
             SetGeneratedSources(result.Sources);
         }
 
-        return new WorkspaceGenerationResult(
-            result.Sources,
-            result.ParseSummary,
-            result.DecodingSummary);
+        ApplyLatestCoverage(workspaceResult);
+
+        return workspaceResult;
+    }
+
+    public void ApplyLatestCoverage(WorkspaceGenerationResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        if (result.ParseSummary.Status != LogParseStatus.Completed)
+        {
+            return;
+        }
+
+        var observedMessages = result.DecodingSummary.ObservedMessages.ToHashSet();
+        var missingSignals = result.DecodingSummary.MissingSignals
+            .Select(ChartSeriesKey.From)
+            .ToHashSet();
+
+        foreach (var message in _messages)
+        {
+            var messageKey = new ObservedMessageKey(
+                message.Definition.Id,
+                message.Definition.Format);
+            var messageMissing = !observedMessages.Contains(messageKey);
+            message.SetMissingInLatestLog(messageMissing);
+
+            foreach (var signal in message.Signals)
+            {
+                signal.SetMissingInLatestLog(
+                    messageMissing || missingSignals.Contains(signal.Key));
+            }
+        }
+    }
+
+    public void ClearCoverageState()
+    {
+        foreach (var message in _messages)
+        {
+            message.SetMissingInLatestLog(false);
+            foreach (var signal in message.Signals)
+            {
+                signal.SetMissingInLatestLog(false);
+            }
+        }
     }
 
     public void ClearGeneratedResult()
     {
         GeneratedSources = Array.Empty<ChartSeriesSource>();
         HasGeneratedResult = false;
+    }
+
+    private void AdvanceWorkspaceRevision()
+    {
+        _workspaceRevision++;
     }
 
     private static bool MatchesMessage(

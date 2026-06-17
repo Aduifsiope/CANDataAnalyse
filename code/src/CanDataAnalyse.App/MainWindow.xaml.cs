@@ -25,6 +25,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private readonly CsvTemplateMatchService _csvTemplateMatchService;
     private CancellationTokenSource? _generationCancellation;
     private bool _isGenerating;
+    private GridLength _expandedSignalPanelWidth = new(280);
 
     public MainWindow()
     {
@@ -136,6 +137,11 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 () => _controller.GenerateAsync(progress, cancellationToken),
                 CancellationToken.None);
 
+            if (result.IsStale)
+            {
+                return;
+            }
+
             if (result.ParseSummary.Status == LogParseStatus.Canceled)
             {
                 ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
@@ -245,8 +251,48 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         RefreshSignalTree();
     }
 
-    private void SignalSelection_Changed(object sender, RoutedEventArgs e) =>
+    private void SignalSelection_Changed(object sender, RoutedEventArgs e)
+    {
+        _controller.NotifySignalSelectionChanged();
+        RefreshSignalTree();
         RefreshSelectionCount();
+    }
+
+    private void OnlySelectedSignals_Changed(object sender, RoutedEventArgs e)
+    {
+        _controller.SetShowOnlySelectedSignals(OnlySelectedSignalsCheckBox.IsChecked == true);
+        RefreshSignalTree();
+    }
+
+    private void ClearSignalSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SignalSearchBox.Clear();
+        _controller.ApplySearch(string.Empty);
+        RefreshSignalTree();
+    }
+
+    private void CollapseSignalPanel_Click(object sender, RoutedEventArgs e)
+    {
+        if (SignalPanelColumn.ActualWidth > 40)
+        {
+            _expandedSignalPanelWidth = SignalPanelColumn.Width;
+        }
+
+        _controller.SetSignalPanelCollapsed(true);
+        SignalPanelContent.Visibility = Visibility.Collapsed;
+        SignalPanelCollapsedRail.Visibility = Visibility.Visible;
+        SignalPanelSplitter.Visibility = Visibility.Collapsed;
+        SignalPanelColumn.Width = new GridLength(34);
+    }
+
+    private void ExpandSignalPanel_Click(object sender, RoutedEventArgs e)
+    {
+        _controller.SetSignalPanelCollapsed(false);
+        SignalPanelCollapsedRail.Visibility = Visibility.Collapsed;
+        SignalPanelContent.Visibility = Visibility.Visible;
+        SignalPanelSplitter.Visibility = Visibility.Visible;
+        SignalPanelColumn.Width = _expandedSignalPanelWidth;
+    }
 
     private void ClearSelection_Click(object sender, RoutedEventArgs e)
     {
@@ -282,6 +328,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private async Task ImportFilesAsync(IEnumerable<string> filePaths)
     {
+        if (_isGenerating)
+        {
+            DiagnosticSummaryText.Text = "正在生成曲线，暂不能导入文件。";
+            return;
+        }
+
         var result = await _importCoordinator.ImportAsync(filePaths);
         if (result.IsCanceled)
         {
@@ -322,6 +374,11 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private async void MainWindow_Drop(object sender, DragEventArgs e)
     {
         DragImportOverlay.Visibility = Visibility.Collapsed;
+        if (_isGenerating)
+        {
+            return;
+        }
+
         if (!TryGetDroppedFiles(e, out var files))
         {
             return;
@@ -332,6 +389,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void UpdateDragOverlay(DragEventArgs e)
     {
+        if (_isGenerating)
+        {
+            e.Effects = DragDropEffects.None;
+            DragImportStatusText.Text = "正在生成曲线，暂不能导入文件";
+            DragImportFileListText.Text = string.Empty;
+            DragImportOverlay.Visibility = Visibility.Visible;
+            e.Handled = true;
+            return;
+        }
+
         if (!TryGetDroppedFiles(e, out var files))
         {
             e.Effects = DragDropEffects.None;
@@ -521,6 +588,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         _isGenerating = isGenerating;
         OpenDbcButton.IsEnabled = !isGenerating;
         OpenLogButton.IsEnabled = !isGenerating;
+        SignalPanelContent.IsEnabled = !isGenerating;
+        SignalPanelCollapsedRail.IsEnabled = !isGenerating;
         CancelGenerationButton.IsEnabled = isGenerating;
         RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
         RefreshExportAvailability();

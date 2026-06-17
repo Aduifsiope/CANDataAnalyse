@@ -8,7 +8,7 @@ Improve the main analysis workspace usability after the M9 import workflow:
 
 - Make the signal tree easier to filter and collapse.
 - Mark messages and signals missing from the latest generated log result.
-- Add basic viewport reset operations and stacked subplot collapse.
+- Add basic viewport reset operations.
 - Add a compact legend to exported PNG files.
 
 M10 does not change core log parsing, DBC decoding, or chart data generation algorithms except for the minimum result metadata needed for missing-in-log hints.
@@ -77,23 +77,19 @@ dotnet build code\CANDataAnalyse.sln --no-restore
 git diff --check
 ```
 
-## M10C: Viewport Reset And Stacked Subplot Collapse
+## M10C: Viewport Reset Operations
 
-Add "fit X only", redefine M10 "reset global", and allow individual stacked subplots to collapse.
+Add "fit X only" and redefine M10 "reset global".
 
 Acceptance:
 
 - `仅适配 X 轴` restores the full generated time range and preserves current Y ranges.
 - `恢复全局` in M10 also restores the full generated time range and preserves current Y ranges.
 - Full Y reset is left for M11.
-- Stacked subplot collapse hides only that subplot's drawing area.
-- Collapsed signals stay in the analysis state, current-value list, and visibility state.
-- Expanding restores the subplot to the current shared X window.
-- Collapse and expand re-render existing data only; they do not reparse logs.
+- The chart module must not expose per-subplot collapse or expand controls in M10.
 
 Implementation notes:
 
-- Store collapsed subplot keys in `ChartWorkspaceController` using stable signal identity.
 - Reuse existing viewport/render throttling in `ChartWorkspaceControl`.
 - Do not use signal name as a unique key.
 
@@ -149,6 +145,5 @@ Manual checks:
 - Missing-in-log hints after ASC and CSV generation.
 - Replacing DBC/log clears missing state.
 - Fit X only and reset global preserve Y ranges.
-- Stacked subplot collapse/expand keeps shared X behavior.
+- M10 does not provide per-subplot collapse/expand controls.
 - PNG export includes visible-curve legend and blocks overflow.
-

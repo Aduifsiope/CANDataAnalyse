@@ -114,6 +114,26 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void SignalPanelStartsExpandedAndExposesM10Controls()
+    {
+        var window = new MainWindow();
+        var headerGrid = GetField<Grid>(window, "SignalPanelHeaderGrid");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<CheckBox>(window, "OnlySelectedSignalsCheckBox"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "ClearSignalSearchButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "CollapseSignalPanelButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "ExpandSignalPanelButton"), Is.Not.Null);
+            Assert.That(headerGrid.ColumnDefinitions, Has.Count.EqualTo(3));
+            Assert.That(Grid.GetColumn(GetField<TextBlock>(window, "SelectedSignalCountText")), Is.EqualTo(1));
+            Assert.That(Grid.GetColumn(GetField<Button>(window, "CollapseSignalPanelButton")), Is.EqualTo(2));
+            Assert.That(GetField<Border>(window, "SignalPanelContent").Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(GetField<Border>(window, "SignalPanelCollapsedRail").Visibility, Is.EqualTo(Visibility.Collapsed));
+        });
+    }
+
+    [Test]
     public void MainWindowExposesDragImportOverlayAndSharedImportEntry()
     {
         var window = new MainWindow();

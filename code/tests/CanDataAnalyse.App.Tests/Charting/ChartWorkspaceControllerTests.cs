@@ -129,6 +129,39 @@ public sealed class ChartWorkspaceControllerTests
     }
 
     [Test]
+    public void FullTimeViewportUsesAllValidSourcesIncludingHiddenSeries()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[] {
+            Source("Hidden", "V", new[] { -10d, -5d }, new[] { 1d, 2d }),
+            Source("Visible", "V", new[] { 2d, 8d }, new[] { 3d, 4d })
+        });
+        controller.ToggleVisibility(
+            controller.LegendItems.Single(item => item.SignalName == "Hidden").Key);
+
+        var viewport = controller.GetFullTimeViewport(pixelWidth: 640);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewport.StartSeconds, Is.EqualTo(-10d));
+            Assert.That(viewport.EndSeconds, Is.EqualTo(8d));
+            Assert.That(viewport.PixelWidth, Is.EqualTo(640));
+        });
+    }
+
+    [Test]
+    public void ChartWorkspaceDoesNotExposeSubplotCollapseState()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                typeof(ChartWorkspaceController).GetMethod("ToggleSubplotCollapsed"),
+                Is.Null);
+            Assert.That(typeof(ChartLegendItem).GetProperty("IsCollapsed"), Is.Null);
+        });
+    }
+
+    [Test]
     public void ResetViewportIgnoresInvalidSourcesAndBuildSnapshotReportsDiagnostics()
     {
         var controller = new ChartWorkspaceController();

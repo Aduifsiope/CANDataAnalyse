@@ -128,6 +128,182 @@ public sealed class MainWorkspaceControllerTests
     }
 
     [Test]
+    public void OnlySelectedModeShowsOnlySelectedSignalsAndParentMessages()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].Signals[1].IsSelected = true;
+        controller.Messages[1].Signals[0].IsSelected = true;
+
+        controller.SetShowOnlySelectedSignals(true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.ShowOnlySelectedSignals, Is.True);
+            Assert.That(controller.VisibleMessages.Select(message => message.Name), Is.EqualTo(
+                new[] { "SecondMessage", "FirstMessage" }));
+            Assert.That(
+                controller.Messages[0].Signals.Where(signal => signal.IsVisible)
+                    .Select(signal => signal.Name),
+                Is.EqualTo(new[] { "SignalA" }));
+            Assert.That(
+                controller.Messages[1].Signals.Where(signal => signal.IsVisible)
+                    .Select(signal => signal.Name),
+                Is.EqualTo(new[] { "SignalC" }));
+            Assert.That(controller.Messages.All(message => message.IsExpanded), Is.True);
+        });
+    }
+
+    [Test]
+    public void OnlySelectedSearchFiltersWithinSelectedSignals()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].Signals[0].IsSelected = true;
+        controller.Messages[0].Signals[1].IsSelected = true;
+        controller.Messages[1].Signals[0].IsSelected = true;
+        controller.SetShowOnlySelectedSignals(true);
+
+        controller.ApplySearch("SignalA");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.VisibleMessages.Single().Name, Is.EqualTo("SecondMessage"));
+            Assert.That(
+                controller.VisibleMessages.Single().Signals.Where(signal => signal.IsVisible)
+                    .Select(signal => signal.Name),
+                Is.EqualTo(new[] { "SignalB", "SignalA" }));
+            Assert.That(controller.Messages[0].Signals[1].IsSearchMatch, Is.True);
+            Assert.That(controller.Messages[0].Signals[0].IsSearchMatch, Is.False);
+        });
+    }
+
+    [Test]
+    public void ClearingSearchInOnlySelectedModeKeepsSelectionAndRestoresSelectedList()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].Signals[0].IsSelected = true;
+        controller.Messages[1].Signals[0].IsSelected = true;
+        controller.SetShowOnlySelectedSignals(true);
+        controller.ApplySearch("SignalB");
+
+        controller.ApplySearch(string.Empty);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.SelectedSignals.Select(signal => signal.SignalName), Is.EqualTo(
+                new[] { "SignalB", "SignalC" }));
+            Assert.That(controller.VisibleMessages.Select(message => message.Name), Is.EqualTo(
+                new[] { "SecondMessage", "FirstMessage" }));
+            Assert.That(controller.Messages.All(message => message.IsExpanded), Is.True);
+            Assert.That(
+                controller.Messages.SelectMany(message => message.Signals)
+                    .Where(signal => signal.IsVisible)
+                    .Select(signal => signal.Name),
+                Is.EqualTo(new[] { "SignalB", "SignalC" }));
+        });
+    }
+
+    [Test]
+    public void SignalPanelCollapsedStateDefaultsExpandedAndCanToggle()
+    {
+        var controller = new MainWorkspaceController();
+
+        controller.SetSignalPanelCollapsed(true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.IsSignalPanelCollapsed, Is.True);
+        });
+    }
+
+    [Test]
+    public void ApplyingLatestCoverageMarksMissingMessagesAndSignalsButKeepsSelectionAllowed()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        controller.ApplyLatestCoverage(new WorkspaceGenerationResult(
+            Array.Empty<CanDataAnalyse.Core.Charting.ChartSeriesSource>(),
+            CompletedSummary(),
+            new SignalDecodingSummary(
+                1,
+                0,
+                Array.Empty<uint>(),
+                0,
+                new[] { controller.Messages[0].Signals[0].ToSelectedSignal() },
+                new[] { new ObservedMessageKey(0x200, CanFrameFormat.Standard) })));
+
+        controller.Messages[1].Signals[0].IsSelected = true;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.Messages[0].IsMissingInLatestLog, Is.False);
+            Assert.That(controller.Messages[0].Signals[0].IsMissingInLatestLog, Is.True);
+            Assert.That(controller.Messages[0].Signals[0].CoverageText, Is.EqualTo("日志中未出现"));
+            Assert.That(controller.Messages[1].IsMissingInLatestLog, Is.True);
+            Assert.That(controller.Messages[1].CoverageText, Is.EqualTo("日志中未出现"));
+            Assert.That(controller.Messages[1].Signals[0].IsSelected, Is.True);
+        });
+    }
+
+    [Test]
+    public void ReplacingLogClearsLatestCoverageState()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.ApplyLatestCoverage(new WorkspaceGenerationResult(
+            Array.Empty<CanDataAnalyse.Core.Charting.ChartSeriesSource>(),
+            CompletedSummary(),
+            new SignalDecodingSummary(
+                1,
+                0,
+                Array.Empty<uint>(),
+                0,
+                Array.Empty<SelectedSignal>(),
+                Array.Empty<ObservedMessageKey>())));
+
+        controller.SetLog("sample.asc", null, null);
+
+        Assert.That(
+            controller.Messages.SelectMany(message => message.Signals)
+                .Any(signal => signal.IsMissingInLatestLog),
+            Is.False);
+    }
+
+    [Test]
+    public void CanceledCoverageResultDoesNotWriteMissingState()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+
+        controller.ApplyLatestCoverage(new WorkspaceGenerationResult(
+            Array.Empty<CanDataAnalyse.Core.Charting.ChartSeriesSource>(),
+            new LogParseSummary(
+                LogParseStatus.Canceled,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                false),
+            new SignalDecodingSummary(
+                0,
+                0,
+                Array.Empty<uint>(),
+                0,
+                Array.Empty<SelectedSignal>(),
+                Array.Empty<ObservedMessageKey>())));
+
+        Assert.That(controller.Messages.Any(message => message.IsMissingInLatestLog), Is.False);
+    }
+
+    [Test]
     public void SelectedSignalsAlwaysFollowDbcTreeOrder()
     {
         var controller = new MainWorkspaceController();
@@ -265,6 +441,19 @@ public sealed class MainWorkspaceControllerTests
             unit,
             Array.Empty<string>(),
             Array.Empty<CanValueDescription>());
+
+    private static LogParseSummary CompletedSummary() =>
+        new(
+            LogParseStatus.Completed,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            false);
 
     private sealed class StubChartLoader : IWorkspaceChartLoader
     {

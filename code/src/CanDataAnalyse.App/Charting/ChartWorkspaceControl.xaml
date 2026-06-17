@@ -45,10 +45,18 @@
                            Foreground="#B45309"
                            HorizontalAlignment="Center"
                            Visibility="Collapsed" />
-                <Button Grid.Column="2"
-                        Content="恢复全局"
-                        Padding="10,3"
-                        Click="ResetView_Click" />
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal">
+                    <Button x:Name="FitXAxisButton"
+                            Content="仅适配 X 轴"
+                            Padding="10,3"
+                            Margin="0,0,6,0"
+                            Click="FitXAxis_Click" />
+                    <Button x:Name="ResetViewButton"
+                            Content="恢复全局"
+                            Padding="10,3"
+                            Click="ResetView_Click" />
+                </StackPanel>
             </Grid>
         </Border>
 

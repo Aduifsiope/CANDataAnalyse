@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -58,7 +59,7 @@ public partial class ChartWorkspaceControl : UserControl
         RefreshSignalItems(resetValues: true);
         if (_isLoaded)
         {
-            ResetAndRender();
+            ResetAndRender(preserveYRanges: false);
         }
 
         ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
@@ -88,14 +89,44 @@ public partial class ChartWorkspaceControl : UserControl
             throw new InvalidOperationException("曲线控件尚未完成初始化。");
         }
 
-        _adapter.SavePng(path, options.Width, options.Height);
+        var legendLayout = PngExportLegendLayout.Create(
+            options.Width,
+            _controller.LegendItems
+                .Where(item => item.IsVisible)
+                .Select(item => new PngExportLegendItem(
+                    FormatExportLegendLabel(item),
+                    item.Color)));
+        var chartHeight = options.Height - legendLayout.Height;
+        if (chartHeight <= 0)
+        {
+            throw new InvalidOperationException(
+                "导出图例无法完整放下，请隐藏部分曲线后重试。");
+        }
+
+        var temporaryChartPath = Path.Combine(
+            Path.GetTempPath(),
+            $"CanDataAnalyse-Chart-{Guid.NewGuid():N}.png");
+        try
+        {
+            _adapter.SavePng(temporaryChartPath, options.Width, chartHeight);
+            PngExportLegendComposer.Compose(
+                temporaryChartPath,
+                path,
+                options.Width,
+                options.Height,
+                legendLayout);
+        }
+        finally
+        {
+            File.Delete(temporaryChartPath);
+        }
     }
 
     private void ChartWorkspaceControl_Loaded(object sender, RoutedEventArgs e)
     {
         _adapter = new ScottPlotChartAdapter(PlotControl);
         _isLoaded = true;
-        ResetAndRender();
+        ResetAndRender(preserveYRanges: false);
     }
 
     private void OverlayMode_Checked(object sender, RoutedEventArgs e)
@@ -127,16 +158,20 @@ public partial class ChartWorkspaceControl : UserControl
 
         _controller.ToggleVisibility(item.Key);
         RefreshSignalItems(resetValues: false);
-        ResetAndRender();
+        ResetAndRender(preserveYRanges: false);
         ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void ResetView_Click(object sender, RoutedEventArgs e) => ResetAndRender();
+    private void FitXAxis_Click(object sender, RoutedEventArgs e) =>
+        ResetAndRender(preserveYRanges: true);
+
+    private void ResetView_Click(object sender, RoutedEventArgs e) =>
+        ResetAndRender(preserveYRanges: true);
 
     private void PlotControl_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        ResetAndRender();
+        ResetAndRender(preserveYRanges: true);
     }
 
     private void PlotControl_MouseWheel(object sender, MouseWheelEventArgs e) =>
@@ -285,15 +320,18 @@ public partial class ChartWorkspaceControl : UserControl
         RenderCurrentViewport(preserveYRanges: true);
     }
 
-    private void ResetAndRender()
+    private void ResetAndRender(bool preserveYRanges)
     {
         if (_adapter is null)
         {
             return;
         }
 
-        var viewport = _controller.GetResetViewport(GetPixelWidth());
-        Render(viewport, preservedYRanges: null);
+        var yRanges = preserveYRanges
+            ? _adapter.CaptureYRanges()
+            : null;
+        var viewport = _controller.GetFullTimeViewport(GetPixelWidth());
+        Render(viewport, yRanges);
     }
 
     private void RenderCurrentViewport(bool preserveYRanges)
@@ -363,5 +401,10 @@ public partial class ChartWorkspaceControl : UserControl
 
     private int GetPixelWidth() =>
         Math.Max(1, (int)Math.Round(PlotControl.ActualWidth));
+
+    private static string FormatExportLegendLabel(ChartLegendItem item) =>
+        string.IsNullOrWhiteSpace(item.Unit)
+            ? item.DisplayName
+            : $"{item.DisplayName} ({item.Unit})";
 
 }

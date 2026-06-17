@@ -86,6 +86,8 @@ public sealed class SelectedSignalFrameDecoderTests
         {
             Assert.That(result.Summary.UnknownFrameCount, Is.EqualTo(0));
             Assert.That(result.Summary.UnknownCanIds, Is.Empty);
+            Assert.That(result.Summary.ObservedMessages, Is.EqualTo(
+                new[] { new ObservedMessageKey(0x100, CanFrameFormat.Standard) }));
             Assert.That(result.Summary.MissingSignals, Is.EqualTo(new[] { selected }));
         });
     }

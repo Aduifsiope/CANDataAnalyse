@@ -7,4 +7,5 @@ namespace CanDataAnalyse.App.Workspace;
 public sealed record WorkspaceGenerationResult(
     IReadOnlyList<ChartSeriesSource> Sources,
     LogParseSummary ParseSummary,
-    SignalDecodingSummary DecodingSummary);
+    SignalDecodingSummary DecodingSummary,
+    bool IsStale = false);

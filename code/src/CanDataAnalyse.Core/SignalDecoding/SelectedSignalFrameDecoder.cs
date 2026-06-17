@@ -10,6 +10,7 @@ public sealed class SelectedSignalFrameDecoder
     private readonly IReadOnlyList<SeriesAccumulator> _series;
     private readonly IReadOnlyDictionary<MessageKey, IReadOnlyList<SeriesAccumulator>> _seriesByMessage;
     private readonly HashSet<uint> _unknownCanIds = new();
+    private readonly HashSet<ObservedMessageKey> _observedMessages = new();
     private long _totalFrames;
     private long _unknownFrameCount;
     private long _decodeFailureCount;
@@ -63,6 +64,8 @@ public sealed class SelectedSignalFrameDecoder
             return;
         }
 
+        _observedMessages.Add(new ObservedMessageKey(frame.Id, frame.Format));
+
         if (!_seriesByMessage.TryGetValue(messageKey, out var selectedSeries))
         {
             return;
@@ -103,7 +106,8 @@ public sealed class SelectedSignalFrameDecoder
             _unknownFrameCount,
             _unknownCanIds,
             _decodeFailureCount,
-            missing);
+            missing,
+            _observedMessages);
 
         return new SignalDecodingResult(snapshots, summary);
     }

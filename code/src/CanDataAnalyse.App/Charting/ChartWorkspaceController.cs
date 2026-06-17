@@ -69,6 +69,7 @@ public sealed class ChartWorkspaceController
                 _visibilityByKey.Remove(key);
             }
         }
+
     }
 
     public void SetMode(ChartDisplayMode mode)
@@ -134,6 +135,31 @@ public sealed class ChartWorkspaceController
 
         var start = validVisibleSources.Min(source => source.Series.Timestamps[0]);
         var end = validVisibleSources.Max(source => source.Series.Timestamps[^1]);
+        if (end <= start)
+        {
+            end = start + 1;
+        }
+
+        return new ChartWorkspaceViewport(start, end, pixelWidth);
+    }
+
+    public ChartWorkspaceViewport GetFullTimeViewport(int pixelWidth)
+    {
+        if (pixelWidth <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pixelWidth));
+        }
+
+        var validSources = _sources
+            .Where(source => _builder.ValidateSource(source) is null)
+            .ToArray();
+        if (validSources.Length == 0)
+        {
+            return new ChartWorkspaceViewport(0, 1, pixelWidth);
+        }
+
+        var start = validSources.Min(source => source.Series.Timestamps[0]);
+        var end = validSources.Max(source => source.Series.Timestamps[^1]);
         if (end <= start)
         {
             end = start + 1;
