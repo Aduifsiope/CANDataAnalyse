@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Threading;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,6 +10,7 @@ using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.SignalDecoding;
 using ScottPlot;
+using ScottPlot.Plottables;
 using ScottPlot.WPF;
 
 namespace CanDataAnalyse.App.Tests.Charting;
@@ -157,6 +159,355 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
+    public void ChartWorkspaceExposesM11ToolbarControls()
+    {
+        var control = new ChartWorkspaceControl();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindField(control, "SingleCursorModeButton"), Is.Null);
+            Assert.That(FindField(control, "DualCursorModeButton"), Is.Null);
+            Assert.That(FindField(control, "YAxisSideComboBox"), Is.Null);
+            Assert.That(GetField<CheckBox>(control, "MeasurementCursorToggleButton"), Is.Not.Null);
+            Assert.That(GetField<TextBlock>(control, "MeasurementCursorStatusText"), Is.Not.Null);
+            Assert.That(GetField<TextBlock>(control, "MeasurementCursorHelpText"), Is.Not.Null);
+            Assert.That(GetField<Button>(control, "FitYAxisButton"), Is.Not.Null);
+            Assert.That(
+                GetField<RadioButton>(control, "OverlayModeButton").GroupName,
+                Is.EqualTo("ChartDisplayMode"));
+            Assert.That(GetField<TextBlock>(control, "YAxisHintText"), Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public void SignalValueItemExposesDualCursorAndYAxisRangeFields()
+    {
+        var control = new ChartWorkspaceControl();
+        control.SetSources(new[]
+        {
+            Source(0x100, "Vehicle", "Speed", 63.125)
+        });
+
+        var item = GetSignalItemsControl(control).Items.Cast<object>().Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadProperty(item, "CursorAValueText"), Is.EqualTo("--"));
+            Assert.That(ReadProperty(item, "CursorBValueText"), Is.EqualTo("--"));
+            Assert.That(ReadProperty(item, "DeltaYText"), Is.EqualTo("--"));
+            Assert.That(ReadProperty(item, "YAxisRangeText")?.ToString(), Does.Contain("自动"));
+            Assert.That(ReadProperty(item, "YAxisRangeModeText"), Is.EqualTo("自动"));
+            Assert.That(ReadProperty(item, "IsManualYAxisRange"), Is.EqualTo(false));
+            Assert.That(ReadProperty(item, "ShowYAxisButton"), Is.EqualTo(true));
+            Assert.That(ReadProperty(item, "IsSelected"), Is.EqualTo(false));
+            Assert.That(GetField<ListBox>(control, "SignalItemsControl").ItemTemplate, Is.Not.Null);
+            Assert.That(
+                Type.GetType("CanDataAnalyse.App.Charting.YAxisRangeWindow, CanDataAnalyse.App"),
+                Is.Null);
+        });
+    }
+
+    [Test]
+    public void SignalValueItemsHideYAxisButtonInStackedMode()
+    {
+        var control = new ChartWorkspaceControl();
+        control.SetSources(new[]
+        {
+            Source(0x100, "Vehicle", "Speed", 63.125)
+        });
+
+        control.SetMode(ChartDisplayMode.StackedSignals);
+        var item = GetSignalItemsControl(control).Items.Cast<object>().Single();
+
+        Assert.That(ReadProperty(item, "ShowYAxisButton"), Is.EqualTo(false));
+    }
+
+    [Test]
+    public void PreservedRenderRangesDoNotMarkSignalRowsAsManual()
+    {
+        var control = new ChartWorkspaceControl();
+        var source = Source(0x100, "Vehicle", "Speed", new[] { 10d, 20d });
+        control.SetSources(new[] { source });
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ChartWorkspaceControl_Loaded",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { control, new RoutedEventArgs() });
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "Render",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                new[]
+                {
+                    typeof(ChartWorkspaceViewport),
+                    typeof(IReadOnlyDictionary<ChartPlotKey, CoordinateRange>),
+                    typeof(bool)
+                },
+                modifiers: null)!
+            .Invoke(control, new object[]
+            {
+                new ChartWorkspaceViewport(0, 10, 800),
+                new Dictionary<ChartPlotKey, CoordinateRange>
+                {
+                    [ChartPlotKey.ForSeries(source.Key)] = new(0d, 100d)
+                },
+                false
+            });
+
+        var item = GetSignalItemsControl(control).Items.Cast<object>().Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadProperty(item, "YAxisRangeModeText"), Is.EqualTo("自动"));
+            Assert.That(ReadProperty(item, "IsManualYAxisRange"), Is.EqualTo(false));
+        });
+    }
+
+    [Test]
+    public void ExplicitYAxisCommitMarksSignalRowsAsManual()
+    {
+        var control = new ChartWorkspaceControl();
+        var source = Source(0x100, "Vehicle", "Speed", new[] { 10d, 20d });
+        control.SetSources(new[] { source });
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ChartWorkspaceControl_Loaded",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { control, new RoutedEventArgs() });
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "Render",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                new[]
+                {
+                    typeof(ChartWorkspaceViewport),
+                    typeof(IReadOnlyDictionary<ChartPlotKey, CoordinateRange>),
+                    typeof(bool)
+                },
+                modifiers: null)!
+            .Invoke(control, new object[]
+            {
+                new ChartWorkspaceViewport(0, 10, 800),
+                new Dictionary<ChartPlotKey, CoordinateRange>
+                {
+                    [ChartPlotKey.ForSeries(source.Key)] = new(0d, 100d)
+                },
+                true
+            });
+
+        var item = GetSignalItemsControl(control).Items.Cast<object>().Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadProperty(item, "YAxisRangeModeText"), Is.EqualTo("手动"));
+            Assert.That(ReadProperty(item, "IsManualYAxisRange"), Is.EqualTo(true));
+        });
+    }
+
+    [Test]
+    public void StackedPreservedRangesDoNotMarkSignalRowsAsManual()
+    {
+        var control = new ChartWorkspaceControl();
+        var source = Source(0x100, "Vehicle", "Speed", new[] { 10d, 20d });
+        control.SetSources(new[] { source });
+        control.SetMode(ChartDisplayMode.StackedSignals);
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ChartWorkspaceControl_Loaded",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { control, new RoutedEventArgs() });
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "Render",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                new[]
+                {
+                    typeof(ChartWorkspaceViewport),
+                    typeof(IReadOnlyDictionary<ChartPlotKey, CoordinateRange>),
+                    typeof(bool)
+                },
+                modifiers: null)!
+            .Invoke(control, new object[]
+            {
+                new ChartWorkspaceViewport(0, 10, 800),
+                new Dictionary<ChartPlotKey, CoordinateRange>
+                {
+                    [ChartPlotKey.ForSeries(source.Key)] = new(9.5d, 20.5d)
+                },
+                true
+            });
+
+        var item = GetSignalItemsControl(control).Items.Cast<object>().Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadProperty(item, "YAxisRangeModeText"), Is.EqualTo("自动"));
+            Assert.That(ReadProperty(item, "IsManualYAxisRange"), Is.EqualTo(false));
+        });
+    }
+
+    [Test]
+    public void AdapterShowsMeasurementCursorsOnEveryRenderedPlot()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(0x100, "Vehicle", "Speed", new[] { 1d, 2d }),
+            Source(0x101, "Vehicle", "Current", new[] { 3d, 4d })
+        });
+        controller.SetMode(ChartDisplayMode.StackedSignals);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+
+        adapter.Render(
+            controller.BuildSnapshot(new ChartWorkspaceViewport(0, 10, 800)),
+            new ChartWorkspaceViewport(0, 10, 800));
+        adapter.ShowMeasurementCursors(2d, 8d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                adapter.Plots.Select(plot => plot.GetPlottables<VerticalLine>().Count()),
+                Is.All.EqualTo(2));
+            Assert.That(
+                adapter.Plots
+                    .SelectMany(plot => plot.GetPlottables<VerticalLine>())
+                    .All(line => line.IsVisible),
+                Is.True);
+        });
+    }
+
+    [Test]
+    public void SavePngRestoresMeasurementCursorVisibility()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(0x100, "Vehicle", "Speed", new[] { 1d, 2d })
+        });
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        adapter.Render(
+            controller.BuildSnapshot(new ChartWorkspaceViewport(0, 10, 800)),
+            new ChartWorkspaceViewport(0, 10, 800));
+        adapter.ShowMeasurementCursors(2d, 8d);
+        var path = Path.Combine(Path.GetTempPath(), $"CanDataAnalyse-test-{Guid.NewGuid():N}.png");
+
+        try
+        {
+            adapter.SavePng(path, 480, 320);
+
+            Assert.That(
+                adapter.Plots
+                    .SelectMany(plot => plot.GetPlottables<VerticalLine>())
+                    .All(line => line.IsVisible),
+                Is.True);
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Test]
+    public void AdapterRendersMultipleVisiblePhysicalYAxesInOverlayMode()
+    {
+        var controller = new ChartWorkspaceController();
+        var sources = new[]
+        {
+            Source(0x100, "Vehicle", "Speed", new[] { 1d, 2d }),
+            Source(0x101, "Vehicle", "Current", new[] { 3d, 4d }),
+            Source(0x102, "Vehicle", "Voltage", new[] { 5d, 6d })
+        };
+        controller.SetSources(sources);
+        foreach (var source in sources)
+        {
+            controller.ToggleDedicatedYAxis(source.Key);
+        }
+
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        adapter.Render(
+            controller.BuildSnapshot(new ChartWorkspaceViewport(0, 10, 800)),
+            new ChartWorkspaceViewport(0, 10, 800));
+
+        Assert.That(
+            adapter.Plots.Single().Axes.GetAxes(Edge.Left).Count(axis => axis.IsVisible),
+            Is.EqualTo(3));
+    }
+
+    [Test]
+    public void OverlayModeShowsDefaultLeftYAxisWhenNoSeriesAxisWasToggled()
+    {
+        var controller = new ChartWorkspaceController();
+        var first = Source(0x100, "Vehicle", "Voltage", new[] { 60d, 80d });
+        var second = Source(0x101, "Vehicle", "Current", new[] { -10d, 0d });
+        controller.SetSources(new[] { first, second });
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        var ranges = adapter.CaptureYRanges();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                adapter.Plots.Single().Axes.GetAxes(Edge.Left).Count(axis => axis.IsVisible),
+                Is.EqualTo(1));
+            Assert.That(ranges[ChartPlotKey.ForSeries(first.Key)].Min, Is.EqualTo(60d));
+            Assert.That(ranges[ChartPlotKey.ForSeries(first.Key)].Max, Is.EqualTo(80d));
+            Assert.That(ranges[ChartPlotKey.ForSeries(second.Key)].Min, Is.EqualTo(-10d));
+            Assert.That(ranges[ChartPlotKey.ForSeries(second.Key)].Max, Is.EqualTo(0d));
+        });
+    }
+
+    [Test]
+    public void OverlaySeriesUsePhysicalYAxisRangesAndPreserveAdjustedRanges()
+    {
+        var controller = new ChartWorkspaceController();
+        var first = Source(0x100, "Vehicle", "Voltage", new[] { 60d, 80d });
+        var second = Source(0x101, "Vehicle", "Current", new[] { -10d, 0d });
+        controller.SetSources(new[] { first, second });
+        controller.ToggleDedicatedYAxis(first.Key);
+        controller.ToggleDedicatedYAxis(second.Key);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        var initialRanges = adapter.CaptureYRanges();
+        Assert.Multiple(() =>
+        {
+            Assert.That(initialRanges[ChartPlotKey.ForSeries(first.Key)].Min, Is.EqualTo(60d));
+            Assert.That(initialRanges[ChartPlotKey.ForSeries(first.Key)].Max, Is.EqualTo(80d));
+            Assert.That(initialRanges[ChartPlotKey.ForSeries(second.Key)].Min, Is.EqualTo(-10d));
+            Assert.That(initialRanges[ChartPlotKey.ForSeries(second.Key)].Max, Is.EqualTo(0d));
+        });
+
+        var adjustedRanges = new Dictionary<ChartPlotKey, CoordinateRange>
+        {
+            [ChartPlotKey.ForSeries(first.Key)] = new(50d, 90d),
+            [ChartPlotKey.ForSeries(second.Key)] = new(-20d, 5d)
+        };
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport, adjustedRanges);
+        var preservedRanges = adapter.CaptureYRanges();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(preservedRanges[ChartPlotKey.ForSeries(first.Key)].Min, Is.EqualTo(50d));
+            Assert.That(preservedRanges[ChartPlotKey.ForSeries(first.Key)].Max, Is.EqualTo(90d));
+            Assert.That(preservedRanges[ChartPlotKey.ForSeries(second.Key)].Min, Is.EqualTo(-20d));
+            Assert.That(preservedRanges[ChartPlotKey.ForSeries(second.Key)].Max, Is.EqualTo(5d));
+        });
+    }
+
+    [Test]
     public void MouseLeaveKeepsLastCursorValuesInSignalPanel()
     {
         var control = new ChartWorkspaceControl();
@@ -200,6 +551,21 @@ public sealed class ChartWorkspaceInteractionTests
 
     private static object? ReadProperty(object target, string propertyName) =>
         target.GetType().GetProperty(propertyName)!.GetValue(target);
+
+    private static T GetField<T>(object target, string fieldName)
+        where T : class
+    {
+        return (T)target.GetType()
+            .GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(target)!;
+    }
+
+    private static object? FindField(object target, string fieldName)
+    {
+        return target.GetType()
+            .GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic)
+            ?.GetValue(target);
+    }
 
     private static void AssertStackedAlignment(
         ScottPlotChartAdapter adapter,

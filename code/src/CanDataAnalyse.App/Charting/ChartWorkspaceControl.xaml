@@ -12,9 +12,9 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SignalValueColumn"
-                              Width="190"
-                              MinWidth="160"
-                              MaxWidth="260" />
+                              Width="200"
+                              MinWidth="170"
+                              MaxWidth="280" />
             <ColumnDefinition Width="5" />
             <ColumnDefinition Width="*" MinWidth="0" />
         </Grid.ColumnDefinitions>
@@ -29,29 +29,64 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal">
+
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="视图"
+                               Foreground="#64748B"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0" />
                     <RadioButton x:Name="OverlayModeButton"
+                                 GroupName="ChartDisplayMode"
                                  Content="单图叠加"
                                  IsChecked="True"
                                  Checked="OverlayMode_Checked"
-                                 Margin="0,0,14,0" />
+                                 Margin="0,0,10,0" />
                     <RadioButton x:Name="StackedModeButton"
+                                 GroupName="ChartDisplayMode"
                                  Content="每信号子图"
-                                 Checked="StackedMode_Checked" />
+                                 Checked="StackedMode_Checked"
+                                 Margin="0,0,18,0" />
+                    <CheckBox x:Name="MeasurementCursorToggleButton"
+                              Content="测量游标"
+                              Checked="MeasurementCursorToggle_Changed"
+                              Unchecked="MeasurementCursorToggle_Changed" />
                 </StackPanel>
-                <TextBlock x:Name="UnitWarningText"
-                           Grid.Column="1"
-                           Text="单位不一致，叠加曲线可能不便比较"
-                           Foreground="#B45309"
-                           HorizontalAlignment="Center"
-                           Visibility="Collapsed" />
+
+                <StackPanel Grid.Column="1"
+                            HorizontalAlignment="Center">
+                    <TextBlock x:Name="UnitWarningText"
+                               Text="单位不一致，叠加曲线需结合 Y 轴按钮查看"
+                               Foreground="#B45309"
+                               HorizontalAlignment="Center"
+                               Visibility="Collapsed" />
+                    <TextBlock x:Name="MeasurementCursorStatusText"
+                               Text="A: --   B: --   ΔT: --"
+                               Foreground="#334155"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"
+                               Visibility="Collapsed" />
+                    <TextBlock x:Name="MeasurementCursorHelpText"
+                               Text="启用后点击图表依次放置 A、B；放满后再次点击从 A 重新开始"
+                               Foreground="#64748B"
+                               FontSize="11"
+                               HorizontalAlignment="Center"
+                               Visibility="Collapsed" />
+                </StackPanel>
+
                 <StackPanel Grid.Column="2"
-                            Orientation="Horizontal">
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
                     <Button x:Name="FitXAxisButton"
                             Content="仅适配 X 轴"
                             Padding="10,3"
                             Margin="0,0,6,0"
                             Click="FitXAxis_Click" />
+                    <Button x:Name="FitYAxisButton"
+                            Content="仅适配 Y 轴"
+                            Padding="10,3"
+                            Margin="0,0,6,0"
+                            Click="FitYAxis_Click" />
                     <Button x:Name="ResetViewButton"
                             Content="恢复全局"
                             Padding="10,3"
@@ -59,32 +94,6 @@
                 </StackPanel>
             </Grid>
         </Border>
-
-        <Grid Grid.Row="1"
-              Grid.Column="2"
-              MinWidth="0"
-              MinHeight="0"
-              ClipToBounds="True">
-            <scottPlot:WpfPlot x:Name="PlotControl"
-                               MinWidth="0"
-                               MinHeight="0"
-                               PreviewMouseLeftButtonDown="PlotControl_PreviewMouseLeftButtonDown"
-                               PreviewMouseLeftButtonUp="PlotControl_PreviewMouseLeftButtonUp"
-                               PreviewMouseMove="PlotControl_PreviewMouseMove"
-                               MouseMove="PlotControl_MouseMove"
-                               MouseLeave="PlotControl_MouseLeave"
-                               MouseWheel="PlotControl_MouseWheel"
-                               MouseDoubleClick="PlotControl_MouseDoubleClick"
-                               SizeChanged="PlotControl_SizeChanged" />
-            <Canvas x:Name="SelectionCanvas"
-                    IsHitTestVisible="False">
-                <Rectangle x:Name="SelectionRectangle"
-                           Visibility="Collapsed"
-                           Stroke="#2563EB"
-                           StrokeThickness="1"
-                           Fill="#302563EB" />
-            </Canvas>
-        </Grid>
 
         <Border Grid.Row="1"
                 Grid.Column="0"
@@ -95,6 +104,13 @@
                 <TextBlock DockPanel.Dock="Top"
                            Text="信号 / 当前值"
                            FontWeight="SemiBold"
+                           Margin="0,0,0,4" />
+                <TextBlock x:Name="YAxisHintText"
+                           DockPanel.Dock="Top"
+                           Text="色点隐藏/显示；Y轴按钮最多同时显示 4 根物理刻度"
+                           Foreground="#64748B"
+                           FontSize="11"
+                           TextWrapping="Wrap"
                            Margin="0,0,0,8" />
                 <ListBox x:Name="SignalItemsControl"
                          BorderThickness="0"
@@ -125,33 +141,62 @@
                         </Style>
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Button Click="SignalButton_Click"
-                                        ToolTip="{Binding StatisticsText}"
+                        <DataTemplate>
+                            <Grid ToolTip="{Binding StatisticsText}"
+                                  Margin="0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button Click="SignalVisibility_Click"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Padding="0"
+                                        ToolTip="隐藏/显示">
+                                    <Ellipse Width="9"
+                                             Height="9"
+                                             Fill="{Binding Color}"
+                                             VerticalAlignment="Center" />
+                                </Button>
+                                <Button Grid.Column="1"
+                                        Click="SignalButton_Click"
                                         HorizontalContentAlignment="Stretch"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Padding="2,3"
-                                        Margin="0,1">
+                                        ToolTip="{Binding YAxisRangeText}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="16" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Ellipse Width="9"
-                                                 Height="9"
-                                                 Fill="{Binding Color}"
-                                                 VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1"
-                                                    Margin="0,0,6,0">
+                                        <StackPanel Margin="0,0,6,0">
                                             <TextBlock Text="{Binding DisplayName}"
                                                        TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Unit}"
-                                                       Foreground="#64748B"
-                                                       FontSize="11" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Unit}"
+                                                           Foreground="#64748B"
+                                                           FontSize="11" />
+                                                <TextBlock Text="{Binding YAxisRangeModeText}"
+                                                           FontSize="11"
+                                                           Margin="6,0,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="FontWeight" Value="Normal" />
+                                                            <Setter Property="Foreground" Value="#64748B" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsManualYAxisRange}" Value="True">
+                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    <Setter Property="Foreground" Value="#2563EB" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2"
+                                        <StackPanel Grid.Column="1"
                                                     HorizontalAlignment="Right">
                                             <StackPanel Orientation="Horizontal"
                                                         HorizontalAlignment="Right">
@@ -164,6 +209,10 @@
                                                        Foreground="#64748B"
                                                        FontSize="10"
                                                        HorizontalAlignment="Right" />
+                                            <TextBlock Text="{Binding DeltaYText}"
+                                                       Foreground="#64748B"
+                                                       FontSize="10"
+                                                       HorizontalAlignment="Right" />
                                         </StackPanel>
                                     </Grid>
                                     <Button.Style>
@@ -173,11 +222,45 @@
                                                 <DataTrigger Binding="{Binding IsVisible}" Value="False">
                                                     <Setter Property="Opacity" Value="0.38" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Background" Value="#DBEAFE" />
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
                                 </Button>
-                            </DataTemplate>
+                                <Button Grid.Column="2"
+                                        Content="Y"
+                                        ToolTip="{Binding YAxisRangeText}"
+                                        Padding="0"
+                                        Margin="3,0,0,0"
+                                        Width="22"
+                                        Height="22"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Click="DedicatedYAxis_Click">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Setter Property="Foreground" Value="#475569" />
+                                            <Setter Property="Background" Value="#F8FAFC" />
+                                            <Setter Property="BorderBrush" Value="#CBD5E1" />
+                                            <Setter Property="BorderThickness" Value="1" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ShowYAxisButton}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Foreground" Value="#FFFFFF" />
+                                                    <Setter Property="Background" Value="#2563EB" />
+                                                    <Setter Property="BorderBrush" Value="#2563EB" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
             </DockPanel>
@@ -192,19 +275,40 @@
                       ResizeDirection="Columns"
                       ResizeBehavior="PreviousAndNext" />
 
+        <Grid Grid.Row="1"
+              Grid.Column="2"
+              MinWidth="0"
+              MinHeight="0"
+              ClipToBounds="True">
+            <scottPlot:WpfPlot x:Name="PlotControl"
+                               MinWidth="0"
+                               MinHeight="0"
+                               PreviewMouseLeftButtonDown="PlotControl_PreviewMouseLeftButtonDown"
+                               PreviewMouseLeftButtonUp="PlotControl_PreviewMouseLeftButtonUp"
+                               PreviewMouseMove="PlotControl_PreviewMouseMove"
+                               MouseMove="PlotControl_MouseMove"
+                               MouseLeave="PlotControl_MouseLeave"
+                               MouseWheel="PlotControl_MouseWheel"
+                               MouseDoubleClick="PlotControl_MouseDoubleClick"
+                               SizeChanged="PlotControl_SizeChanged" />
+            <Canvas x:Name="SelectionCanvas"
+                    IsHitTestVisible="False">
+                <Rectangle x:Name="SelectionRectangle"
+                           Visibility="Collapsed"
+                           Stroke="#2563EB"
+                           StrokeThickness="1"
+                           Fill="#302563EB" />
+            </Canvas>
+        </Grid>
+
         <Border Grid.Row="2"
                 Grid.ColumnSpan="3"
                 BorderBrush="#D7DEE6"
                 BorderThickness="0,1,0,0"
                 Padding="8,5">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Name="DiagnosticText"
-                           Foreground="#B45309"
-                           VerticalAlignment="Center" />
-            </Grid>
+            <TextBlock x:Name="DiagnosticText"
+                       Foreground="#B45309"
+                       VerticalAlignment="Center" />
         </Border>
     </Grid>
 </UserControl>

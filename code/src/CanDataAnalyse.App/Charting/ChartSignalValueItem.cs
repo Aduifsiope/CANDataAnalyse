@@ -7,9 +7,17 @@ namespace CanDataAnalyse.App.Charting;
 public sealed class ChartSignalValueItem : INotifyPropertyChanged
 {
     private bool _isVisible;
+    private bool _isSelected;
     private string _valueText = "--";
     private string _timeText = string.Empty;
     private string _enumText = string.Empty;
+    private string _cursorAValueText = "--";
+    private string _cursorBValueText = "--";
+    private string _deltaYText = "--";
+    private string _yAxisRangeText = "Y: 自动";
+    private string _yAxisRangeModeText = "自动";
+    private bool _isManualYAxisRange;
+    private bool _showYAxisButton = true;
 
     public ChartSignalValueItem(ChartLegendItem legend)
     {
@@ -42,6 +50,12 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         private set => SetField(ref _isVisible, value);
     }
 
+    public bool IsSelected
+    {
+        get => _isSelected;
+        private set => SetField(ref _isSelected, value);
+    }
+
     public string ValueText
     {
         get => _valueText;
@@ -58,6 +72,48 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
     {
         get => _enumText;
         private set => SetField(ref _enumText, value);
+    }
+
+    public string CursorAValueText
+    {
+        get => _cursorAValueText;
+        private set => SetField(ref _cursorAValueText, value);
+    }
+
+    public string CursorBValueText
+    {
+        get => _cursorBValueText;
+        private set => SetField(ref _cursorBValueText, value);
+    }
+
+    public string DeltaYText
+    {
+        get => _deltaYText;
+        private set => SetField(ref _deltaYText, value);
+    }
+
+    public string YAxisRangeText
+    {
+        get => _yAxisRangeText;
+        private set => SetField(ref _yAxisRangeText, value);
+    }
+
+    public string YAxisRangeModeText
+    {
+        get => _yAxisRangeModeText;
+        private set => SetField(ref _yAxisRangeModeText, value);
+    }
+
+    public bool IsManualYAxisRange
+    {
+        get => _isManualYAxisRange;
+        private set => SetField(ref _isManualYAxisRange, value);
+    }
+
+    public bool ShowYAxisButton
+    {
+        get => _showYAxisButton;
+        private set => SetField(ref _showYAxisButton, value);
     }
 
     public void ApplyLegend(ChartLegendItem legend)
@@ -78,12 +134,51 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
             : $" = {sample.EnumText}";
     }
 
+    public void UpdateDualCursorValue(ChartDualCursorSeriesMeasurement measurement)
+    {
+        CursorAValueText = measurement.CursorA?.ValueText ?? "--";
+        CursorBValueText = measurement.CursorB?.ValueText ?? "--";
+        DeltaYText = measurement.DeltaValue.HasValue
+            ? FormatValue(measurement.DeltaValue.Value)
+            : "--";
+    }
+
+    public void ApplyYAxisRange(
+        ChartYAxisRange range,
+        bool isSelected)
+    {
+        IsSelected = isSelected;
+        IsManualYAxisRange = range.Mode == ChartYAxisRangeMode.Manual;
+        YAxisRangeModeText = IsManualYAxisRange ? "手动" : "自动";
+        YAxisRangeText = range.Mode == ChartYAxisRangeMode.Auto
+            ? $"Y: 自动 {FormatValue(range.Minimum)}..{FormatValue(range.Maximum)}"
+            : $"Y: 手动 {FormatValue(range.Minimum)}..{FormatValue(range.Maximum)}";
+    }
+
+    public void SetYAxisButtonVisibility(bool isVisible)
+    {
+        ShowYAxisButton = isVisible;
+    }
+
     public void ClearValue()
     {
         ValueText = "--";
         TimeText = string.Empty;
         EnumText = string.Empty;
+        ClearDualCursorValue();
     }
+
+    public void ClearDualCursorValue()
+    {
+        CursorAValueText = "--";
+        CursorBValueText = "--";
+        DeltaYText = "--";
+    }
+
+    private static string FormatValue(double value) =>
+        Math.Abs(value - Math.Round(value)) < 0.0005
+            ? Math.Round(value).ToString("0")
+            : value.ToString("0.###");
 
     private void SetField<T>(
         ref T field,

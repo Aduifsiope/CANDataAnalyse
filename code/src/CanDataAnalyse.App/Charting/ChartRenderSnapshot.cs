@@ -11,7 +11,9 @@ public sealed record ChartRenderSnapshot
         IEnumerable<ChartSeriesDiagnostic> diagnostics,
         int plotCount,
         bool sharedXAxis,
-        bool hasInconsistentUnits)
+        bool hasInconsistentUnits,
+        IReadOnlyDictionary<ChartSeriesKey, ChartYAxisRange>? yAxisRanges = null,
+        IEnumerable<ChartSeriesKey>? visibleYAxisKeys = null)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -22,6 +24,10 @@ public sealed record ChartRenderSnapshot
         PlotCount = plotCount;
         SharedXAxis = sharedXAxis;
         HasInconsistentUnits = hasInconsistentUnits;
+        YAxisRanges = yAxisRanges is null
+            ? new Dictionary<ChartSeriesKey, ChartYAxisRange>()
+            : new Dictionary<ChartSeriesKey, ChartYAxisRange>(yAxisRanges);
+        VisibleYAxisKeys = Array.AsReadOnly((visibleYAxisKeys ?? Array.Empty<ChartSeriesKey>()).ToArray());
     }
 
     public ChartDisplayMode Mode { get; }
@@ -35,4 +41,8 @@ public sealed record ChartRenderSnapshot
     public bool SharedXAxis { get; }
 
     public bool HasInconsistentUnits { get; }
+
+    public IReadOnlyDictionary<ChartSeriesKey, ChartYAxisRange> YAxisRanges { get; }
+
+    public IReadOnlyList<ChartSeriesKey> VisibleYAxisKeys { get; }
 }

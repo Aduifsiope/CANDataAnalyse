@@ -1,15 +1,14 @@
 # Milestone 11: Advanced Chart Analysis Plan
 
-> **For agentic workers:** Use `superpowers:executing-plans` and TDD. Implement in small reviewable slices: cursor model, Y range model, UI integration, adapter rendering, then final verification. Do not commit implementation code before review passes.
+> **For agentic workers:** Use TDD. Implement in small reviewable slices and do not commit implementation code before review passes.
 
 ## Goal
 
 Add advanced chart analysis on top of the accepted M10 workspace:
 
-- Dual-cursor measurement.
+- Oscilloscope-style A/B measurement cursors.
 - Per-series independent Y display ranges in overlay mode.
-- Per-series Y range editor.
-- Selected-series dedicated Y axis.
+- Per-signal `Y轴` buttons that can display multiple physical Y axes in overlay mode.
 - `Fit Y Only` and full M11 `Reset Global`.
 
 M11 does not change log parsing, DBC decoding, signal selection, project save, PNG dimensions, or real-time log following.
@@ -22,120 +21,104 @@ M11 does not change log parsing, DBC decoding, signal selection, project save, P
 - Implementation code remains uncommitted until review passes.
 - Local Git only; do not push GitHub.
 
-## M11A: Cursor Model And Dual-Cursor Values
+## M11A: Measurement Cursors
 
-Add chart cursor mode and dual cursor state.
+Add oscilloscope-style A/B measurement cursors without introducing a separate cursor mode.
 
 Acceptance:
 
-- Toolbar exposes `Single Cursor` and `Dual Cursor`.
-- Single cursor keeps the M10 behavior.
-- Dual cursor stores cursor A and cursor B timestamps.
-- `Delta T` uses the two unified cursor timestamps, not per-series snapped sample times.
+- Normal mouse hover readout remains available.
+- Toolbar exposes one measurement-cursor toggle, not `Single Cursor` / `Dual Cursor` radio buttons.
+- When enabled, the chart shows cursor A and cursor B as two vertical measurement lines.
+- Users can place the two cursors to define a time interval.
+- Top status displays A time, B time, and `Delta T`.
 - Visible series display A value, B value, and `Delta Y`.
 - A/B values are nearest real samples only; interpolation points are never selected.
 - Equal nearest distances choose the earlier sample.
 
 Implementation notes:
 
-- Add `ChartCursorMode` and `ChartDualCursorState`.
-- Extend `ChartSignalValueItem` for A/B/Delta fields.
-- Keep cursor state in `ChartWorkspaceControl` or `ChartWorkspaceController`; do not reparse or rebuild source series when switching modes.
-
-Review gate:
-
-```powershell
-dotnet test code\tests\CanDataAnalyse.App.Tests\CanDataAnalyse.App.Tests.csproj --no-restore --filter "FullyQualifiedName~Charting"
-dotnet build code\CANDataAnalyse.sln --no-restore
-git diff --check
-```
+- Keep measurement cursor state in the chart control/controller.
+- Do not reparse logs or rebuild source series when toggling cursors.
+- Do not make measurement cursor selection mutually exclusive with overlay/stacked chart mode.
 
 ## M11B: Independent Y Range Model
 
-Add per-series Y display range state.
+Add per-series Y display range state used by overlay rendering.
 
 Acceptance:
 
 - Each visible series has an automatic Y range based on its finite real samples.
-- Manual range is accepted only when min/max are finite and `min < max`.
-- Manual range affects only that series.
-- Hidden series keep their range state but do not affect rendering.
-- Same signal names in different messages remain isolated by `ChartSeriesKey`.
-
-Implementation notes:
-
-- Add `ChartYAxisRangeMode` and `ChartYAxisRange`.
-- Store ranges by `ChartSeriesKey` in `ChartWorkspaceController`.
-- Remove range state for sources no longer present when `SetSources()` is called.
-
-Review gate:
-
-```powershell
-dotnet test code\tests\CanDataAnalyse.App.Tests\CanDataAnalyse.App.Tests.csproj --no-restore --filter "FullyQualifiedName~Charting"
-dotnet build code\CANDataAnalyse.sln --no-restore
-git diff --check
-```
-
-## M11C: View Operations And Y Range Editor
-
-Add user-facing Y operations.
-
-Acceptance:
-
-- Toolbar adds `Fit Y Only`.
 - `Fit Y Only` adapts each visible series Y range from the current X window only.
 - `Fit X Only` preserves all Y ranges.
 - M11 `Reset Global` restores full X range and resets all Y ranges to automatic full-data ranges.
-- Each left-side series row has a Y range settings button.
-- The range editor is a lightweight modal window with auto/manual, min, max, apply, and cancel.
-- Invalid manual values show a Chinese validation message and do not apply.
+- Hidden series keep their range state but do not affect rendering.
+- Hidden series do not consume the 4 visible physical Y-axis quota.
+- Same signal names in different messages remain isolated by `ChartSeriesKey`.
+- Automatic and user-adjusted Y ranges are distinguishable in the left-side signal value list.
+- Ordinary X-range zooming and panning must not mark a series as manually adjusted.
 
 Implementation notes:
 
-- Use a WPF dialog; do not add an inline editor to the list.
-- The editor operates on the selected `ChartSeriesKey`.
-- Keep generated chart sources unchanged.
+- Keep Y range state keyed by `ChartSeriesKey`.
+- Remove range state for sources no longer present when `SetSources()` is called.
+- M11 does not expose a standalone manual min/max range dialog.
 
-Review gate:
+## M11C: Multiple Physical Y Axes
 
-```powershell
-dotnet test code\tests\CanDataAnalyse.App.Tests\CanDataAnalyse.App.Tests.csproj --no-restore --filter "FullyQualifiedName~Charting|FullyQualifiedName~MainWindowLayoutTests"
-dotnet build code\CANDataAnalyse.sln --no-restore
-git diff --check
-```
-
-## M11D: Overlay Y Mapping And Dedicated Axis
-
-Render independent Y ranges in overlay mode.
+Replace the old Y range editor with direct per-signal axis toggles.
 
 Acceptance:
 
-- Overlay mode maps each series into a common normalized drawing range according to its own Y range.
-- Cursor and left-side values continue showing physical values, not normalized values.
-- Selecting a series row marks it as the active series.
-- The active series displays a dedicated Y axis using its current physical Y range.
-- Dedicated Y axis defaults to the right side and supports left/right switching.
-- When no series is selected, the dedicated axis is hidden.
+- Each left-side signal row has a compact `Y轴` button.
+- Clicking `Y轴` toggles that signal's physical Y axis.
+- `Y轴` buttons are shown only in overlay mode; stacked per-signal plots already have their own Y axes and do not show these buttons.
+- Overlay mode always shows at least one default physical Y axis for visible data.
+- Physical Y axes default to the left side.
+- Up to 4 physical Y axes can be visible at the same time.
+- Clicking another signal's `Y轴` adds its axis when fewer than 4 axes are visible.
+- Clicking an active signal's `Y轴` hides that axis.
+- Trying to show a fifth physical Y axis is rejected with a readable Chinese message.
+- Each visible physical Y axis uses the corresponding signal's color and physical Y range.
+- Overlay mode binds each series to its own ScottPlot Y axis using real physical values; it no longer normalizes series to a shared 0..1 axis.
+- User-adjusted Y axis ranges are preserved across viewport refreshes instead of being forced back to data min/max.
+- Preserved render ranges do not by themselves switch the left-side range label from automatic to manual.
+- Direct Y-axis range interaction is committed to controller state when the X range did not change.
+- Preserved Y-axis range commits apply only in overlay mode; stacked subplot automatic padding must not mark series as manual.
 - Stacked mode keeps per-subplot Y behavior and does not apply overlay normalization.
 
 Implementation notes:
 
-- Keep raw `ChartDisplaySeries` values available for cursor queries.
-- Add adapter-level rendering support for normalized overlay values and a physical axis label generator for the active series.
-- Do not show multiple dedicated Y axes at the same time.
+- Do not show a Y range modal/popup for M11.
+- The visible axes are the user's physical references for selected signals.
+- Keep raw `ChartDisplaySeries` values for plotting and cursor queries.
 
-Review gate:
+## Test Plan
 
-```powershell
-dotnet test code\tests\CanDataAnalyse.App.Tests\CanDataAnalyse.App.Tests.csproj --no-restore --filter "FullyQualifiedName~Charting"
-dotnet test code\tests\CanDataAnalyse.Core.Tests\CanDataAnalyse.Core.Tests.csproj --no-restore --filter "FullyQualifiedName~Charting"
-dotnet build code\CANDataAnalyse.sln --no-restore
-git diff --check
-```
+- Controller tests:
+  - Automatic Y range uses finite real samples.
+  - `Fit Y Only` uses current X-window samples.
+  - `Reset Global` clears fitted ranges and restores full-time viewport behavior.
+  - Same signal names remain isolated by `ChartSeriesKey`.
+  - Measurement A/B returns `Delta T` and per-series A/B/`Delta Y` from real samples.
 
-## Final Acceptance
+- UI/adapter tests:
+  - Overlay/stacked mode controls and measurement cursor toggle are independent.
+  - No `Single Cursor` / `Dual Cursor` radio pair remains.
+  - No Y range modal window remains.
+  - Signal row `Y轴` buttons toggle membership in the visible physical-axis set.
+  - Signal row `Y轴` buttons are hidden in stacked per-signal mode.
+  - Overlay mode has a default visible left Y axis before any signal axis is toggled.
+  - Overlay normalization uses each series' physical Y range.
+  - Visible physical Y axes show their series' physical ranges and colors.
+  - Left signal rows show whether each Y range is automatic or manual.
+  - Hiding a series frees its physical Y-axis quota.
+  - Y-axis-only interaction is persisted, while X-range interaction does not mark series as manual.
+  - Stacked mode refreshes do not write subplot padded Y ranges into controller manual range state.
+  - PNG export restores A/B measurement cursor visibility after hiding temporary cursor UI for the exported image.
+  - The fifth visible physical Y axis is blocked with Chinese feedback.
 
-Run after all slices pass:
+Final verification:
 
 ```powershell
 dotnet test D:\aTemporaryProject\CANDataAnalyse\code\CANDataAnalyse.sln --no-restore
@@ -145,11 +128,10 @@ git diff --check
 
 Manual checks:
 
-- Single cursor and dual cursor switching.
-- Cursor A/B placement and `Delta T`/`Delta Y` readouts.
-- Per-series manual Y range editing.
+- Overlay and stacked mode switching.
+- Measurement cursor toggle and A/B placement.
+- `Delta T`, A value, B value, and `Delta Y` readouts.
+- Per-signal `Y轴` buttons show/hide up to 4 physical Y axes.
+- Default left Y axis, auto/manual range labels, and user-adjusted range preservation.
 - `Fit X Only`, `Fit Y Only`, and `Reset Global`.
-- Selected-series dedicated Y axis on left and right.
-- Overlay and stacked mode switching without reparsing.
 - PNG export remains usable and excludes temporary cursor UI.
-

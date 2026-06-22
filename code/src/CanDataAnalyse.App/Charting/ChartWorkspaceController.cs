@@ -1,15 +1,24 @@
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
+using ScottPlot;
 
 namespace CanDataAnalyse.App.Charting;
 
 public sealed class ChartWorkspaceController
 {
+    public const int MaxVisibleYAxes = 4;
+
     private readonly ChartDisplayDataBuilder _builder = new();
     private readonly Dictionary<ChartSeriesKey, bool> _visibilityByKey = new();
+    private readonly Dictionary<ChartSeriesKey, ChartYAxisRange> _yRangesByKey = new();
+    private readonly List<ChartSeriesKey> _visibleYAxisKeys = new();
     private IReadOnlyList<ChartSeriesSource> _sources = Array.Empty<ChartSeriesSource>();
 
     public ChartDisplayMode Mode { get; private set; } = ChartDisplayMode.Overlay;
+
+    public IReadOnlyList<ChartSeriesKey> VisibleYAxisKeys => _visibleYAxisKeys.AsReadOnly();
+
+    public string? LastYAxisToggleError { get; private set; }
 
     public bool HasVisibleSeries =>
         _sources.Any(source =>
@@ -70,6 +79,21 @@ public sealed class ChartWorkspaceController
             }
         }
 
+        foreach (var key in _yRangesByKey.Keys.ToArray())
+        {
+            if (!activeKeys.Contains(key))
+            {
+                _yRangesByKey.Remove(key);
+            }
+        }
+
+        for (var index = _visibleYAxisKeys.Count - 1; index >= 0; index--)
+        {
+            if (!activeKeys.Contains(_visibleYAxisKeys[index]))
+            {
+                _visibleYAxisKeys.RemoveAt(index);
+            }
+        }
     }
 
     public void SetMode(ChartDisplayMode mode)
@@ -82,6 +106,28 @@ public sealed class ChartWorkspaceController
         Mode = mode;
     }
 
+    public bool ToggleDedicatedYAxis(ChartSeriesKey key)
+    {
+        EnsureKnownKey(key);
+        LastYAxisToggleError = null;
+
+        var existingIndex = _visibleYAxisKeys.IndexOf(key);
+        if (existingIndex >= 0)
+        {
+            _visibleYAxisKeys.RemoveAt(existingIndex);
+            return true;
+        }
+
+        if (_visibleYAxisKeys.Count >= MaxVisibleYAxes)
+        {
+            LastYAxisToggleError = $"最多显示 {MaxVisibleYAxes} 根 Y 轴，请先关闭部分 Y 轴。";
+            return false;
+        }
+
+        _visibleYAxisKeys.Add(key);
+        return true;
+    }
+
     public void ToggleVisibility(ChartSeriesKey key)
     {
         if (!_visibilityByKey.ContainsKey(key))
@@ -92,6 +138,10 @@ public sealed class ChartWorkspaceController
         }
 
         _visibilityByKey[key] = !_visibilityByKey[key];
+        if (!_visibilityByKey[key])
+        {
+            _visibleYAxisKeys.Remove(key);
+        }
     }
 
     public ChartRenderSnapshot BuildSnapshot(ChartWorkspaceViewport viewport)
@@ -115,7 +165,11 @@ public sealed class ChartWorkspaceController
             result.Diagnostics,
             plotCount,
             Mode == ChartDisplayMode.StackedSignals && plotCount > 1,
-            HasInconsistentUnits(visibleSources));
+            HasInconsistentUnits(visibleSources),
+            result.Series.ToDictionary(
+                series => series.Source.Key,
+                series => GetYAxisRange(series.Source.Key)),
+            _visibleYAxisKeys.Where(key => result.Series.Any(series => series.Source.Key == key)));
     }
 
     public ChartWorkspaceViewport GetResetViewport(int pixelWidth)
@@ -177,11 +231,179 @@ public sealed class ChartWorkspaceController
             .ToArray();
     }
 
+    public ChartDualCursorState GetDualCursorMeasurement(
+        double? cursorASeconds,
+        double? cursorBSeconds)
+    {
+        var samplesA = cursorASeconds.HasValue
+            ? GetCursorSamples(cursorASeconds.Value).ToDictionary(sample => sample.Source.Key)
+            : new Dictionary<ChartSeriesKey, ChartCursorSample>();
+        var samplesB = cursorBSeconds.HasValue
+            ? GetCursorSamples(cursorBSeconds.Value).ToDictionary(sample => sample.Source.Key)
+            : new Dictionary<ChartSeriesKey, ChartCursorSample>();
+        var series = GetVisibleSources()
+            .Select(source => new ChartDualCursorSeriesMeasurement(
+                source.Key,
+                samplesA.GetValueOrDefault(source.Key),
+                samplesB.GetValueOrDefault(source.Key)))
+            .ToArray();
+
+        return new ChartDualCursorState(cursorASeconds, cursorBSeconds, series);
+    }
+
+    public ChartYAxisRange GetYAxisRange(ChartSeriesKey key)
+    {
+        if (_yRangesByKey.TryGetValue(key, out var range))
+        {
+            return range;
+        }
+
+        var source = GetSource(key);
+        return CalculateFullAutoRange(source);
+    }
+
+    public void SetManualYAxisRange(
+        ChartSeriesKey key,
+        double minimum,
+        double maximum)
+    {
+        EnsureKnownKey(key);
+        _yRangesByKey[key] = ChartYAxisRange.Manual(minimum, maximum);
+    }
+
+    public void SetAutoYAxisRange(ChartSeriesKey key)
+    {
+        EnsureKnownKey(key);
+        _yRangesByKey.Remove(key);
+    }
+
+    public void FitYAxisToViewport(ChartWorkspaceViewport viewport)
+    {
+        ArgumentNullException.ThrowIfNull(viewport);
+
+        foreach (var source in GetVisibleSources())
+        {
+            if (_builder.ValidateSource(source) is not null)
+            {
+                continue;
+            }
+
+            var range = CalculateRange(
+                source,
+                (timestamp, _) =>
+                    timestamp >= viewport.StartSeconds &&
+                    timestamp <= viewport.EndSeconds);
+            if (range is not null)
+            {
+                _yRangesByKey[source.Key] = ChartYAxisRange.Manual(
+                    range.Minimum,
+                    range.Maximum);
+            }
+        }
+    }
+
+    public void ResetAllYAxisRanges()
+    {
+        _yRangesByKey.Clear();
+    }
+
+    public void ApplyPreservedYAxisRanges(
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges)
+    {
+        if (preservedYRanges is null)
+        {
+            return;
+        }
+
+        foreach (var source in GetVisibleSources())
+        {
+            if (!preservedYRanges.TryGetValue(
+                    ChartPlotKey.ForSeries(source.Key),
+                    out var preserved) ||
+                preserved.Span <= 0 ||
+                !double.IsFinite(preserved.Min) ||
+                !double.IsFinite(preserved.Max))
+            {
+                continue;
+            }
+
+            var autoRange = CalculateFullAutoRange(source);
+            var hadManualRange =
+                _yRangesByKey.TryGetValue(source.Key, out var existingRange) &&
+                existingRange.Mode == ChartYAxisRangeMode.Manual;
+            if (hadManualRange ||
+                !ApproximatelyEquals(preserved.Min, autoRange.Minimum) ||
+                !ApproximatelyEquals(preserved.Max, autoRange.Maximum))
+            {
+                _yRangesByKey[source.Key] =
+                    ChartYAxisRange.Manual(preserved.Min, preserved.Max);
+            }
+        }
+    }
+
     private IEnumerable<ChartSeriesSource> GetVisibleSources() =>
         _sources.Where(source => IsVisible(source.Key));
 
     private bool IsVisible(ChartSeriesKey key) =>
         _visibilityByKey.TryGetValue(key, out var isVisible) && isVisible;
+
+    private ChartSeriesSource GetSource(ChartSeriesKey key)
+    {
+        var source = _sources.FirstOrDefault(source => source.Key.Equals(key));
+        return source ?? throw new ArgumentException(
+            $"Unknown signal '{key.SignalName}'.",
+            nameof(key));
+    }
+
+    private void EnsureKnownKey(ChartSeriesKey key)
+    {
+        _ = GetSource(key);
+    }
+
+    private static ChartYAxisRange CalculateFullAutoRange(ChartSeriesSource source)
+    {
+        return CalculateRange(source, (_, _) => true) ??
+            ChartYAxisRange.Auto(-1, 1);
+    }
+
+    private static ChartYAxisRange? CalculateRange(
+        ChartSeriesSource source,
+        Func<double, double, bool> include)
+    {
+        var minimum = double.PositiveInfinity;
+        var maximum = double.NegativeInfinity;
+        var hasValue = false;
+
+        for (var index = 0; index < source.Series.Timestamps.Count; index++)
+        {
+            var timestamp = source.Series.Timestamps[index];
+            var value = source.Series.Values[index];
+            if (!double.IsFinite(timestamp) ||
+                !double.IsFinite(value) ||
+                !include(timestamp, value))
+            {
+                continue;
+            }
+
+            hasValue = true;
+            minimum = Math.Min(minimum, value);
+            maximum = Math.Max(maximum, value);
+        }
+
+        if (!hasValue)
+        {
+            return null;
+        }
+
+        if (maximum <= minimum)
+        {
+            var padding = Math.Max(1, Math.Abs(minimum) * 0.05);
+            minimum -= padding;
+            maximum += padding;
+        }
+
+        return ChartYAxisRange.Auto(minimum, maximum);
+    }
 
     private static bool HasInconsistentUnits(IEnumerable<ChartSeriesSource> sources)
     {
@@ -204,5 +426,11 @@ public sealed class ChartWorkspaceController
             $"最小值: {statistics.Minimum:0.###}\n" +
             $"最大值: {statistics.Maximum:0.###}\n" +
             $"平均值: {statistics.Average:0.###}";
+    }
+
+    private static bool ApproximatelyEquals(double left, double right)
+    {
+        var tolerance = Math.Max(1d, Math.Max(Math.Abs(left), Math.Abs(right))) * 1e-9;
+        return Math.Abs(left - right) <= tolerance;
     }
 }

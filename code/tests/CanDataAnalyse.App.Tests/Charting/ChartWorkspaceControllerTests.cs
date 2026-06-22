@@ -2,6 +2,7 @@ using CanDataAnalyse.App.Charting;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.SignalDecoding;
+using ScottPlot;
 
 namespace CanDataAnalyse.App.Tests.Charting;
 
@@ -233,6 +234,233 @@ public sealed class ChartWorkspaceControllerTests
             Assert.That(
                 samples.Select(sample => sample.Source.Key.MessageId),
                 Is.EqualTo(new uint[] { 0x100, 0x200 }));
+        });
+    }
+
+    [Test]
+    public void ManualYAxisRangeIsStoredPerSignalKeyAndValidated()
+    {
+        var controller = new ChartWorkspaceController();
+        var first = Source(
+            "State",
+            "state",
+            new[] { 0d, 1d },
+            new[] { 1d, 2d },
+            messageId: 0x100,
+            messageName: "First");
+        var second = Source(
+            "State",
+            "state",
+            new[] { 0d, 1d },
+            new[] { 10d, 20d },
+            messageId: 0x200,
+            messageName: "Second");
+        controller.SetSources(new[] { first, second });
+
+        controller.SetManualYAxisRange(first.Key, -5, 5);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                controller.GetYAxisRange(first.Key).Mode,
+                Is.EqualTo(ChartYAxisRangeMode.Manual));
+            Assert.That(controller.GetYAxisRange(first.Key).Minimum, Is.EqualTo(-5));
+            Assert.That(controller.GetYAxisRange(first.Key).Maximum, Is.EqualTo(5));
+            Assert.That(
+                controller.GetYAxisRange(second.Key).Mode,
+                Is.EqualTo(ChartYAxisRangeMode.Auto));
+            Assert.That(() => controller.SetManualYAxisRange(first.Key, 5, 5), Throws.ArgumentException);
+            Assert.That(() => controller.SetManualYAxisRange(first.Key, double.NaN, 5), Throws.ArgumentException);
+        });
+    }
+
+    [Test]
+    public void FitYAxisToViewportUsesOnlyVisibleSamplesInsideCurrentXRange()
+    {
+        var controller = new ChartWorkspaceController();
+        var source = Source(
+            "Voltage",
+            "V",
+            new[] { 0d, 1d, 2d, 3d },
+            new[] { -100d, 10d, 20d, 100d });
+        controller.SetSources(new[] { source });
+        controller.SetManualYAxisRange(source.Key, -200, 200);
+
+        controller.FitYAxisToViewport(new ChartWorkspaceViewport(0.5, 2.5, 800));
+
+        var range = controller.GetYAxisRange(source.Key);
+        Assert.Multiple(() =>
+        {
+            Assert.That(range.Mode, Is.EqualTo(ChartYAxisRangeMode.Manual));
+            Assert.That(range.Minimum, Is.EqualTo(10d));
+            Assert.That(range.Maximum, Is.EqualTo(20d));
+        });
+    }
+
+    [Test]
+    public void ResetAllYAxisRangesRestoresAutomaticFullDataRanges()
+    {
+        var controller = new ChartWorkspaceController();
+        var source = Source(
+            "Voltage",
+            "V",
+            new[] { 0d, 1d },
+            new[] { 10d, 20d });
+        controller.SetSources(new[] { source });
+        controller.SetManualYAxisRange(source.Key, 0, 1);
+
+        controller.ResetAllYAxisRanges();
+        var range = controller.GetYAxisRange(source.Key);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(range.Mode, Is.EqualTo(ChartYAxisRangeMode.Auto));
+            Assert.That(range.Minimum, Is.EqualTo(10d));
+            Assert.That(range.Maximum, Is.EqualTo(20d));
+        });
+    }
+
+    [Test]
+    public void PreservedYAxisRangesMarkChangedRangesAsManual()
+    {
+        var controller = new ChartWorkspaceController();
+        var voltage = Source("Voltage", "V", new[] { 0d, 1d }, new[] { 60d, 80d });
+        var current = Source(
+            "Current",
+            "A",
+            new[] { 0d, 1d },
+            new[] { -10d, 0d },
+            messageId: 0x101);
+        controller.SetSources(new[] { voltage, current });
+
+        controller.ApplyPreservedYAxisRanges(new Dictionary<ChartPlotKey, CoordinateRange>
+        {
+            [ChartPlotKey.ForSeries(voltage.Key)] = new(60d, 80d),
+            [ChartPlotKey.ForSeries(current.Key)] = new(-20d, 5d)
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.GetYAxisRange(voltage.Key).Mode, Is.EqualTo(ChartYAxisRangeMode.Auto));
+            Assert.That(controller.GetYAxisRange(current.Key).Mode, Is.EqualTo(ChartYAxisRangeMode.Manual));
+            Assert.That(controller.GetYAxisRange(current.Key).Minimum, Is.EqualTo(-20d));
+            Assert.That(controller.GetYAxisRange(current.Key).Maximum, Is.EqualTo(5d));
+        });
+    }
+
+    [Test]
+    public void OverlaySnapshotCarriesPerSeriesYAxisRangesAndVisibleAxes()
+    {
+        var controller = new ChartWorkspaceController();
+        var first = Source("Voltage", "V", new[] { 0d, 1d }, new[] { 10d, 20d });
+        var second = Source("Current", "A", new[] { 0d, 1d }, new[] { -2d, 2d });
+        controller.SetSources(new[] { first, second });
+        controller.SetManualYAxisRange(second.Key, -5, 5);
+        var toggled = controller.ToggleDedicatedYAxis(second.Key);
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 1, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(toggled, Is.True);
+            Assert.That(snapshot.YAxisRanges[first.Key].Minimum, Is.EqualTo(10d));
+            Assert.That(snapshot.YAxisRanges[first.Key].Maximum, Is.EqualTo(20d));
+            Assert.That(snapshot.YAxisRanges[second.Key].Minimum, Is.EqualTo(-5d));
+            Assert.That(snapshot.YAxisRanges[second.Key].Maximum, Is.EqualTo(5d));
+            Assert.That(snapshot.VisibleYAxisKeys, Is.EqualTo(new[] { second.Key }));
+        });
+    }
+
+    [Test]
+    public void DedicatedYAxisToggleMaintainsMultipleAxesAndRejectsFifthAxis()
+    {
+        var controller = new ChartWorkspaceController();
+        var sources = Enumerable.Range(0, 5)
+            .Select(index => Source(
+                $"S{index}",
+                "V",
+                new[] { 0d, 1d },
+                new[] { index + 1d, index + 2d },
+                messageId: (uint)(0x100 + index)))
+            .ToArray();
+        controller.SetSources(sources);
+
+        var firstFourResults = sources.Take(4)
+            .Select(source => controller.ToggleDedicatedYAxis(source.Key))
+            .ToArray();
+        var rejected = controller.ToggleDedicatedYAxis(sources[4].Key);
+        var rejectedMessage = controller.LastYAxisToggleError;
+        var rejectedSnapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 1, 800));
+
+        var removed = controller.ToggleDedicatedYAxis(sources[1].Key);
+        var addedAfterRemoval = controller.ToggleDedicatedYAxis(sources[4].Key);
+        var finalSnapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 1, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstFourResults, Is.All.True);
+            Assert.That(rejected, Is.False);
+            Assert.That(rejectedMessage, Does.Contain("最多显示 4 根 Y 轴"));
+            Assert.That(
+                rejectedSnapshot.VisibleYAxisKeys,
+                Is.EqualTo(sources.Take(4).Select(source => source.Key).ToArray()));
+            Assert.That(removed, Is.True);
+            Assert.That(addedAfterRemoval, Is.True);
+            Assert.That(finalSnapshot.VisibleYAxisKeys, Does.Not.Contain(sources[1].Key));
+            Assert.That(finalSnapshot.VisibleYAxisKeys, Does.Contain(sources[4].Key));
+        });
+    }
+
+    [Test]
+    public void HiddenSeriesYAxisDoesNotConsumeVisibleAxisQuota()
+    {
+        var controller = new ChartWorkspaceController();
+        var sources = Enumerable.Range(0, 5)
+            .Select(index => Source(
+                $"S{index}",
+                "V",
+                new[] { 0d, 1d },
+                new[] { index + 1d, index + 2d },
+                messageId: (uint)(0x100 + index)))
+            .ToArray();
+        controller.SetSources(sources);
+        foreach (var source in sources.Take(4))
+        {
+            Assert.That(controller.ToggleDedicatedYAxis(source.Key), Is.True);
+        }
+
+        controller.ToggleVisibility(sources[1].Key);
+        var addedVisibleAxis = controller.ToggleDedicatedYAxis(sources[4].Key);
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 1, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(addedVisibleAxis, Is.True);
+            Assert.That(snapshot.VisibleYAxisKeys, Has.Count.EqualTo(4));
+            Assert.That(snapshot.VisibleYAxisKeys, Does.Not.Contain(sources[1].Key));
+            Assert.That(snapshot.VisibleYAxisKeys, Does.Contain(sources[4].Key));
+        });
+    }
+
+    [Test]
+    public void DualCursorMeasurementUsesUnifiedTimesAndPerSeriesNearestSamples()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[] {
+            Source("Voltage", "V", new[] { 0d, 10d }, new[] { 1d, 4d }),
+            Source("Current", "A", new[] { 2d, 8d }, new[] { 10d, 14d })
+        });
+
+        var measurement = controller.GetDualCursorMeasurement(3d, 7d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(measurement.HasBothCursors, Is.True);
+            Assert.That(measurement.DeltaTimeSeconds, Is.EqualTo(4d));
+            Assert.That(measurement.DeltaTimeText, Is.EqualTo("00:00:04.000"));
+            Assert.That(measurement.Series, Has.Count.EqualTo(2));
+            Assert.That(measurement.Series[0].DeltaValue, Is.EqualTo(3d));
+            Assert.That(measurement.Series[1].DeltaValue, Is.EqualTo(4d));
         });
     }
 
