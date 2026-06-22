@@ -183,6 +183,7 @@ public partial class ChartWorkspaceControl : UserControl
         }
 
         SignalItemsControl.SelectedItem = item;
+        ToggleSignalVisibility(item);
     }
 
     private void SignalVisibility_Click(object sender, RoutedEventArgs e)
@@ -192,6 +193,12 @@ public partial class ChartWorkspaceControl : UserControl
             return;
         }
 
+        e.Handled = true;
+        ToggleSignalVisibility(item);
+    }
+
+    private void ToggleSignalVisibility(ChartSignalValueItem item)
+    {
         _controller.ToggleVisibility(item.Key);
         RefreshSignalItems(resetValues: false);
         ResetAndRender(preserveYRanges: false);

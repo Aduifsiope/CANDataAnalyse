@@ -71,6 +71,7 @@ Replace the old Y range editor with direct per-signal axis toggles.
 Acceptance:
 
 - Each left-side signal row has a compact `Y轴` button.
+- Each left-side signal row acts as the external clickable legend item and toggles curve visibility.
 - Clicking `Y轴` toggles that signal's physical Y axis.
 - `Y轴` buttons are shown only in overlay mode; stacked per-signal plots already have their own Y axes and do not show these buttons.
 - Overlay mode always shows at least one default physical Y axis for visible data.
@@ -106,6 +107,7 @@ Implementation notes:
   - Overlay/stacked mode controls and measurement cursor toggle are independent.
   - No `Single Cursor` / `Dual Cursor` radio pair remains.
   - No Y range modal window remains.
+  - Clicking a left-side signal legend row hides or shows that curve.
   - Signal row `Y轴` buttons toggle membership in the visible physical-axis set.
   - Signal row `Y轴` buttons are hidden in stacked per-signal mode.
   - Overlay mode has a default visible left Y axis before any signal axis is toggled.

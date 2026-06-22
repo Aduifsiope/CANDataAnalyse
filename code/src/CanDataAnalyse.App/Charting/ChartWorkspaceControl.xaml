@@ -107,7 +107,7 @@
                            Margin="0,0,0,4" />
                 <TextBlock x:Name="YAxisHintText"
                            DockPanel.Dock="Top"
-                           Text="色点隐藏/显示；Y轴按钮最多同时显示 4 根物理刻度"
+                           Text="点击信号行隐藏/显示曲线；Y 按钮最多同时显示 4 根物理刻度"
                            Foreground="#64748B"
                            FontSize="11"
                            TextWrapping="Wrap"
@@ -153,7 +153,7 @@
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Padding="0"
-                                        ToolTip="隐藏/显示">
+                                        ToolTip="隐藏/显示曲线">
                                     <Ellipse Width="9"
                                              Height="9"
                                              Fill="{Binding Color}"
@@ -165,7 +165,7 @@
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Padding="2,3"
-                                        ToolTip="{Binding YAxisRangeText}">
+                                        ToolTip="点击隐藏/显示曲线">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />

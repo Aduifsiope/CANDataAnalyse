@@ -223,6 +223,29 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
+    public void ClickingSignalLegendRowTogglesSeriesVisibility()
+    {
+        var control = new ChartWorkspaceControl();
+        control.SetSources(new[]
+        {
+            Source(0x100, "Vehicle", "Speed", 63.125)
+        });
+        var item = GetSignalItemsControl(control).Items.Cast<object>().Single();
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "SignalButton_Click",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[]
+            {
+                new Button { DataContext = item },
+                new RoutedEventArgs()
+            });
+
+        Assert.That(ReadProperty(item, "IsVisible"), Is.EqualTo(false));
+    }
+
+    [Test]
     public void PreservedRenderRangesDoNotMarkSignalRowsAsManual()
     {
         var control = new ChartWorkspaceControl();
