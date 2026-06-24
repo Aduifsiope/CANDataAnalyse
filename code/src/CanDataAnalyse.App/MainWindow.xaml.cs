@@ -1,8 +1,10 @@
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.App.Workspace;
@@ -24,7 +26,25 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private readonly WorkspaceImportCoordinator _importCoordinator;
     private readonly CsvTemplateMatchService _csvTemplateMatchService;
     private CancellationTokenSource? _generationCancellation;
+    private LogFollowController? _followController;
+    private LiveChartLogSeriesSession? _liveSession;
+    private DispatcherTimer? _followTimer;
+    private ChartLogSeriesLoadResult? _pendingFollowRenderResult;
+    private LiveChartLogSeriesSession? _pendingFollowRenderSession;
+    private TimeSpan? _pendingFollowRenderWindow;
+    private bool _pendingFollowRenderLatestActive;
+    private ChartLogSeriesLoadResult? _deferredFollowRenderResult;
+    private LiveChartLogSeriesSession? _deferredFollowRenderSession;
+    private TimeSpan? _deferredFollowRenderWindow;
+    private bool _deferredFollowRenderLatestActive;
+    private bool _isFollowRenderScheduled;
+    private bool _isFollowRenderFrozen;
+    private int _isFollowTickRunning;
+    private long _followSessionRevision;
+    private CancellationTokenSource? _followStartupCancellation;
     private bool _isGenerating;
+    private bool _isFollowing;
+    private bool _isFollowLatestActive = true;
     private GridLength _expandedSignalPanelWidth = new(280);
 
     public MainWindow()
@@ -42,13 +62,17 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         SignalTree.ItemsSource = _controller.VisibleMessages;
         ChartWorkspace.ExportAvailabilityChanged +=
             (_, _) => RefreshExportAvailability();
+        ChartWorkspace.UserViewportChanged += ChartWorkspace_UserViewportChanged;
         Closing += (_, _) =>
         {
             _generationCancellation?.Cancel();
+            _followTimer?.Stop();
+            _followController?.Stop();
             _csvTemplateMatchService.Dispose();
         };
         RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
         RefreshExportAvailability();
+        RefreshFollowAvailability();
     }
 
     private async void OpenDbc_Click(object sender, RoutedEventArgs e)
@@ -119,6 +143,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private async void GenerateChart_Click(object sender, RoutedEventArgs e)
     {
+        if (_isFollowing)
+        {
+            ShowBlockingError("无法生成曲线", "请先停止实时跟随。");
+            return;
+        }
+
         if (_generationCancellation is not null)
         {
             return;
@@ -230,9 +260,13 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
         try
         {
-            ChartWorkspace.ExportPng(
-                dialog.FileName,
-                optionsWindow.SelectedOptions);
+            using (SuspendFollowRenderingForExport())
+            {
+                ChartWorkspace.ExportPng(
+                    dialog.FileName,
+                    optionsWindow.SelectedOptions);
+            }
+
             DiagnosticSummaryText.Text =
                 $"PNG 已导出：{dialog.FileName}";
         }
@@ -245,6 +279,456 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         }
     }
 
+    private IDisposable SuspendFollowRenderingForExport()
+    {
+        var shouldRestartTimer = _followTimer?.IsEnabled == true;
+        _followTimer?.Stop();
+        _isFollowRenderFrozen = true;
+        return new FollowRenderFreezeScope(
+            () =>
+            {
+                _isFollowRenderFrozen = false;
+                if (shouldRestartTimer)
+                {
+                    _followTimer?.Start();
+                }
+
+                if (_pendingFollowRenderResult is not null)
+                {
+                    FlushPendingFollowRender();
+                }
+            });
+    }
+
+    private async void StartFollow_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _controller.ValidateFollowPrerequisites();
+            if (_controller.Database is null ||
+                _controller.LogPath is null)
+            {
+                return;
+            }
+
+            StopFollowSession(updateStatus: false);
+            var sessionRevision = BeginFollowSession();
+            var startupCancellation = _followStartupCancellation!;
+            _isFollowing = true;
+            _isFollowLatestActive = true;
+            FollowStatusText.Text = "实时跟随：正在加载现有日志";
+            RefreshFollowAvailability();
+
+            var selectedSignals = _controller.SelectedSignals.ToArray();
+            var liveSession = new LiveChartLogSeriesSession(
+                _controller.Database,
+                new LogParseRequest(_controller.LogPath, _controller.CsvTemplate),
+                selectedSignals);
+            _liveSession = liveSession;
+            var initialResult = await Task.Run(
+                () => liveSession.LoadExistingAsync(startupCancellation.Token),
+                startupCancellation.Token);
+            if (!IsCurrentFollowSession(sessionRevision, liveSession))
+            {
+                return;
+            }
+
+            ChartWorkspace.StartLiveSources(
+                initialResult.Sources,
+                GetSelectedFollowWindow());
+            _controller.SetGeneratedSources(initialResult.Sources);
+            ShowGenerationSummary(new WorkspaceGenerationResult(
+                initialResult.Sources,
+                initialResult.ParseSummary,
+                initialResult.DecodingSummary));
+
+            var encoding = _controller.CsvTemplate is null
+                ? Encoding.UTF8
+                : CsvTemplateEncoding.Resolve(_controller.CsvTemplate.Encoding);
+            var tailReader = new LogTailReader(
+                _controller.LogPath,
+                encoding,
+                initialResult.TailPosition,
+                initialResult.PendingTailBytes);
+            _followController = new LogFollowController(_ =>
+                tailReader.ReadNewLinesAsync());
+            ConfigureFollowTimer();
+            FollowStatusText.Text = "实时跟随：等待新数据";
+            _followTimer!.Start();
+        }
+        catch (OperationCanceledException)
+        {
+            if (_isFollowing)
+            {
+                StopFollowSession(updateStatus: true);
+            }
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException or IOException or
+            UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        {
+            StopFollowSession(updateStatus: false);
+            ShowBlockingError("无法开始实时跟随", exception.Message);
+        }
+        finally
+        {
+            RefreshFollowAvailability();
+        }
+    }
+
+    private void PauseFollow_Click(object sender, RoutedEventArgs e)
+    {
+        PauseFollowReading();
+    }
+
+    private void ResumeFollow_Click(object sender, RoutedEventArgs e)
+    {
+        _followController?.Resume();
+        _isFollowLatestActive = true;
+        RenderCurrentFollowLatestWindow();
+        ConfigureFollowTimer();
+        _followTimer?.Start();
+        FollowStatusText.Text = "实时跟随：等待新数据";
+        RefreshFollowAvailability();
+    }
+
+    private void StopFollow_Click(object sender, RoutedEventArgs e)
+    {
+        StopFollowSession(updateStatus: true);
+        RefreshFollowAvailability();
+    }
+
+    private void ResumeFollowLatest_Click(object sender, RoutedEventArgs e)
+    {
+        _followController?.Resume();
+        _isFollowLatestActive = true;
+        RenderCurrentFollowLatestWindow();
+        ConfigureFollowTimer();
+        _followTimer?.Start();
+        FollowStatusText.Text = "实时跟随：等待新数据";
+        RefreshFollowAvailability();
+    }
+
+    private void ChartWorkspace_UserViewportChanged(object? sender, EventArgs e)
+    {
+        if (!_isFollowing || !_isFollowLatestActive)
+        {
+            return;
+        }
+
+        PauseFollowLatestForUserView();
+    }
+
+    private void ConfigureFollowTimer()
+    {
+        _followTimer ??= new DispatcherTimer();
+        _followTimer.Stop();
+        _followTimer.Interval = GetSelectedPollInterval();
+        _followTimer.Tick -= FollowTimer_Tick;
+        _followTimer.Tick += FollowTimer_Tick;
+    }
+
+    private async void FollowTimer_Tick(object? sender, EventArgs e)
+    {
+        if (Interlocked.Exchange(ref _isFollowTickRunning, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_followController is null ||
+                _liveSession is null)
+            {
+                return;
+            }
+
+            var poll = await _followController.PollOnceAsync();
+            if (poll.SkippedBecauseBusy || poll.SkippedBecausePaused)
+            {
+                return;
+            }
+
+            if (poll.ReadResult is null)
+            {
+                RefreshFollowAvailability();
+                return;
+            }
+
+            if (poll.ReadResult.IsTruncated)
+            {
+                HandleTruncatedFollowRead(
+                    poll.ReadResult.Message ??
+                    "日志文件可能已被替换或覆盖，需要重新开始跟随。");
+                return;
+            }
+
+            if (poll.ReadResult.Lines.Count == 0)
+            {
+                FollowStatusText.Text = "实时跟随：等待新数据";
+                RefreshFollowAvailability();
+                return;
+            }
+
+            var lines = poll.ReadResult.Lines.ToArray();
+            var session = _liveSession;
+            var followWindow = GetSelectedFollowWindow();
+            var result = await Task.Run(() => session.AppendLines(lines, followWindow));
+            if (!_isFollowing || !ReferenceEquals(session, _liveSession))
+            {
+                return;
+            }
+
+            QueueFollowRender(result, session, followWindow, _isFollowLatestActive);
+
+            FollowStatusText.Text =
+                _isFollowLatestActive
+                    ? $"实时跟随：新增 {poll.ReadResult.Lines.Count:N0} 行，累计 {result.ParseSummary.TotalLines:N0} 行"
+                    : $"实时跟随：新增 {poll.ReadResult.Lines.Count:N0} 行，自动跟随最新已暂停";
+            RefreshFollowAvailability();
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _isFollowTickRunning, 0);
+        }
+    }
+
+    private void QueueFollowRender(
+        ChartLogSeriesLoadResult result,
+        LiveChartLogSeriesSession session,
+        TimeSpan? followWindow,
+        bool followLatestActive)
+    {
+        if (_isFollowRenderFrozen || !followLatestActive)
+        {
+            _deferredFollowRenderResult = result;
+            _deferredFollowRenderSession = session;
+            _deferredFollowRenderWindow = followWindow;
+            _deferredFollowRenderLatestActive = followLatestActive;
+            return;
+        }
+
+        _pendingFollowRenderResult = result;
+        _pendingFollowRenderSession = session;
+        _pendingFollowRenderWindow = followWindow;
+        _pendingFollowRenderLatestActive = followLatestActive;
+
+        if (_isFollowRenderScheduled)
+        {
+            return;
+        }
+
+        _isFollowRenderScheduled = true;
+        Dispatcher.BeginInvoke(
+            FlushPendingFollowRender,
+            DispatcherPriority.ContextIdle);
+    }
+
+    private void FlushPendingFollowRender()
+    {
+        _isFollowRenderScheduled = false;
+        if (_isFollowRenderFrozen)
+        {
+            return;
+        }
+
+        var result = _pendingFollowRenderResult;
+        var session = _pendingFollowRenderSession;
+        var followWindow = _pendingFollowRenderWindow;
+        var followLatestActive = _pendingFollowRenderLatestActive;
+        _pendingFollowRenderResult = null;
+        _pendingFollowRenderSession = null;
+        _pendingFollowRenderWindow = null;
+
+        if (result is null ||
+            !_isFollowing ||
+            !ReferenceEquals(session, _liveSession))
+        {
+            return;
+        }
+
+        if (!followLatestActive)
+        {
+            _deferredFollowRenderResult = result;
+            _deferredFollowRenderSession = session;
+            _deferredFollowRenderWindow = followWindow;
+            _deferredFollowRenderLatestActive = followLatestActive;
+            return;
+        }
+
+        ChartWorkspace.UpdateLiveSources(
+            result.Sources,
+            followWindow,
+            followLatestActive);
+
+        ShowGenerationSummary(new WorkspaceGenerationResult(
+            result.Sources,
+            result.ParseSummary,
+            result.DecodingSummary));
+        RefreshFollowAvailability();
+    }
+
+    private void StopFollowSession(bool updateStatus)
+    {
+        _followSessionRevision++;
+        _followStartupCancellation?.Cancel();
+        _followStartupCancellation = null;
+        _followTimer?.Stop();
+        _followController?.Stop();
+        _followController = null;
+        _liveSession = null;
+        _pendingFollowRenderResult = null;
+        _pendingFollowRenderSession = null;
+        _pendingFollowRenderWindow = null;
+        _deferredFollowRenderResult = null;
+        _deferredFollowRenderSession = null;
+        _deferredFollowRenderWindow = null;
+        _deferredFollowRenderLatestActive = false;
+        _isFollowRenderScheduled = false;
+        _isFollowRenderFrozen = false;
+        _isFollowing = false;
+        _isFollowLatestActive = true;
+        if (updateStatus)
+        {
+            FollowStatusText.Text = "实时跟随：已停止";
+        }
+    }
+
+    private void HandleTruncatedFollowRead(string message)
+    {
+        StopFollowSession(updateStatus: false);
+        FollowStatusText.Text = $"实时跟随：{message}";
+        RefreshFollowAvailability();
+    }
+
+    private long BeginFollowSession()
+    {
+        _followSessionRevision++;
+        _followStartupCancellation?.Cancel();
+        _followStartupCancellation = new CancellationTokenSource();
+        return _followSessionRevision;
+    }
+
+    private bool IsCurrentFollowSession(
+        long sessionRevision,
+        LiveChartLogSeriesSession session) =>
+        _isFollowing &&
+        _followSessionRevision == sessionRevision &&
+        ReferenceEquals(_liveSession, session);
+
+    private void PauseFollowReading()
+    {
+        _followController?.Pause();
+        _followTimer?.Stop();
+        _isFollowLatestActive = false;
+        DeferPendingFollowRender();
+        RenderCurrentFollowFullRange();
+        FollowStatusText.Text = "实时跟随：已暂停";
+        RefreshFollowAvailability();
+    }
+
+    private void PauseFollowLatestForUserView()
+    {
+        _isFollowLatestActive = false;
+        DeferPendingFollowRender();
+        RenderCurrentFollowFullRange();
+        FollowStatusText.Text = "实时跟随：自动跟随最新已暂停";
+        RefreshFollowAvailability();
+    }
+
+    private void RenderCurrentFollowFullRange()
+    {
+        if (_liveSession is null)
+        {
+            return;
+        }
+
+        var result = _liveSession.BuildCurrentResult(displayWindow: null);
+        _deferredFollowRenderResult = result;
+        _deferredFollowRenderSession = _liveSession;
+        ChartWorkspace.UpdateLiveSources(
+            result.Sources,
+            window: null,
+            followLatestActive: false);
+        ShowGenerationSummary(new WorkspaceGenerationResult(
+            result.Sources,
+            result.ParseSummary,
+            result.DecodingSummary));
+    }
+
+    private void RenderCurrentFollowLatestWindow()
+    {
+        var followWindow = GetSelectedFollowWindow();
+        ChartLogSeriesLoadResult? result = null;
+        if (_liveSession is not null)
+        {
+            result = _liveSession.BuildCurrentResult(followWindow);
+        }
+        else if (_deferredFollowRenderResult is not null &&
+            ReferenceEquals(_deferredFollowRenderSession, _liveSession))
+        {
+            result = _deferredFollowRenderResult;
+        }
+
+        _deferredFollowRenderResult = null;
+        _deferredFollowRenderSession = null;
+        _deferredFollowRenderWindow = null;
+        _deferredFollowRenderLatestActive = false;
+        if (result is null)
+        {
+            ChartWorkspace.ApplyFollowLatestWindow(followWindow);
+            return;
+        }
+
+        ChartWorkspace.UpdateLiveSources(
+            result.Sources,
+            followWindow,
+            followLatestActive: true);
+        ShowGenerationSummary(new WorkspaceGenerationResult(
+            result.Sources,
+            result.ParseSummary,
+            result.DecodingSummary));
+    }
+
+    private void DeferPendingFollowRender()
+    {
+        if (_pendingFollowRenderResult is not null)
+        {
+            _deferredFollowRenderResult = _pendingFollowRenderResult;
+            _deferredFollowRenderSession = _pendingFollowRenderSession;
+            _deferredFollowRenderWindow = _pendingFollowRenderWindow;
+            _deferredFollowRenderLatestActive = _pendingFollowRenderLatestActive;
+        }
+
+        _pendingFollowRenderResult = null;
+        _pendingFollowRenderSession = null;
+        _pendingFollowRenderWindow = null;
+        _pendingFollowRenderLatestActive = false;
+    }
+
+    private TimeSpan GetSelectedPollInterval()
+    {
+        if (FollowPollIntervalBox.SelectedItem is ComboBoxItem item &&
+            int.TryParse(item.Tag?.ToString(), out var milliseconds) &&
+            milliseconds > 0)
+        {
+            return TimeSpan.FromMilliseconds(milliseconds);
+        }
+
+        return LogFollowOptions.Default.PollInterval;
+    }
+
+    private TimeSpan? GetSelectedFollowWindow()
+    {
+        if (FollowWindowBox.SelectedItem is ComboBoxItem item &&
+            int.TryParse(item.Tag?.ToString(), out var seconds))
+        {
+            return seconds <= 0 ? null : TimeSpan.FromSeconds(seconds);
+        }
+
+        return LogFollowOptions.Default.FollowWindow;
+    }
+
     private void SignalSearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         _controller.ApplySearch(SignalSearchBox.Text);
@@ -253,9 +737,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void SignalSelection_Changed(object sender, RoutedEventArgs e)
     {
+        if (_isFollowing)
+        {
+            RefreshSignalTree();
+            return;
+        }
+
         _controller.NotifySignalSelectionChanged();
         RefreshSignalTree();
         RefreshSelectionCount();
+        RefreshFollowAvailability();
     }
 
     private void OnlySelectedSignals_Changed(object sender, RoutedEventArgs e)
@@ -328,9 +819,11 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private async Task ImportFilesAsync(IEnumerable<string> filePaths)
     {
-        if (_isGenerating)
+        if (_isGenerating || _isFollowing)
         {
-            DiagnosticSummaryText.Text = "正在生成曲线，暂不能导入文件。";
+            DiagnosticSummaryText.Text = _isFollowing
+                ? "正在实时跟随，请先停止跟随后再导入文件。"
+                : "正在生成曲线，暂不能导入文件。";
             return;
         }
 
@@ -374,7 +867,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private async void MainWindow_Drop(object sender, DragEventArgs e)
     {
         DragImportOverlay.Visibility = Visibility.Collapsed;
-        if (_isGenerating)
+        if (_isGenerating || _isFollowing)
         {
             return;
         }
@@ -389,10 +882,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void UpdateDragOverlay(DragEventArgs e)
     {
-        if (_isGenerating)
+        if (_isGenerating || _isFollowing)
         {
             e.Effects = DragDropEffects.None;
-            DragImportStatusText.Text = "正在生成曲线，暂不能导入文件";
+            DragImportStatusText.Text = _isFollowing
+                ? "正在实时跟随，请先停止跟随后再导入文件"
+                : "正在生成曲线，暂不能导入文件";
             DragImportFileListText.Text = string.Empty;
             DragImportOverlay.Visibility = Visibility.Visible;
             e.Handled = true;
@@ -507,13 +1002,14 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         }
 
         var requiresCsv = _controller.RequiresCsvTemplateMatch;
-        ValidateCsvTemplateButton.IsEnabled = !_isGenerating && requiresCsv;
+        ValidateCsvTemplateButton.IsEnabled = !_isGenerating && !_isFollowing && requiresCsv;
         CancelCsvTemplateValidationButton.IsEnabled =
-            !_isGenerating && result.Status == CsvTemplateMatchStatus.Validating;
-        ChangeCsvTemplateButton.IsEnabled = !_isGenerating && requiresCsv;
-        EditCsvTemplateButton.IsEnabled = !_isGenerating && requiresCsv;
-        CsvTemplateButton.IsEnabled = !_isGenerating;
+            !_isGenerating && !_isFollowing && result.Status == CsvTemplateMatchStatus.Validating;
+        ChangeCsvTemplateButton.IsEnabled = !_isGenerating && !_isFollowing && requiresCsv;
+        EditCsvTemplateButton.IsEnabled = !_isGenerating && !_isFollowing && requiresCsv;
+        CsvTemplateButton.IsEnabled = !_isGenerating && !_isFollowing;
         RefreshGenerateAvailability();
+        RefreshFollowAvailability();
     }
 
     private static string FirstIssue(CsvTemplateMatchResult result) =>
@@ -593,11 +1089,13 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         CancelGenerationButton.IsEnabled = isGenerating;
         RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
         RefreshExportAvailability();
+        RefreshFollowAvailability();
     }
 
     private void RefreshGenerateAvailability()
     {
         GenerateChartButton.IsEnabled = !_isGenerating &&
+            !_isFollowing &&
             (!_controller.RequiresCsvTemplateMatch ||
                 _controller.CsvTemplateMatch.Status == CsvTemplateMatchStatus.Passed);
     }
@@ -605,6 +1103,90 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private void RefreshExportAvailability() =>
         ExportPngButton.IsEnabled =
             !_isGenerating && ChartWorkspace.HasVisibleSeries;
+
+    private void RefreshFollowAvailability()
+    {
+        var canStart = !_isGenerating &&
+            !_isFollowing &&
+            _controller.Database is not null &&
+            _controller.LogPath is not null &&
+            _controller.SelectedSignals.Count > 0 &&
+            (!_controller.RequiresCsvTemplateMatch ||
+                _controller.CsvTemplateMatch.Status == CsvTemplateMatchStatus.Passed);
+        var isPaused = _followController?.Status == LogFollowStatus.Paused;
+
+        StartFollowButton.IsEnabled = canStart;
+        PauseFollowButton.IsEnabled = _isFollowing && !isPaused;
+        ResumeFollowButton.IsEnabled = _isFollowing && isPaused;
+        StopFollowButton.IsEnabled = _isFollowing;
+        ResumeFollowLatestButton.IsEnabled = _isFollowing && !_isFollowLatestActive;
+        FollowPollIntervalBox.IsEnabled = !_isFollowing;
+        FollowWindowBox.IsEnabled = true;
+        SignalPanelContent.IsEnabled = !_isGenerating && !_isFollowing;
+        SignalPanelCollapsedRail.IsEnabled = !_isGenerating && !_isFollowing;
+        RefreshFollowStateBadge(isPaused == true);
+    }
+
+    private void RefreshFollowStateBadge(bool isPaused)
+    {
+        if (!_isFollowing)
+        {
+            FollowStateBadgeText.Text = "未跟随";
+            ApplyFollowStateBadgeColors(
+                Color.FromRgb(226, 232, 240),
+                Color.FromRgb(203, 213, 225),
+                Color.FromRgb(51, 65, 85));
+            return;
+        }
+
+        if (isPaused || !_isFollowLatestActive)
+        {
+            FollowStateBadgeText.Text = "已暂停";
+            ApplyFollowStateBadgeColors(
+                Color.FromRgb(254, 243, 199),
+                Color.FromRgb(245, 158, 11),
+                Color.FromRgb(146, 64, 14));
+            return;
+        }
+
+        FollowStateBadgeText.Text = "跟随中";
+        ApplyFollowStateBadgeColors(
+            Color.FromRgb(220, 252, 231),
+            Color.FromRgb(34, 197, 94),
+            Color.FromRgb(22, 101, 52));
+    }
+
+    private void ApplyFollowStateBadgeColors(
+        Color background,
+        Color border,
+        Color foreground)
+    {
+        FollowStateBadge.Background = new SolidColorBrush(background);
+        FollowStateBadge.BorderBrush = new SolidColorBrush(border);
+        FollowStateBadgeText.Foreground = new SolidColorBrush(foreground);
+    }
+
+    private sealed class FollowRenderFreezeScope : IDisposable
+    {
+        private readonly Action _onDispose;
+        private bool _isDisposed;
+
+        public FollowRenderFreezeScope(Action onDispose)
+        {
+            _onDispose = onDispose;
+        }
+
+        public void Dispose()
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            _onDispose();
+        }
+    }
 
     private void ShowBlockingError(string title, string message) =>
         MessageBox.Show(

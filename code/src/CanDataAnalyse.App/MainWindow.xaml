@@ -116,6 +116,68 @@
                         Padding="12,4"
                         IsEnabled="False"
                         Click="ExportPng_Click" />
+                <Separator />
+                <Button x:Name="StartFollowButton"
+                        Content="开始跟随"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="StartFollow_Click" />
+                <Button x:Name="PauseFollowButton"
+                        Content="暂停"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="PauseFollow_Click" />
+                <Button x:Name="ResumeFollowButton"
+                        Content="继续"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="ResumeFollow_Click" />
+                <Button x:Name="StopFollowButton"
+                        Content="停止"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="StopFollow_Click" />
+                <Border x:Name="FollowStateBadge"
+                        Background="#E2E8F0"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        Margin="8,0,4,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="FollowStateBadgeText"
+                               Text="未跟随"
+                               Foreground="#334155"
+                               FontWeight="SemiBold" />
+                </Border>
+                <TextBlock Text="刷新"
+                           VerticalAlignment="Center"
+                           Margin="8,0,4,0" />
+                <ComboBox x:Name="FollowPollIntervalBox"
+                          Width="78"
+                          SelectedIndex="1">
+                    <ComboBoxItem Content="100 ms" Tag="100" />
+                    <ComboBoxItem Content="200 ms" Tag="200" />
+                    <ComboBoxItem Content="500 ms" Tag="500" />
+                    <ComboBoxItem Content="1000 ms" Tag="1000" />
+                </ComboBox>
+                <TextBlock Text="窗口"
+                           VerticalAlignment="Center"
+                           Margin="8,0,4,0" />
+                <ComboBox x:Name="FollowWindowBox"
+                          Width="78"
+                          SelectedIndex="2">
+                    <ComboBoxItem Content="10 秒" Tag="10" />
+                    <ComboBoxItem Content="30 秒" Tag="30" />
+                    <ComboBoxItem Content="60 秒" Tag="60" />
+                    <ComboBoxItem Content="5 分钟" Tag="300" />
+                    <ComboBoxItem Content="全量" Tag="0" />
+                </ComboBox>
+                <Button x:Name="ResumeFollowLatestButton"
+                        Content="继续跟随最新"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="ResumeFollowLatest_Click" />
             </ToolBar>
         </ToolBarTray>
 
@@ -166,6 +228,12 @@
                                 Padding="8,1"
                                 Margin="6,0,0,0"
                                 Click="CsvTemplate_Click" />
+                        <TextBlock x:Name="FollowStatusText"
+                                   Text="实时跟随：未启动"
+                                   Foreground="#64748B"
+                                   VerticalAlignment="Center"
+                                   Margin="12,0,0,0"
+                                   TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="1"

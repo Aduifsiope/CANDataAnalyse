@@ -371,6 +371,35 @@ public sealed class MainWorkspaceControllerTests
     }
 
     [Test]
+    public void CsvLogRequiresPassedTemplateMatchBeforeFollowing()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.SetLog("sample.csv", CsvTemplate.CreateCurrentSampleTemplate(), "sample.cantemplate");
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => controller.ValidateFollowPrerequisites());
+
+        Assert.That(exception!.Message, Does.Contain("CSV 模板匹配验证未通过"));
+    }
+
+    [Test]
+    public void PassedTemplateMatchAllowsCsvFollowing()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.SetLog("sample.csv", CsvTemplate.CreateCurrentSampleTemplate(), "sample.cantemplate");
+        controller.UpdateCsvTemplateMatch(CsvTemplateMatchResult.Passed(
+            100,
+            100,
+            Array.Empty<CsvTemplateMatchIssue>()));
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        Assert.That(() => controller.ValidateFollowPrerequisites(), Throws.Nothing);
+    }
+
+    [Test]
     public void AscLogDoesNotRequireCsvTemplateMatch()
     {
         var controller = new MainWorkspaceController(new StubChartLoader());

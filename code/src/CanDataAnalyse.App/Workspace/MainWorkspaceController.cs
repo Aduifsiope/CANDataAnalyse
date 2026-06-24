@@ -273,6 +273,8 @@ public sealed class MainWorkspaceController
         return workspaceResult;
     }
 
+    public void ValidateFollowPrerequisites() => ValidateGenerationPrerequisites();
+
     public void ApplyLatestCoverage(WorkspaceGenerationResult result)
     {
         ArgumentNullException.ThrowIfNull(result);

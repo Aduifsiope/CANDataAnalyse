@@ -4,6 +4,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Charting;
 using CanDataAnalyse.App.Exporting;
@@ -11,6 +12,7 @@ using CanDataAnalyse.App.Workspace;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.SignalDecoding;
 
 namespace CanDataAnalyse.App.Tests.Workspace;
@@ -171,6 +173,331 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void Main_toolbar_contains_follow_controls()
+    {
+        var window = new MainWindow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<Button>(window, "StartFollowButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "PauseFollowButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "ResumeFollowButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "StopFollowButton"), Is.Not.Null);
+            Assert.That(GetField<ComboBox>(window, "FollowPollIntervalBox"), Is.Not.Null);
+            Assert.That(GetField<ComboBox>(window, "FollowWindowBox"), Is.Not.Null);
+            Assert.That(GetField<Button>(window, "ResumeFollowLatestButton"), Is.Not.Null);
+            Assert.That(GetField<TextBlock>(window, "FollowStatusText"), Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public void Follow_controls_are_disabled_until_prerequisites_are_met()
+    {
+        var window = new MainWindow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<Button>(window, "StartFollowButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "PauseFollowButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "ResumeFollowButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "StopFollowButton").IsEnabled, Is.False);
+        });
+    }
+
+    [Test]
+    public void Follow_state_badge_is_visible_and_separate_from_detail_status()
+    {
+        var window = new MainWindow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<Border>(window, "FollowStateBadge"), Is.Not.Null);
+            Assert.That(GetField<TextBlock>(window, "FollowStateBadgeText").Text, Is.EqualTo("未跟随"));
+            Assert.That(GetField<TextBlock>(window, "FollowStatusText").Text, Is.EqualTo("实时跟随：未启动"));
+        });
+    }
+
+    [Test]
+    public void Resume_follow_latest_is_disabled_until_user_changes_viewport()
+    {
+        var window = new MainWindow();
+        var resumeButton = GetField<Button>(window, "ResumeFollowLatestButton");
+
+        SetField(window, "_isFollowing", true);
+        InvokePrivate(window, "RefreshFollowAvailability");
+        var enabledBeforeUserViewportChange = resumeButton.IsEnabled;
+
+        InvokePrivate(
+            window,
+            "ChartWorkspace_UserViewportChanged",
+            GetField<ChartWorkspaceControl>(window, "ChartWorkspace"),
+            EventArgs.Empty);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(enabledBeforeUserViewportChange, Is.False);
+            Assert.That(resumeButton.IsEnabled, Is.True);
+        });
+    }
+
+    [Test]
+    public void Chart_workspace_exposes_source_update_that_preserves_viewport()
+    {
+        Assert.That(
+            typeof(ChartWorkspaceControl).GetMethod(
+                "UpdateSourcesPreservingViewport",
+                BindingFlags.Instance | BindingFlags.Public),
+            Is.Not.Null);
+    }
+
+    [Test]
+    public void Follow_render_queue_coalesces_pending_results_until_dispatcher_is_idle()
+    {
+        var window = new MainWindow();
+        var session = new LiveChartLogSeriesSession(
+            new CanDatabase(Array.Empty<CanMessageDefinition>()),
+            new LogParseRequest("sample.asc"),
+            Array.Empty<SelectedSignal>());
+        var first = FollowResult(totalLines: 1);
+        var second = FollowResult(totalLines: 2);
+
+        InvokePrivate(
+            window,
+            "QueueFollowRender",
+            first,
+            session,
+            TimeSpan.FromSeconds(60),
+            true);
+        InvokePrivate(
+            window,
+            "QueueFollowRender",
+            second,
+            session,
+            TimeSpan.FromSeconds(30),
+            true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetValue<bool>(window, "_isFollowRenderScheduled"), Is.True);
+            Assert.That(
+                GetValue<ChartLogSeriesLoadResult>(window, "_pendingFollowRenderResult"),
+                Is.SameAs(second));
+            Assert.That(
+                GetValue<TimeSpan?>(window, "_pendingFollowRenderWindow"),
+                Is.EqualTo(TimeSpan.FromSeconds(30)));
+            Assert.That(GetValue<bool>(window, "_pendingFollowRenderLatestActive"), Is.True);
+        });
+    }
+
+    [Test]
+    public void Paused_follow_render_is_deferred_without_scheduling_dispatcher()
+    {
+        var window = new MainWindow();
+        var session = new LiveChartLogSeriesSession(
+            new CanDatabase(Array.Empty<CanMessageDefinition>()),
+            new LogParseRequest("sample.asc"),
+            Array.Empty<SelectedSignal>());
+        var result = FollowResult(totalLines: 1);
+
+        InvokePrivate(
+            window,
+            "QueueFollowRender",
+            result,
+            session,
+            TimeSpan.FromSeconds(60),
+            false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetValue<bool>(window, "_isFollowRenderScheduled"), Is.False);
+            Assert.That(
+                GetValue<ChartLogSeriesLoadResult>(window, "_pendingFollowRenderResult"),
+                Is.Null);
+            Assert.That(
+                GetValue<ChartLogSeriesLoadResult>(window, "_deferredFollowRenderResult"),
+                Is.SameAs(result));
+        });
+    }
+
+    [Test]
+    public void User_viewport_change_defers_pending_follow_render()
+    {
+        var window = new MainWindow();
+        var controller = new LogFollowController(_ =>
+            Task.FromResult(new LogTailReadResult(Array.Empty<string>(), 0)));
+        var session = new LiveChartLogSeriesSession(
+            new CanDatabase(Array.Empty<CanMessageDefinition>()),
+            new LogParseRequest("sample.asc"),
+            Array.Empty<SelectedSignal>());
+        var result = FollowResult(totalLines: 1);
+
+        SetField(window, "_isFollowing", true);
+        SetField(window, "_followController", controller);
+        InvokePrivate(
+            window,
+            "QueueFollowRender",
+            result,
+            session,
+            TimeSpan.FromSeconds(60),
+            true);
+        InvokePrivate(
+            window,
+            "ChartWorkspace_UserViewportChanged",
+            GetField<ChartWorkspaceControl>(window, "ChartWorkspace"),
+            EventArgs.Empty);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetValue<bool>(window, "_isFollowLatestActive"), Is.False);
+            Assert.That(
+                GetValue<ChartLogSeriesLoadResult>(window, "_pendingFollowRenderResult"),
+                Is.Null);
+            Assert.That(
+                GetValue<ChartLogSeriesLoadResult>(window, "_deferredFollowRenderResult"),
+                Is.SameAs(result));
+            Assert.That(controller.Status, Is.Not.EqualTo(LogFollowStatus.Paused));
+            Assert.That(GetField<Button>(window, "PauseFollowButton").IsEnabled, Is.True);
+            Assert.That(GetField<Button>(window, "ResumeFollowButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "ResumeFollowLatestButton").IsEnabled, Is.True);
+        });
+    }
+
+    [Test]
+    public void Follow_startup_result_is_stale_after_session_changes()
+    {
+        var window = new MainWindow();
+        var session = new LiveChartLogSeriesSession(
+            new CanDatabase(Array.Empty<CanMessageDefinition>()),
+            new LogParseRequest("sample.asc"),
+            Array.Empty<SelectedSignal>());
+
+        SetField(window, "_isFollowing", true);
+        SetField(window, "_liveSession", session);
+        SetField(window, "_followSessionRevision", 3L);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                (bool)InvokePrivate(window, "IsCurrentFollowSession", 3L, session)!,
+                Is.True);
+            Assert.That(
+                (bool)InvokePrivate(window, "IsCurrentFollowSession", 2L, session)!,
+                Is.False);
+        });
+
+        InvokePrivate(window, "StopFollowSession", false);
+
+        Assert.That(
+            (bool)InvokePrivate(window, "IsCurrentFollowSession", 3L, session)!,
+            Is.False);
+    }
+
+    [Test]
+    public void Follow_rendering_is_frozen_during_png_export_scope()
+    {
+        var window = new MainWindow();
+        var timer = new DispatcherTimer();
+        timer.Start();
+        SetField(window, "_followTimer", timer);
+
+        var freeze = (IDisposable)InvokePrivate(
+            window,
+            "SuspendFollowRenderingForExport")!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetValue<bool>(window, "_isFollowRenderFrozen"), Is.True);
+            Assert.That(timer.IsEnabled, Is.False);
+        });
+
+        freeze.Dispose();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetValue<bool>(window, "_isFollowRenderFrozen"), Is.False);
+            Assert.That(timer.IsEnabled, Is.True);
+        });
+    }
+
+    [Test]
+    public void Follow_disables_workspace_changing_actions()
+    {
+        var window = new MainWindow();
+        SetField(window, "_isFollowing", true);
+
+        InvokePrivate(window, "RefreshFollowAvailability");
+        InvokePrivate(
+            window,
+            "RefreshCsvMatchStatus",
+            CsvTemplateMatchResult.NotValidated);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<Border>(window, "SignalPanelContent").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "ValidateCsvTemplateButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "ChangeCsvTemplateButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "EditCsvTemplateButton").IsEnabled, Is.False);
+            Assert.That(GetField<Button>(window, "CsvTemplateButton").IsEnabled, Is.False);
+        });
+    }
+
+    [Test]
+    public void Truncated_follow_read_stops_following_and_shows_restart_message()
+    {
+        var window = new MainWindow();
+        var controller = new LogFollowController(_ =>
+            Task.FromResult(new LogTailReadResult(Array.Empty<string>(), 0)));
+        var session = new LiveChartLogSeriesSession(
+            new CanDatabase(Array.Empty<CanMessageDefinition>()),
+            new LogParseRequest("sample.asc"),
+            Array.Empty<SelectedSignal>());
+
+        SetField(window, "_isFollowing", true);
+        SetField(window, "_isFollowLatestActive", true);
+        SetField(window, "_followController", controller);
+        SetField(window, "_liveSession", session);
+
+        InvokePrivate(window, "HandleTruncatedFollowRead", "日志文件可能已被替换或覆盖，需要重新开始跟随。");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetValue<bool>(window, "_isFollowing"), Is.False);
+            Assert.That(GetField<Button>(window, "StopFollowButton").IsEnabled, Is.False);
+            Assert.That(GetField<TextBlock>(window, "FollowStatusText").Text, Does.Contain("重新开始"));
+            Assert.That(GetField<TextBlock>(window, "FollowStateBadgeText").Text, Is.EqualTo("未跟随"));
+        });
+    }
+
+    [Test]
+    public void Resume_follow_restarts_latest_window_after_manual_pause()
+    {
+        var window = new MainWindow();
+        var controller = new LogFollowController(_ =>
+            Task.FromResult(new LogTailReadResult(Array.Empty<string>(), 0)));
+        controller.Pause();
+        var session = new LiveChartLogSeriesSession(
+            new CanDatabase(Array.Empty<CanMessageDefinition>()),
+            new LogParseRequest("sample.asc"),
+            Array.Empty<SelectedSignal>());
+        var result = FollowResult(totalLines: 1);
+
+        SetField(window, "_isFollowing", true);
+        SetField(window, "_isFollowLatestActive", false);
+        SetField(window, "_followController", controller);
+        SetField(window, "_liveSession", session);
+        SetField(window, "_deferredFollowRenderResult", result);
+        SetField(window, "_deferredFollowRenderSession", session);
+
+        InvokePrivate(window, "ResumeFollow_Click", window, new RoutedEventArgs());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.Status, Is.EqualTo(LogFollowStatus.Following));
+            Assert.That(GetValue<bool>(window, "_isFollowLatestActive"), Is.True);
+        });
+    }
+
+    [Test]
     public void CsvTemplateMatchFailureUsesRedStatusText()
     {
         var window = new MainWindow();
@@ -307,11 +634,47 @@ public sealed class MainWindowLayoutTests
                 new[] { 1d, 2d }));
     }
 
+    private static ChartLogSeriesLoadResult FollowResult(long totalLines) =>
+        new(
+            Array.Empty<ChartSeriesSource>(),
+            new LogParseSummary(
+                LogParseStatus.Completed,
+                totalLines,
+                DataFrames: totalLines,
+                ErrorLines: 0,
+                IgnoredLines: 0,
+                RemoteFrames: 0,
+                ErrorFrames: 0,
+                TimestampRegressions: 0,
+                InferredFrameFormats: 0,
+                IsPossiblyOutOfOrder: false),
+            new SignalDecodingSummary(
+                totalLines,
+                unknownFrameCount: 0,
+                Array.Empty<uint>(),
+                decodeFailureCount: 0,
+                Array.Empty<SelectedSignal>()));
+
     private static T GetField<T>(MainWindow window, string name)
         where T : class =>
         (T)typeof(MainWindow)
             .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(window)!;
+
+    private static void SetField<T>(MainWindow window, string name, T value) =>
+        typeof(MainWindow)
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(window, value);
+
+    private static T GetValue<T>(MainWindow window, string name) =>
+        (T)typeof(MainWindow)
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(window)!;
+
+    private static object? InvokePrivate(MainWindow window, string name, params object?[] parameters) =>
+        typeof(MainWindow)
+            .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, parameters);
 
     private static bool FindText(DependencyObject root, string text)
     {

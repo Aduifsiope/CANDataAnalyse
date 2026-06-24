@@ -26,6 +26,8 @@ public partial class ChartWorkspaceControl : UserControl
     private double? _cursorBSeconds;
     private bool _measurementCursorEnabled;
     private bool _isLoaded;
+    private Point? _plotMouseDownPoint;
+    private bool _hasReportedViewportChangeForCurrentDrag;
     private ChartWorkspaceViewport? _lastRenderedViewport;
 
     public ChartWorkspaceControl()
@@ -42,6 +44,22 @@ public partial class ChartWorkspaceControl : UserControl
             MouseLeftButtonUpEvent,
             new MouseButtonEventHandler(PlotControl_MouseLeftButtonUp),
             handledEventsToo: true);
+        PlotControl.AddHandler(
+            PreviewMouseDownEvent,
+            new MouseButtonEventHandler(PlotControl_PreviewMouseDown),
+            handledEventsToo: true);
+        PlotControl.AddHandler(
+            PreviewMouseLeftButtonDownEvent,
+            new MouseButtonEventHandler(PlotControl_PreviewMouseLeftButtonDown),
+            handledEventsToo: true);
+        PlotControl.AddHandler(
+            PreviewMouseMoveEvent,
+            new MouseEventHandler(PlotControl_PreviewMouseMove),
+            handledEventsToo: true);
+        PlotControl.AddHandler(
+            MouseWheelEvent,
+            new MouseWheelEventHandler(PlotControl_MouseWheel),
+            handledEventsToo: true);
     }
 
     public bool HasInconsistentUnits { get; private set; }
@@ -50,6 +68,8 @@ public partial class ChartWorkspaceControl : UserControl
         Array.Empty<ChartSeriesDiagnostic>();
 
     public event EventHandler? ExportAvailabilityChanged;
+
+    public event EventHandler? UserViewportChanged;
 
     public bool HasVisibleSeries => _controller.HasVisibleSeries;
 
@@ -69,6 +89,20 @@ public partial class ChartWorkspaceControl : UserControl
         ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void UpdateSourcesPreservingViewport(
+        IEnumerable<ChartSeriesSource> sources,
+        bool render = true)
+    {
+        _controller.SetSources(sources);
+        RefreshSignalItems(resetValues: true);
+        if (_isLoaded && render)
+        {
+            RenderCurrentViewport(preserveYRanges: true);
+        }
+
+        ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SetMode(ChartDisplayMode mode)
     {
         _controller.SetMode(mode);
@@ -79,6 +113,77 @@ public partial class ChartWorkspaceControl : UserControl
         {
             RenderCurrentViewport(preserveYRanges: false);
         }
+    }
+
+    public void ApplyFollowLatestWindow(TimeSpan? window)
+    {
+        if (_adapter is null)
+        {
+            return;
+        }
+
+        var viewport = _controller.GetFollowLatestViewport(window, GetPixelWidth());
+        Render(
+            viewport,
+            preservedYRanges: null,
+            applyPreservedYAxisRanges: false,
+            fitAutoYAxisToViewport: true,
+            overrideManualYAxisRanges: true);
+    }
+
+    public void StartLiveSources(
+        IEnumerable<ChartSeriesSource> sources,
+        TimeSpan? window)
+    {
+        _controller.SetSources(sources);
+        RefreshSignalItems(resetValues: true);
+        UpdateLatestValues();
+        if (_adapter is null)
+        {
+            return;
+        }
+
+        var viewport = _controller.GetFollowLatestViewport(window, GetPixelWidth());
+        RenderLive(
+            viewport,
+            preservedYRanges: null,
+            fitAutoYAxisToViewport: true,
+            overrideManualYAxisRanges: true);
+        ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void UpdateLiveSources(
+        IEnumerable<ChartSeriesSource> sources,
+        TimeSpan? window,
+        bool followLatestActive)
+    {
+        _controller.SetSources(sources);
+        RefreshSignalItems(resetValues: false);
+        UpdateLatestValues();
+        if (_adapter is null)
+        {
+            return;
+        }
+
+        if (followLatestActive)
+        {
+            var viewport = _controller.GetFollowLatestViewport(window, GetPixelWidth());
+            RenderLive(
+                viewport,
+                preservedYRanges: null,
+                fitAutoYAxisToViewport: true,
+                overrideManualYAxisRanges: true);
+        }
+        else
+        {
+            RenderLive(
+                _adapter.GetCurrentViewport(GetPixelWidth()),
+                _adapter.CaptureYRanges(),
+                fitAutoYAxisToViewport: false,
+                overrideManualYAxisRanges: false);
+        }
+
+        ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void ExportPng(string path, PngExportOptions options)
@@ -254,16 +359,20 @@ public partial class ChartWorkspaceControl : UserControl
     }
 
     private void PlotControl_MouseWheel(object sender, MouseWheelEventArgs e) =>
-        ScheduleViewportRefresh();
+        ScheduleViewportRefresh(userInitiated: true);
 
     private void PlotControl_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ScheduleViewportRefresh();
+        ScheduleViewportRefresh(userInitiated: false);
 
     private void PlotControl_PreviewMouseLeftButtonDown(
         object sender,
         MouseButtonEventArgs e)
     {
-        if ((Keyboard.Modifiers & ModifierKeys.Shift) == 0 || _adapter is null)
+        TrackUserPointerDown(e.GetPosition(PlotControl));
+
+        if (_selectionStart is not null ||
+            (Keyboard.Modifiers & ModifierKeys.Shift) == 0 ||
+            _adapter is null)
         {
             return;
         }
@@ -273,6 +382,7 @@ public partial class ChartWorkspaceControl : UserControl
         _selectionPlot = _adapter.GetPlotAtPixel(pixel);
         if (_selectionPlot is null)
         {
+            _plotMouseDownPoint = null;
             return;
         }
 
@@ -291,6 +401,11 @@ public partial class ChartWorkspaceControl : UserControl
     {
         if (_selectionStart is null)
         {
+            if (IsAnyMouseButtonPressed(e))
+            {
+                TryNotifyUserViewportDrag(e.GetPosition(PlotControl));
+            }
+
             return;
         }
 
@@ -323,6 +438,7 @@ public partial class ChartWorkspaceControl : UserControl
         SelectionRectangle.Visibility = Visibility.Collapsed;
         _selectionStart = null;
         _selectionStartPixel = null;
+        _plotMouseDownPoint = null;
         PlotControl.ReleaseMouseCapture();
 
         if (Math.Abs(endPoint.X - startPoint.X) >= 4 &&
@@ -336,7 +452,7 @@ public partial class ChartWorkspaceControl : UserControl
                 Math.Min(start.Y, end.Y),
                 Math.Max(start.Y, end.Y));
             _adapter.SetRange(_selectionPlot, range);
-            ScheduleViewportRefresh();
+            ScheduleViewportRefresh(userInitiated: true);
         }
 
         _selectionPlot = null;
@@ -361,16 +477,29 @@ public partial class ChartWorkspaceControl : UserControl
                     var activePlot = _adapter.GetPlotAtPixel(pixel);
                     if (activePlot is not null)
                     {
+                        _plotMouseDownPoint = null;
                         var coordinates = _adapter.GetCoordinates(activePlot, pixel);
                         UpdateMeasurementCursor(coordinates.X);
                         return;
                     }
                 }
 
-                ScheduleViewportRefresh();
+                var endPoint = e.GetPosition(PlotControl);
+                var startPoint = _plotMouseDownPoint;
+                _plotMouseDownPoint = null;
+                if (startPoint.HasValue &&
+                    !_hasReportedViewportChangeForCurrentDrag &&
+                    (Math.Abs(endPoint.X - startPoint.Value.X) >= 4 ||
+                     Math.Abs(endPoint.Y - startPoint.Value.Y) >= 4))
+                {
+                    ScheduleViewportRefresh(userInitiated: true);
+                }
             },
             DispatcherPriority.Background);
     }
+
+    private void PlotControl_PreviewMouseDown(object sender, MouseButtonEventArgs e) =>
+        TrackUserPointerDown(e.GetPosition(PlotControl));
 
     private void PlotControl_MouseMove(object sender, MouseEventArgs e)
     {
@@ -397,16 +526,54 @@ public partial class ChartWorkspaceControl : UserControl
         _adapter?.HideCursor();
     }
 
-    private void ScheduleViewportRefresh()
+    private void ScheduleViewportRefresh(bool userInitiated)
     {
         if (!_isLoaded)
         {
             return;
         }
 
+        if (userInitiated)
+        {
+            UserViewportChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         _refreshTimer.Stop();
         _refreshTimer.Start();
     }
+
+    private bool TryNotifyUserViewportDrag(Point currentPoint)
+    {
+        if (!_isLoaded ||
+            _plotMouseDownPoint is null ||
+            _hasReportedViewportChangeForCurrentDrag)
+        {
+            return false;
+        }
+
+        if (Math.Abs(currentPoint.X - _plotMouseDownPoint.Value.X) < 4 &&
+            Math.Abs(currentPoint.Y - _plotMouseDownPoint.Value.Y) < 4)
+        {
+            return false;
+        }
+
+        _hasReportedViewportChangeForCurrentDrag = true;
+        UserViewportChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    private void TrackUserPointerDown(Point point)
+    {
+        _plotMouseDownPoint = point;
+        _hasReportedViewportChangeForCurrentDrag = false;
+    }
+
+    private static bool IsAnyMouseButtonPressed(MouseEventArgs e) =>
+        e.LeftButton == MouseButtonState.Pressed ||
+        e.RightButton == MouseButtonState.Pressed ||
+        e.MiddleButton == MouseButtonState.Pressed ||
+        e.XButton1 == MouseButtonState.Pressed ||
+        e.XButton2 == MouseButtonState.Pressed;
 
     private void RefreshTimer_Tick(object? sender, EventArgs e)
     {
@@ -456,7 +623,9 @@ public partial class ChartWorkspaceControl : UserControl
     private void Render(
         ChartWorkspaceViewport viewport,
         IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges,
-        bool applyPreservedYAxisRanges)
+        bool applyPreservedYAxisRanges,
+        bool fitAutoYAxisToViewport = false,
+        bool overrideManualYAxisRanges = false)
     {
         if (_adapter is null)
         {
@@ -470,7 +639,10 @@ public partial class ChartWorkspaceControl : UserControl
             RefreshSignalItems(resetValues: false);
         }
 
-        var snapshot = _controller.BuildSnapshot(viewport);
+        var snapshot = _controller.BuildSnapshot(
+            viewport,
+            fitAutoYAxisToViewport,
+            overrideManualYAxisRanges);
         HasInconsistentUnits = snapshot.HasInconsistentUnits;
         Diagnostics = snapshot.Diagnostics;
         UnitWarningText.Visibility =
@@ -488,6 +660,53 @@ public partial class ChartWorkspaceControl : UserControl
             ? string.Empty
             : $"未显示 {snapshot.Diagnostics.Count} 个异常信号";
         _adapter.Render(snapshot, viewport, preservedYRanges);
+        if (_measurementCursorEnabled)
+        {
+            _adapter.ShowMeasurementCursors(_cursorASeconds, _cursorBSeconds);
+        }
+
+        _lastRenderedViewport = viewport;
+    }
+
+    private void Render(
+        ChartWorkspaceViewport viewport,
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges,
+        bool applyPreservedYAxisRanges)
+    {
+        Render(
+            viewport,
+            preservedYRanges,
+            applyPreservedYAxisRanges,
+            fitAutoYAxisToViewport: false,
+            overrideManualYAxisRanges: false);
+    }
+
+    private void RenderLive(
+        ChartWorkspaceViewport viewport,
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges,
+        bool fitAutoYAxisToViewport,
+        bool overrideManualYAxisRanges)
+    {
+        if (_adapter is null)
+        {
+            return;
+        }
+
+        var snapshot = _controller.BuildSnapshot(
+            viewport,
+            fitAutoYAxisToViewport,
+            overrideManualYAxisRanges);
+        HasInconsistentUnits = snapshot.HasInconsistentUnits;
+        Diagnostics = snapshot.Diagnostics;
+        UnitWarningText.Visibility =
+            snapshot.Mode == ChartDisplayMode.Overlay &&
+            snapshot.HasInconsistentUnits
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        DiagnosticText.Text = snapshot.Diagnostics.Count == 0
+            ? string.Empty
+            : $"未显示 {snapshot.Diagnostics.Count} 个异常信号";
+        _adapter.RenderLive(snapshot, viewport, preservedYRanges);
         if (_measurementCursorEnabled)
         {
             _adapter.ShowMeasurementCursors(_cursorASeconds, _cursorBSeconds);
@@ -528,6 +747,9 @@ public partial class ChartWorkspaceControl : UserControl
             }
         }
     }
+
+    private void UpdateLatestValues() =>
+        UpdateCursorValues(_controller.GetLatestSamples());
 
     private void UpdateMeasurementCursor(double timestampSeconds)
     {

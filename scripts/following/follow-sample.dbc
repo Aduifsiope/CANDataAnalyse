@@ -1,0 +1,8 @@
+VERSION ""
+
+NS_ :
+BS_:
+BU_: Vector__XXX
+
+BO_ 256 FOLLOW_SAMPLE: 1 Vector__XXX
+ SG_ value : 0|8@1+ (1,0) [0|255] "" Vector__XXX

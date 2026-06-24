@@ -151,6 +151,67 @@ public sealed class ChartWorkspaceControllerTests
     }
 
     [Test]
+    public void FollowLatestViewportUsesSelectedWindowAtSeriesEnd()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[] {
+            Source("Speed", "km/h", new[] { 0d, 50d, 100d }, new[] { 1d, 2d, 3d })
+        });
+
+        var viewport = controller.GetFollowLatestViewport(
+            TimeSpan.FromSeconds(60),
+            pixelWidth: 640);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewport.StartSeconds, Is.EqualTo(40d));
+            Assert.That(viewport.EndSeconds, Is.EqualTo(100d));
+            Assert.That(viewport.PixelWidth, Is.EqualTo(640));
+        });
+    }
+
+    [Test]
+    public void FollowLatestViewportUsesFullRangeUntilSeriesExceedsSelectedWindow()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[] {
+            Source("Speed", "km/h", new[] { 0d, 4d, 11.8d }, new[] { 1d, 2d, 3d })
+        });
+
+        var viewport = controller.GetFollowLatestViewport(
+            TimeSpan.FromSeconds(60),
+            pixelWidth: 640);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewport.StartSeconds, Is.EqualTo(0d));
+            Assert.That(viewport.EndSeconds, Is.EqualTo(11.8d));
+            Assert.That(viewport.PixelWidth, Is.EqualTo(640));
+        });
+    }
+
+    [Test]
+    public void LatestSamplesUseLatestVisibleRealPoint()
+    {
+        var controller = new ChartWorkspaceController();
+        var visible = Source("Voltage", "V", new[] { 0d, 1d, 2d }, new[] { 10d, 11d, 12d });
+        var hidden = Source("Current", "A", new[] { 0d, 1d }, new[] { 3d, 4d });
+        controller.SetSources(new[] { visible, hidden });
+        controller.ToggleVisibility(hidden.Key);
+
+        var samples = controller.GetLatestSamples();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(samples, Has.Count.EqualTo(1));
+            Assert.That(samples[0].Source.Key, Is.EqualTo(visible.Key));
+            Assert.That(samples[0].TimestampSeconds, Is.EqualTo(2d));
+            Assert.That(samples[0].Value, Is.EqualTo(12d));
+            Assert.That(samples[0].ValueText, Is.EqualTo("12"));
+        });
+    }
+
+    [Test]
     public void ChartWorkspaceDoesNotExposeSubplotCollapseState()
     {
         Assert.Multiple(() =>
@@ -294,6 +355,67 @@ public sealed class ChartWorkspaceControllerTests
             Assert.That(range.Mode, Is.EqualTo(ChartYAxisRangeMode.Manual));
             Assert.That(range.Minimum, Is.EqualTo(10d));
             Assert.That(range.Maximum, Is.EqualTo(20d));
+        });
+    }
+
+    [Test]
+    public void FollowSnapshotCanUseViewportAutomaticYAxisWithoutChangingManualState()
+    {
+        var controller = new ChartWorkspaceController();
+        var autoSource = Source(
+            "Voltage",
+            "V",
+            new[] { 0d, 80d, 100d },
+            new[] { -100d, 10d, 20d });
+        var manualSource = Source(
+            "Current",
+            "A",
+            new[] { 0d, 80d, 100d },
+            new[] { -100d, 10d, 20d },
+            messageId: 0x200,
+            messageName: "CurrentMessage");
+        controller.SetSources(new[] { autoSource, manualSource });
+        controller.SetManualYAxisRange(manualSource.Key, -5, 5);
+
+        var snapshot = controller.BuildSnapshot(
+            new ChartWorkspaceViewport(70d, 100d, 800),
+            fitAutoYAxisToViewport: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.YAxisRanges[autoSource.Key].Mode, Is.EqualTo(ChartYAxisRangeMode.Auto));
+            Assert.That(snapshot.YAxisRanges[autoSource.Key].Minimum, Is.EqualTo(10d));
+            Assert.That(snapshot.YAxisRanges[autoSource.Key].Maximum, Is.EqualTo(20d));
+            Assert.That(snapshot.YAxisRanges[manualSource.Key].Mode, Is.EqualTo(ChartYAxisRangeMode.Manual));
+            Assert.That(snapshot.YAxisRanges[manualSource.Key].Minimum, Is.EqualTo(-5d));
+            Assert.That(snapshot.YAxisRanges[manualSource.Key].Maximum, Is.EqualTo(5d));
+            Assert.That(controller.GetYAxisRange(autoSource.Key).Minimum, Is.EqualTo(-100d));
+        });
+    }
+
+    [Test]
+    public void FollowSnapshotCanOverrideManualYAxisRangeForCurrentWindow()
+    {
+        var controller = new ChartWorkspaceController();
+        var source = Source(
+            "Voltage",
+            "V",
+            new[] { 0d, 80d, 100d },
+            new[] { -100d, 10d, 20d });
+        controller.SetSources(new[] { source });
+        controller.SetManualYAxisRange(source.Key, -200, 200);
+
+        var snapshot = controller.BuildSnapshot(
+            new ChartWorkspaceViewport(70d, 100d, 800),
+            fitAutoYAxisToViewport: true,
+            overrideManualYAxisRanges: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.YAxisRanges[source.Key].Mode, Is.EqualTo(ChartYAxisRangeMode.Auto));
+            Assert.That(snapshot.YAxisRanges[source.Key].Minimum, Is.EqualTo(10d));
+            Assert.That(snapshot.YAxisRanges[source.Key].Maximum, Is.EqualTo(20d));
+            Assert.That(controller.GetYAxisRange(source.Key).Mode, Is.EqualTo(ChartYAxisRangeMode.Manual));
         });
     }
 

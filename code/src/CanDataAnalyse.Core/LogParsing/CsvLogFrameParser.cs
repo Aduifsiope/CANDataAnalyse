@@ -20,8 +20,7 @@ public sealed class CsvLogFrameParser : ILogFrameParser
         }
 
         var template = request.CsvTemplate;
-        template.Validate();
-        var accumulator = new LogParseAccumulator();
+        var lineParser = new CsvIncrementalLogLineParser(template);
         await using var stream = new FileStream(
             request.FilePath,
             FileMode.Open,
@@ -41,70 +40,28 @@ public sealed class CsvLogFrameParser : ILogFrameParser
 
         try
         {
-            for (var headerIndex = 0; headerIndex < template.HeaderRowCount; headerIndex++)
-            {
-                var headerLine = await reader.ReadLineAsync(cancellationToken);
-                if (headerLine is null)
-                {
-                    break;
-                }
-
-                accumulator.CountLine();
-                accumulator.CountIgnoredLine();
-            }
-
             string? line;
             while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                accumulator.CountLine();
-                CanFrame? frame = null;
-                try
+                var result = lineParser.ParseLine(line);
+                if (result.Frame is not null)
                 {
-                    var parsed = CsvFrameRowParser.Parse(line, template);
-                    if (parsed.InferredFrameFormat)
-                    {
-                        accumulator.CountInferredFrameFormat();
-                    }
-
-                    if (parsed.Kind == CanFrameKind.Remote)
-                    {
-                        accumulator.CountRemoteFrame();
-                    }
-                    else if (parsed.Kind == CanFrameKind.Error)
-                    {
-                        accumulator.CountErrorFrame();
-                    }
-                    else
-                    {
-                        var relativeTimestamp = accumulator.AddDataFrame(parsed.TimestampSeconds);
-                        frame = CanFrame.CreateDataFrame(
-                            relativeTimestamp,
-                            parsed.Id,
-                            parsed.Format,
-                            parsed.Data);
-                    }
-                }
-                catch (CsvRowParseException)
-                {
-                    accumulator.CountErrorLine();
+                    await frameConsumer(result.Frame, cancellationToken);
                 }
 
-                if (frame is not null)
-                {
-                    await frameConsumer(frame, cancellationToken);
-                }
-
-                reporter.Report(stream.Position, accumulator.TotalLines);
+                reporter.Report(stream.Position, lineParser.TotalLines);
             }
 
-            reporter.Report(stream.Length, accumulator.TotalLines, force: true);
-            return accumulator.Build(LogParseStatus.Completed);
+            var summary = lineParser.BuildSummary(LogParseStatus.Completed);
+            reporter.Report(stream.Length, summary.TotalLines, force: true);
+            return summary;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            reporter.Report(stream.Position, accumulator.TotalLines, force: true);
-            return accumulator.Build(LogParseStatus.Canceled);
+            var summary = lineParser.BuildSummary(LogParseStatus.Canceled);
+            reporter.Report(stream.Position, summary.TotalLines, force: true);
+            return summary;
         }
     }
 }

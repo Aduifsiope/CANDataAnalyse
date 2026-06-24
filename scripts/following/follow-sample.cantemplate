@@ -1,0 +1,23 @@
+{
+  "Name": "Follow Sample UTF8 Single Data",
+  "Encoding": "Utf8",
+  "Delimiter": ",",
+  "HeaderRowCount": 1,
+  "Columns": {
+    "Timestamp": 3,
+    "CanId": 4,
+    "Dlc": 7,
+    "Data": 8,
+    "DataColumns": null,
+    "Channel": null,
+    "Direction": 2,
+    "FrameFormat": 5,
+    "FrameKind": 6
+  },
+  "TimestampFormat": "TimeOfDayIgnoreTrailingSegment",
+  "CanIdFormat": "Hexadecimal",
+  "DlcFormat": "DecimalOrHexadecimal",
+  "DataFormat": "SingleColumnHexBytes",
+  "TimeUnit": "Seconds",
+  "TimestampPattern": null
+}

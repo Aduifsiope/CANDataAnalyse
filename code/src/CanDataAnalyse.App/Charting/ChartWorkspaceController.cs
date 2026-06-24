@@ -1,3 +1,4 @@
+using System.Globalization;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
 using ScottPlot;
@@ -144,7 +145,10 @@ public sealed class ChartWorkspaceController
         }
     }
 
-    public ChartRenderSnapshot BuildSnapshot(ChartWorkspaceViewport viewport)
+    public ChartRenderSnapshot BuildSnapshot(
+        ChartWorkspaceViewport viewport,
+        bool fitAutoYAxisToViewport = false,
+        bool overrideManualYAxisRanges = false)
     {
         ArgumentNullException.ThrowIfNull(viewport);
 
@@ -168,7 +172,11 @@ public sealed class ChartWorkspaceController
             HasInconsistentUnits(visibleSources),
             result.Series.ToDictionary(
                 series => series.Source.Key,
-                series => GetYAxisRange(series.Source.Key)),
+                series => GetYAxisRangeForSnapshot(
+                    series.Source,
+                    viewport,
+                    fitAutoYAxisToViewport,
+                    overrideManualYAxisRanges)),
             _visibleYAxisKeys.Where(key => result.Series.Any(series => series.Source.Key == key)));
     }
 
@@ -222,10 +230,41 @@ public sealed class ChartWorkspaceController
         return new ChartWorkspaceViewport(start, end, pixelWidth);
     }
 
+    public ChartWorkspaceViewport GetFollowLatestViewport(
+        TimeSpan? window,
+        int pixelWidth)
+    {
+        var full = GetFullTimeViewport(pixelWidth);
+        if (window is null)
+        {
+            return full;
+        }
+
+        var duration = Math.Max(0, window.Value.TotalSeconds);
+        if (duration <= 0 || full.EndSeconds - full.StartSeconds <= duration)
+        {
+            return full;
+        }
+
+        return new ChartWorkspaceViewport(
+            full.EndSeconds - duration,
+            full.EndSeconds,
+            pixelWidth);
+    }
+
     public IReadOnlyList<ChartCursorSample> GetCursorSamples(double timestampSeconds)
     {
         return GetVisibleSources()
             .Select(source => _builder.FindNearestSample(source, timestampSeconds))
+            .Where(sample => sample is not null)
+            .Select(sample => sample!)
+            .ToArray();
+    }
+
+    public IReadOnlyList<ChartCursorSample> GetLatestSamples()
+    {
+        return GetVisibleSources()
+            .Select(CreateLatestSample)
             .Where(sample => sample is not null)
             .Select(sample => sample!)
             .ToArray();
@@ -355,6 +394,32 @@ public sealed class ChartWorkspaceController
             nameof(key));
     }
 
+    private ChartYAxisRange GetYAxisRangeForSnapshot(
+        ChartSeriesSource source,
+        ChartWorkspaceViewport viewport,
+        bool fitAutoYAxisToViewport,
+        bool overrideManualYAxisRanges)
+    {
+        if (_yRangesByKey.TryGetValue(source.Key, out var storedRange) &&
+            storedRange.Mode == ChartYAxisRangeMode.Manual &&
+            !overrideManualYAxisRanges)
+        {
+            return storedRange;
+        }
+
+        if (fitAutoYAxisToViewport)
+        {
+            return CalculateRange(
+                    source,
+                    (timestamp, _) =>
+                        timestamp >= viewport.StartSeconds &&
+                        timestamp <= viewport.EndSeconds) ??
+                CalculateFullAutoRange(source);
+        }
+
+        return CalculateFullAutoRange(source);
+    }
+
     private void EnsureKnownKey(ChartSeriesKey key)
     {
         _ = GetSource(key);
@@ -413,6 +478,59 @@ public sealed class ChartWorkspaceController
             .Distinct(StringComparer.Ordinal)
             .Take(2)
             .Count() > 1;
+    }
+
+    private static ChartCursorSample? CreateLatestSample(ChartSeriesSource source)
+    {
+        if (source.ValidationDiagnostic is not null ||
+            source.Series.Timestamps.Count == 0 ||
+            source.Series.Values.Count == 0)
+        {
+            return null;
+        }
+
+        var sampleIndex = source.Series.Timestamps.Count - 1;
+        var timestamp = source.Series.Timestamps[sampleIndex];
+        var value = source.Series.Values[sampleIndex];
+        if (!double.IsFinite(timestamp) || !double.IsFinite(value))
+        {
+            return null;
+        }
+
+        return new ChartCursorSample(
+            source,
+            timestamp,
+            value,
+            ChartTimeFormatter.Format(timestamp),
+            value.ToString("0.###", CultureInfo.InvariantCulture),
+            TryGetEnumText(source, sampleIndex, value));
+    }
+
+    private static string? TryGetEnumText(
+        ChartSeriesSource source,
+        int sampleIndex,
+        double value)
+    {
+        if (source.Series.RawValues is { } rawValues)
+        {
+            return rawValues[sampleIndex] is { } decodedRawValue
+                ? source.ValueDescriptions
+                    .FirstOrDefault(description => description.RawValue == decodedRawValue)
+                    ?.Text
+                : null;
+        }
+
+        if (value < long.MinValue ||
+            value > long.MaxValue ||
+            value != Math.Truncate(value))
+        {
+            return null;
+        }
+
+        var rawValue = (long)value;
+        return source.ValueDescriptions
+            .FirstOrDefault(description => description.RawValue == rawValue)
+            ?.Text;
     }
 
     private static string FormatStatistics(ChartSeriesStatistics statistics)

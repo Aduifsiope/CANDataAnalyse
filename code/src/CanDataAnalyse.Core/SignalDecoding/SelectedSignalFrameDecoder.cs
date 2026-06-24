@@ -14,6 +14,8 @@ public sealed class SelectedSignalFrameDecoder
     private long _totalFrames;
     private long _unknownFrameCount;
     private long _decodeFailureCount;
+    private double? _earliestDecodedTimestampSeconds;
+    private double? _latestDecodedTimestampSeconds;
 
     public SelectedSignalFrameDecoder(
         CanDatabase database,
@@ -85,17 +87,19 @@ public sealed class SelectedSignalFrameDecoder
             series.Timestamps.Add(frame.TimestampSeconds);
             series.Values.Add(decoded.PhysicalValue.Value);
             series.RawValues.Add(decoded.RawValue);
+            _earliestDecodedTimestampSeconds = _earliestDecodedTimestampSeconds.HasValue
+                ? Math.Min(_earliestDecodedTimestampSeconds.Value, frame.TimestampSeconds)
+                : frame.TimestampSeconds;
+            _latestDecodedTimestampSeconds = _latestDecodedTimestampSeconds.HasValue
+                ? Math.Max(_latestDecodedTimestampSeconds.Value, frame.TimestampSeconds)
+                : frame.TimestampSeconds;
         }
     }
 
-    public SignalDecodingResult BuildResult()
+    public SignalDecodingResult BuildResult(double? startSeconds = null)
     {
         var snapshots = _series
-            .Select(series => new SignalTimeSeries(
-                series.Selection,
-                series.Timestamps,
-                series.Values,
-                series.RawValues))
+            .Select(series => CreateSnapshot(series, startSeconds))
             .ToArray();
         var missing = snapshots
             .Where(series => series.Values.Count == 0)
@@ -112,6 +116,26 @@ public sealed class SelectedSignalFrameDecoder
         return new SignalDecodingResult(snapshots, summary);
     }
 
+    public double? GetFollowWindowStart(TimeSpan? window)
+    {
+        if (window is null ||
+            !_earliestDecodedTimestampSeconds.HasValue ||
+            !_latestDecodedTimestampSeconds.HasValue)
+        {
+            return null;
+        }
+
+        var duration = window.Value.TotalSeconds;
+        if (duration <= 0 ||
+            _latestDecodedTimestampSeconds.Value -
+            _earliestDecodedTimestampSeconds.Value <= duration)
+        {
+            return null;
+        }
+
+        return _latestDecodedTimestampSeconds.Value - duration;
+    }
+
     private SeriesAccumulator CreateAccumulator(SelectedSignal selection)
     {
         var key = new MessageKey(selection.MessageId, selection.MessageFormat);
@@ -123,6 +147,41 @@ public sealed class SelectedSignalFrameDecoder
         }
 
         return new SeriesAccumulator(selection, definition);
+    }
+
+    private static SignalTimeSeries CreateSnapshot(
+        SeriesAccumulator series,
+        double? startSeconds)
+    {
+        if (!startSeconds.HasValue)
+        {
+            return new SignalTimeSeries(
+                series.Selection,
+                series.Timestamps,
+                series.Values,
+                series.RawValues);
+        }
+
+        var timestamps = new List<double>();
+        var values = new List<double>();
+        var rawValues = new List<long?>();
+        for (var index = 0; index < series.Timestamps.Count; index++)
+        {
+            if (series.Timestamps[index] < startSeconds.Value)
+            {
+                continue;
+            }
+
+            timestamps.Add(series.Timestamps[index]);
+            values.Add(series.Values[index]);
+            rawValues.Add(series.RawValues[index]);
+        }
+
+        return new SignalTimeSeries(
+            series.Selection,
+            timestamps,
+            values,
+            rawValues);
     }
 
     private readonly record struct MessageKey(uint Id, CanFrameFormat Format);

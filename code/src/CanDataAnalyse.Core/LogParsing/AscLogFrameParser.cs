@@ -14,7 +14,7 @@ public sealed class AscLogFrameParser : ILogFrameParser
     {
         ValidateArguments(request, frameConsumer);
 
-        var accumulator = new LogParseAccumulator();
+        var lineParser = new AscIncrementalLogLineParser();
         await using var stream = new FileStream(
             request.FilePath,
             FileMode.Open,
@@ -37,31 +37,24 @@ public sealed class AscLogFrameParser : ILogFrameParser
             while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                accumulator.CountLine();
-                await ParseLineAsync(line, accumulator, frameConsumer, cancellationToken);
-                reporter.Report(stream.Position, accumulator.TotalLines);
+                var result = lineParser.ParseLine(line);
+                if (result.Frame is not null)
+                {
+                    await frameConsumer(result.Frame, cancellationToken);
+                }
+
+                reporter.Report(stream.Position, lineParser.TotalLines);
             }
 
-            reporter.Report(stream.Length, accumulator.TotalLines, force: true);
-            return accumulator.Build(LogParseStatus.Completed);
+            var summary = lineParser.BuildSummary(LogParseStatus.Completed);
+            reporter.Report(stream.Length, summary.TotalLines, force: true);
+            return summary;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            reporter.Report(stream.Position, accumulator.TotalLines, force: true);
-            return accumulator.Build(LogParseStatus.Canceled);
-        }
-    }
-
-    private static async ValueTask ParseLineAsync(
-        string line,
-        LogParseAccumulator accumulator,
-        Func<CanFrame, CancellationToken, ValueTask> frameConsumer,
-        CancellationToken cancellationToken)
-    {
-        var frame = ParseLine(line, accumulator);
-        if (frame is not null)
-        {
-            await frameConsumer(frame, cancellationToken);
+            var summary = lineParser.BuildSummary(LogParseStatus.Canceled);
+            reporter.Report(stream.Position, summary.TotalLines, force: true);
+            return summary;
         }
     }
 

@@ -288,7 +288,6 @@
                                PreviewMouseMove="PlotControl_PreviewMouseMove"
                                MouseMove="PlotControl_MouseMove"
                                MouseLeave="PlotControl_MouseLeave"
-                               MouseWheel="PlotControl_MouseWheel"
                                MouseDoubleClick="PlotControl_MouseDoubleClick"
                                SizeChanged="PlotControl_SizeChanged" />
             <Canvas x:Name="SelectionCanvas"

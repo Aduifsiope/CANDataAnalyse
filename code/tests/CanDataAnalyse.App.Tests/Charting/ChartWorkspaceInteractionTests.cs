@@ -45,6 +45,71 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
+    public void LiveOverlayUpdatesExistingLoggerWithoutReplacingPlot()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(0x100, "Message", "Value", new[] { 1d, 2d })
+        });
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+
+        adapter.RenderLive(controller.BuildSnapshot(viewport), viewport);
+        var firstPlot = adapter.Plots.Single();
+        var firstLogger = firstPlot.GetPlottables<DataLogger>().Single();
+
+        controller.SetSources(new[]
+        {
+            Source(0x100, "Message", "Value", new[] { 1d, 2d, 3d })
+        });
+        adapter.RenderLive(controller.BuildSnapshot(viewport), viewport);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.Single(), Is.SameAs(firstPlot));
+            Assert.That(firstPlot.GetPlottables<DataLogger>().Single(), Is.SameAs(firstLogger));
+        });
+    }
+
+    [Test]
+    public void LiveStackedUpdatesExistingLoggersWithoutReplacingPlots()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetMode(ChartDisplayMode.StackedSignals);
+        controller.SetSources(new[]
+        {
+            Source(0x100, "MessageA", "ValueA", new[] { 1d, 2d }),
+            Source(0x101, "MessageB", "ValueB", new[] { 3d, 4d })
+        });
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+
+        adapter.RenderLive(controller.BuildSnapshot(viewport), viewport);
+        var firstPlots = adapter.Plots.ToArray();
+        var firstLoggers = firstPlots
+            .Select(plot => plot.GetPlottables<DataLogger>().Single())
+            .ToArray();
+
+        controller.SetSources(new[]
+        {
+            Source(0x100, "MessageA", "ValueA", new[] { 1d, 2d, 3d }),
+            Source(0x101, "MessageB", "ValueB", new[] { 3d, 4d, 5d })
+        });
+        adapter.RenderLive(controller.BuildSnapshot(viewport), viewport);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.ToArray(), Is.EqualTo(firstPlots));
+            Assert.That(
+                adapter.Plots
+                    .Select(plot => plot.GetPlottables<DataLogger>().Single())
+                    .ToArray(),
+                Is.EqualTo(firstLoggers));
+        });
+    }
+
+    [Test]
     public void StackedPlotsKeepDataRectsAndCursorAlignedAcrossYLabelWidths()
     {
         var controller = new ChartWorkspaceController();
@@ -86,7 +151,7 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
-    public void LeftButtonReleaseSchedulesViewportRefresh()
+    public void PlainLeftButtonReleaseDoesNotScheduleViewportRefresh()
     {
         var control = new ChartWorkspaceControl();
         typeof(ChartWorkspaceControl)
@@ -110,8 +175,62 @@ public sealed class ChartWorkspaceInteractionTests
             () => { },
             DispatcherPriority.Background);
 
-        Assert.That(timer.IsEnabled, Is.True);
+        Assert.That(timer.IsEnabled, Is.False);
         timer.Stop();
+    }
+
+    [Test]
+    public void DragGestureNotifiesViewportChangeBeforeMouseButtonRelease()
+    {
+        var control = new ChartWorkspaceControl();
+        typeof(ChartWorkspaceControl)
+            .GetField("_isLoaded", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(control, true);
+        typeof(ChartWorkspaceControl)
+            .GetField("_plotMouseDownPoint", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(control, new Point(0, 0));
+        var eventCount = 0;
+        control.UserViewportChanged += (_, _) => eventCount++;
+
+        var notified = (bool)typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "TryNotifyUserViewportDrag",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { new Point(8, 0) })!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(notified, Is.True);
+            Assert.That(eventCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void RightButtonDragGestureNotifiesViewportChangeBeforeButtonRelease()
+    {
+        var control = new ChartWorkspaceControl();
+        typeof(ChartWorkspaceControl)
+            .GetField("_isLoaded", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(control, true);
+        var eventCount = 0;
+        control.UserViewportChanged += (_, _) => eventCount++;
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "TrackUserPointerDown",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { new Point(0, 0) });
+        var notified = (bool)typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "TryNotifyUserViewportDrag",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { new Point(8, 0) })!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(notified, Is.True);
+            Assert.That(eventCount, Is.EqualTo(1));
+        });
     }
 
     [Test]
@@ -135,6 +254,27 @@ public sealed class ChartWorkspaceInteractionTests
             Assert.That(
                 ReadProperty(item, "StatisticsText")?.ToString(),
                 Does.Contain("点数: 1"));
+        });
+    }
+
+    [Test]
+    public void LiveSourcesUpdateSignalValuePanelToLatestSample()
+    {
+        var control = new ChartWorkspaceControl();
+
+        control.StartLiveSources(
+            new[]
+            {
+                Source(0x100, "Vehicle", "Speed", new[] { 10d, 12d })
+            },
+            TimeSpan.FromSeconds(60));
+
+        var item = GetSignalItemsControl(control).Items.Cast<object>().Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadProperty(item, "ValueText"), Is.EqualTo("12"));
+            Assert.That(ReadProperty(item, "TimeText"), Is.EqualTo("00:00:10.000"));
         });
     }
 

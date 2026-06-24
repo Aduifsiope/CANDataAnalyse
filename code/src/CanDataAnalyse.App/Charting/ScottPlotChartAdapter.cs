@@ -12,6 +12,7 @@ public sealed class ScottPlotChartAdapter
     private readonly WpfPlot _plotControl;
     private readonly Dictionary<Plot, ChartDisplaySeries?> _seriesByPlot = new();
     private readonly Dictionary<ChartSeriesKey, (Plot Plot, IYAxis Axis)> _overlayAxesBySeries = new();
+    private readonly Dictionary<ChartSeriesKey, DataLogger> _liveLoggersBySeries = new();
     private readonly Dictionary<Plot, Crosshair> _crosshairs = new();
     private readonly Dictionary<Plot, (VerticalLine CursorA, VerticalLine CursorB)> _measurementLines = new();
 
@@ -33,6 +34,7 @@ public sealed class ScottPlotChartAdapter
 
         _seriesByPlot.Clear();
         _overlayAxesBySeries.Clear();
+        _liveLoggersBySeries.Clear();
         _crosshairs.Clear();
         _measurementLines.Clear();
 
@@ -54,6 +56,46 @@ public sealed class ScottPlotChartAdapter
         else
         {
             RenderStacked(snapshot, viewport, preservedYRanges);
+        }
+
+        _plotControl.Refresh();
+    }
+
+    public void RenderLive(
+        ChartRenderSnapshot snapshot,
+        ChartWorkspaceViewport viewport,
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges = null)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(viewport);
+
+        if (snapshot.Series.Count == 0)
+        {
+            Render(snapshot, viewport, preservedYRanges);
+            return;
+        }
+
+        if (snapshot.Mode == ChartDisplayMode.Overlay)
+        {
+            if (CanUpdateLiveOverlay(snapshot))
+            {
+                UpdateLiveOverlay(snapshot, viewport, preservedYRanges);
+            }
+            else
+            {
+                RenderLiveOverlayFromScratch(snapshot, viewport, preservedYRanges);
+            }
+        }
+        else
+        {
+            if (CanUpdateLiveStacked(snapshot))
+            {
+                UpdateLiveStacked(snapshot, viewport, preservedYRanges);
+            }
+            else
+            {
+                RenderLiveStackedFromScratch(snapshot, viewport, preservedYRanges);
+            }
         }
 
         _plotControl.Refresh();
@@ -254,6 +296,94 @@ public sealed class ScottPlotChartAdapter
         _seriesByPlot.Add(plot, null);
     }
 
+    private void RenderLiveOverlayFromScratch(
+        ChartRenderSnapshot snapshot,
+        ChartWorkspaceViewport viewport,
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges)
+    {
+        _seriesByPlot.Clear();
+        _overlayAxesBySeries.Clear();
+        _liveLoggersBySeries.Clear();
+        _crosshairs.Clear();
+        _measurementLines.Clear();
+
+        var plot = new Plot();
+        ConfigurePlot(plot);
+        var yAxes = CreateOverlayAxes(plot, snapshot, preservedYRanges);
+        foreach (var series in snapshot.Series)
+        {
+            var logger = AddLiveSeries(
+                plot,
+                series,
+                yAxes[series.Source.Key]);
+            _liveLoggersBySeries.Add(series.Source.Key, logger);
+        }
+
+        plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
+        AddCrosshair(plot);
+        AddMeasurementLines(plot);
+        _plotControl.Reset(plot);
+        _seriesByPlot.Add(plot, null);
+    }
+
+    private void UpdateLiveOverlay(
+        ChartRenderSnapshot snapshot,
+        ChartWorkspaceViewport viewport,
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges)
+    {
+        foreach (var series in snapshot.Series)
+        {
+            if (!_liveLoggersBySeries.TryGetValue(series.Source.Key, out var logger) ||
+                !_overlayAxesBySeries.TryGetValue(series.Source.Key, out var axisEntry))
+            {
+                RenderLiveOverlayFromScratch(snapshot, viewport, preservedYRanges);
+                return;
+            }
+
+            FillLiveLogger(logger, series);
+            var range = ResolveYRange(series.Source.Key, snapshot, preservedYRanges);
+            axisEntry.Axis.Range.Set(range.Min, range.Max);
+        }
+
+        foreach (var plot in Plots)
+        {
+            plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
+        }
+    }
+
+    private bool CanUpdateLiveOverlay(ChartRenderSnapshot snapshot)
+    {
+        var snapshotKeys = snapshot.Series
+            .Select(series => series.Source.Key)
+            .ToHashSet();
+        return _seriesByPlot.Count == 1 &&
+            _seriesByPlot.Values.SingleOrDefault() is null &&
+            _liveLoggersBySeries.Keys.ToHashSet().SetEquals(snapshotKeys);
+    }
+
+    private bool CanUpdateLiveStacked(ChartRenderSnapshot snapshot)
+    {
+        if (_seriesByPlot.Count != snapshot.Series.Count)
+        {
+            return false;
+        }
+
+        var currentKeys = _seriesByPlot.Values
+            .Select(series => series?.Source.Key)
+            .ToArray();
+        if (currentKeys.Any(key => key is null))
+        {
+            return false;
+        }
+
+        return currentKeys
+            .Cast<ChartSeriesKey>()
+            .SequenceEqual(snapshot.Series.Select(series => series.Source.Key)) &&
+            _liveLoggersBySeries.Keys
+                .ToHashSet()
+                .SetEquals(snapshot.Series.Select(series => series.Source.Key));
+    }
+
     private void RenderStacked(
         ChartRenderSnapshot snapshot,
         ChartWorkspaceViewport viewport,
@@ -286,6 +416,80 @@ public sealed class ScottPlotChartAdapter
         }
 
         _plotControl.Multiplot.Layout = new ScottPlot.MultiplotLayouts.Rows();
+        _plotControl.Multiplot.SharedAxes.ShareX(plots);
+        ApplyMeasuredStackedLayout(plots, viewport.PixelWidth);
+    }
+
+    private void RenderLiveStackedFromScratch(
+        ChartRenderSnapshot snapshot,
+        ChartWorkspaceViewport viewport,
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges)
+    {
+        _seriesByPlot.Clear();
+        _overlayAxesBySeries.Clear();
+        _liveLoggersBySeries.Clear();
+        _crosshairs.Clear();
+        _measurementLines.Clear();
+
+        var plots = snapshot.Series.Select((series, index) =>
+        {
+            var plot = new Plot();
+            ConfigurePlot(plot);
+            plot.Title(false);
+            plot.Axes.Bottom.TickLabelStyle.IsVisible =
+                index == snapshot.Series.Count - 1;
+            var logger = AddLiveSeries(plot, series, plot.Axes.Left);
+            _liveLoggersBySeries.Add(series.Source.Key, logger);
+            plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
+            ApplyYRange(
+                plot,
+                ChartPlotKey.ForSeries(series.Source.Key),
+                new[] { series },
+                preservedYRanges);
+            AddCrosshair(plot);
+            AddMeasurementLines(plot);
+            _seriesByPlot.Add(plot, series);
+            return plot;
+        }).ToArray();
+
+        _plotControl.Reset(plots[0]);
+        for (var index = 1; index < plots.Length; index++)
+        {
+            _plotControl.Multiplot.Subplots.Add(plots[index]);
+        }
+
+        _plotControl.Multiplot.Layout = new ScottPlot.MultiplotLayouts.Rows();
+        _plotControl.Multiplot.SharedAxes.ShareX(plots);
+        ApplyMeasuredStackedLayout(plots, viewport.PixelWidth);
+    }
+
+    private void UpdateLiveStacked(
+        ChartRenderSnapshot snapshot,
+        ChartWorkspaceViewport viewport,
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges)
+    {
+        var plots = Plots.ToArray();
+        for (var index = 0; index < snapshot.Series.Count; index++)
+        {
+            var series = snapshot.Series[index];
+            if (!_liveLoggersBySeries.TryGetValue(series.Source.Key, out var logger))
+            {
+                RenderLiveStackedFromScratch(snapshot, viewport, preservedYRanges);
+                return;
+            }
+
+            var plot = plots[index];
+            FillLiveLogger(logger, series);
+            plot.Axes.Bottom.TickLabelStyle.IsVisible =
+                index == snapshot.Series.Count - 1;
+            plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
+            ApplyYRange(
+                plot,
+                ChartPlotKey.ForSeries(series.Source.Key),
+                new[] { series },
+                preservedYRanges);
+        }
+
         _plotControl.Multiplot.SharedAxes.ShareX(plots);
         ApplyMeasuredStackedLayout(plots, viewport.PixelWidth);
     }
@@ -425,6 +629,35 @@ public sealed class ScottPlotChartAdapter
             points.Axes.YAxis = yAxis;
             points.MarkerSize = 4;
             points.LineWidth = 0;
+        }
+    }
+
+    private static DataLogger AddLiveSeries(
+        Plot plot,
+        ChartDisplaySeries series,
+        IYAxis yAxis)
+    {
+        var color = ParseColor(series.Source.Series.Signal.Color);
+        var logger = plot.Add.DataLogger();
+        logger.Color = color;
+        logger.LineWidth = 1.5f;
+        logger.MarkerSize = 0;
+        logger.ConnectStyle = ConnectStyle.StepHorizontal;
+        logger.Axes.YAxis = yAxis;
+        FillLiveLogger(logger, series);
+        return logger;
+    }
+
+    private static void FillLiveLogger(
+        DataLogger logger,
+        ChartDisplaySeries series)
+    {
+        logger.Data.Clear();
+        for (var index = 0; index < series.LineTimesArray.Length; index++)
+        {
+            logger.Add(
+                series.LineTimesArray[index],
+                series.LineValuesArray[index]);
         }
     }
 

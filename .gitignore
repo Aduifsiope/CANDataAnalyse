@@ -3,6 +3,7 @@ bin/
 obj/
 out/
 publish/
+output/
 
 # Visual Studio / Rider / VS Code
 .vs/
@@ -12,6 +13,7 @@ publish/
 *.suo
 *.userosscache
 *.sln.docstates
+**/Properties/PublishProfiles/
 
 # Test and coverage outputs
 TestResults/
