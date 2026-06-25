@@ -1,4 +1,6 @@
+using System.Text;
 using CanDataAnalyse.Core.Charting;
+using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.SignalDecoding;
@@ -67,6 +69,46 @@ public sealed class LiveChartLogSeriesSessionTests
                 Assert.That(result.Sources.Single().Series.Values, Is.EqualTo(new[] { 10d }));
                 Assert.That(result.PendingTailText, Is.EqualTo("0.100000 1 100 Rx d 1"));
                 Assert.That(result.TailPosition, Is.EqualTo(new FileInfo(path).Length));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task Initial_load_does_not_decode_split_gbk_tail_text()
+    {
+        var template = new CsvTemplate(
+            "GBK follow",
+            CsvFileEncoding.Gbk,
+            ",",
+            HeaderRowCount: 0,
+            new CsvColumnMappings(Timestamp: 1, CanId: 2, Dlc: 3, Data: 4),
+            CsvTimestampFormat.RelativeNumber,
+            CsvCanIdFormat.Hexadecimal,
+            CsvDlcFormat.DecimalOrHexadecimal,
+            CsvDataFormat.SingleColumnHexBytes);
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var encoding = Encoding.GetEncoding("GBK");
+        var complete = encoding.GetBytes("0.000,100,1,0A\n");
+        var partial = encoding.GetBytes("方向");
+        var path = WriteBytes(complete.Concat(partial[..^1]).ToArray());
+        var database = Database(Signal("Speed", 0, 8));
+        try
+        {
+            var live = new LiveChartLogSeriesSession(
+                database,
+                new LogParseRequest(path, template),
+                new[] { Selected("Speed") });
+
+            var result = await live.LoadExistingAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.ParseSummary.DataFrames, Is.EqualTo(1));
+                Assert.That(result.PendingTailBytes, Is.Not.Empty);
             });
         }
         finally
@@ -172,6 +214,13 @@ public sealed class LiveChartLogSeriesSessionTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.asc");
         File.WriteAllText(path, content);
+        return path;
+    }
+
+    private static string WriteBytes(byte[] content)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.csv");
+        File.WriteAllBytes(path, content);
         return path;
     }
 

@@ -46,7 +46,20 @@ public sealed class LogTailReader
 
     public long Position { get; private set; }
 
-    public string PendingText => Decode(_pendingBytes);
+    public string PendingText
+    {
+        get
+        {
+            try
+            {
+                return Decode(_pendingBytes);
+            }
+            catch (DecoderFallbackException)
+            {
+                return string.Empty;
+            }
+        }
+    }
 
     public IReadOnlyList<byte> PendingBytes => Array.AsReadOnly(_pendingBytes);
 

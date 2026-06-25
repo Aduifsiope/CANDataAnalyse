@@ -365,7 +365,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         }
         catch (Exception exception) when (
             exception is InvalidOperationException or IOException or
-            UnauthorizedAccessException or ArgumentException or InvalidDataException)
+            UnauthorizedAccessException or ArgumentException or InvalidDataException or
+            DecoderFallbackException)
         {
             StopFollowSession(updateStatus: false);
             ShowBlockingError("无法开始实时跟随", exception.Message);
