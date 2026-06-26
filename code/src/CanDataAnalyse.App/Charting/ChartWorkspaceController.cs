@@ -153,31 +153,33 @@ public sealed class ChartWorkspaceController
         ArgumentNullException.ThrowIfNull(viewport);
 
         var visibleSources = GetVisibleSources().ToArray();
+        var displayViewport = GetDisplayDataViewport(visibleSources, viewport);
         var result = _builder.Build(
             visibleSources,
             new ChartViewport(
-                viewport.StartSeconds,
-                viewport.EndSeconds,
-                viewport.PixelWidth));
+                displayViewport.StartSeconds,
+                displayViewport.EndSeconds,
+                displayViewport.PixelWidth));
+        var displaySeriesArray = result.Series.ToArray();
         var plotCount = Mode == ChartDisplayMode.Overlay
-            ? result.Series.Count > 0 ? 1 : 0
-            : result.Series.Count;
+            ? displaySeriesArray.Length > 0 ? 1 : 0
+            : displaySeriesArray.Length;
 
         return new ChartRenderSnapshot(
             Mode,
-            result.Series,
+            displaySeriesArray,
             result.Diagnostics,
             plotCount,
             Mode == ChartDisplayMode.StackedSignals && plotCount > 1,
             HasInconsistentUnits(visibleSources),
-            result.Series.ToDictionary(
+            displaySeriesArray.ToDictionary(
                 series => series.Source.Key,
                 series => GetYAxisRangeForSnapshot(
                     series.Source,
                     viewport,
                     fitAutoYAxisToViewport,
                     overrideManualYAxisRanges)),
-            _visibleYAxisKeys.Where(key => result.Series.Any(series => series.Source.Key == key)));
+            _visibleYAxisKeys.Where(key => displaySeriesArray.Any(series => series.Source.Key == key)));
     }
 
     public ChartWorkspaceViewport GetResetViewport(int pixelWidth)
@@ -382,6 +384,31 @@ public sealed class ChartWorkspaceController
 
     private IEnumerable<ChartSeriesSource> GetVisibleSources() =>
         _sources.Where(source => IsVisible(source.Key));
+
+    private ChartWorkspaceViewport GetDisplayDataViewport(
+        IReadOnlyList<ChartSeriesSource> sources,
+        ChartWorkspaceViewport fallback)
+    {
+        var validSources = sources
+            .Where(source => _builder.ValidateSource(source) is null)
+            .ToArray();
+        if (validSources.Length == 0)
+        {
+            return fallback;
+        }
+
+        var start = validSources.Min(source => source.Series.Timestamps[0]);
+        var end = validSources.Max(source => source.Series.Timestamps[^1]);
+        if (end <= start)
+        {
+            end = start + 1;
+        }
+
+        var displayPixelWidth = Math.Max(
+            fallback.PixelWidth,
+            Math.Min(250_000, validSources.Max(source => source.Series.Timestamps.Count)));
+        return new ChartWorkspaceViewport(start, end, displayPixelWidth);
+    }
 
     private bool IsVisible(ChartSeriesKey key) =>
         _visibilityByKey.TryGetValue(key, out var isVisible) && isVisible;

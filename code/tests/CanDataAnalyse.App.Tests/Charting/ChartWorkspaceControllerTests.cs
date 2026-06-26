@@ -191,6 +191,68 @@ public sealed class ChartWorkspaceControllerTests
     }
 
     [Test]
+    public void SnapshotKeepsFullSeriesDataWhenViewportIsNarrow()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(
+                "Speed",
+                "km/h",
+                new[] { 0d, 10d, 20d, 30d },
+                new[] { 0d, 10d, 20d, 30d })
+        });
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(12, 18, 800));
+
+        Assert.That(
+            snapshot.Series.Single().RealTimes,
+            Is.EqualTo(new[] { 0d, 10d, 20d, 30d }));
+    }
+
+    [Test]
+    public void SnapshotKeepsDenseSeriesDataForScottPlotRendering()
+    {
+        var timestamps = Enumerable.Range(0, 1_000)
+            .Select(index => (double)index)
+            .ToArray();
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(
+                "Speed",
+                "km/h",
+                timestamps,
+                timestamps)
+        });
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(400, 410, 100));
+
+        Assert.That(snapshot.Series.Single().RealTimes, Has.Count.EqualTo(1_000));
+    }
+
+    [Test]
+    public void SnapshotDoesNotExpandDenseSeriesIntoSyntheticStepPoints()
+    {
+        var timestamps = Enumerable.Range(0, 100_000)
+            .Select(index => (double)index)
+            .ToArray();
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(
+                "Speed",
+                "km/h",
+                timestamps,
+                timestamps)
+        });
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 100_000, 800));
+
+        Assert.That(snapshot.Series.Single().LineTimes, Has.Count.EqualTo(100_000));
+    }
+
+    [Test]
     public void LatestSamplesUseLatestVisibleRealPoint()
     {
         var controller = new ChartWorkspaceController();

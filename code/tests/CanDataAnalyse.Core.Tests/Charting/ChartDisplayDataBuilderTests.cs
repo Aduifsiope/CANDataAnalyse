@@ -252,12 +252,27 @@ public sealed class ChartDisplayDataBuilderTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Series[0].LineTimes, Is.EqualTo(
-                new[] { 0d, nextTime, nextTime }));
+                new[] { 0d, nextTime }));
             Assert.That(result.Series[0].LineValues, Is.EqualTo(
-                new[] { 10d, 10d, 20d }));
+                new[] { 10d, 20d }));
             Assert.That(result.Series[0].RealTimes, Is.EqualTo(
                 new[] { 0d, nextTime }));
         });
+    }
+
+    [Test]
+    public void DenseUngappedSeriesDoesNotExpandIntoSyntheticStepPoints()
+    {
+        var timestamps = Enumerable.Range(0, 100_000)
+            .Select(index => (double)index)
+            .ToArray();
+        var source = Source("Dense", timestamps, timestamps);
+
+        var result = new ChartDisplayDataBuilder().Build(
+            new[] { source },
+            new ChartViewport(0, timestamps[^1], timestamps.Length));
+
+        Assert.That(result.Series.Single().LineTimes, Has.Count.EqualTo(timestamps.Length));
     }
 
     [Test]

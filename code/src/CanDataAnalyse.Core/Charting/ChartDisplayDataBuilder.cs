@@ -200,7 +200,7 @@ public sealed class ChartDisplayDataBuilder
         IReadOnlyList<double> values,
         IReadOnlyList<int> displayIndexes)
     {
-        var estimatedLinePointCount = Math.Max(1, Math.Min(displayIndexes.Count * 4, displayIndexes.Count + 4_096));
+        var estimatedLinePointCount = Math.Max(1, Math.Min(displayIndexes.Count * 2, displayIndexes.Count + 4_096));
         var lineTimes = new List<double>(estimatedLinePointCount) { timestamps[displayIndexes[0]] };
         var lineValues = new List<double>(estimatedLinePointCount) { values[displayIndexes[0]] };
 
@@ -211,12 +211,12 @@ public sealed class ChartDisplayDataBuilder
             var gap = FindGapEnvelope(timestamps, previousIndex, currentIndex);
             if (gap is not null)
             {
-                AppendHoldTransition(
+                AppendRawSamples(
                     lineTimes,
                     lineValues,
                     timestamps,
                     values,
-                    previousIndex,
+                    previousIndex + 1,
                     gap.Value.PreviousIndex);
                 lineTimes.Add(timestamps[gap.Value.PreviousIndex] + MaximumHoldSeconds);
                 lineValues.Add(values[gap.Value.PreviousIndex]);
@@ -224,22 +224,22 @@ public sealed class ChartDisplayDataBuilder
                 lineValues.Add(double.NaN);
                 lineTimes.Add(timestamps[gap.Value.NextIndex]);
                 lineValues.Add(values[gap.Value.NextIndex]);
-                AppendHoldTransition(
+                AppendRawSamples(
                     lineTimes,
                     lineValues,
                     timestamps,
                     values,
-                    gap.Value.NextIndex,
+                    gap.Value.NextIndex + 1,
                     currentIndex);
                 continue;
             }
 
-            AppendHoldTransition(
+            AppendRawSamples(
                 lineTimes,
                 lineValues,
                 timestamps,
                 values,
-                previousIndex,
+                previousIndex + 1,
                 currentIndex);
         }
 
@@ -248,23 +248,19 @@ public sealed class ChartDisplayDataBuilder
             lineValues.ToArray());
     }
 
-    private static void AppendHoldTransition(
+    private static void AppendRawSamples(
         ICollection<double> lineTimes,
         ICollection<double> lineValues,
         IReadOnlyList<double> timestamps,
         IReadOnlyList<double> values,
-        int previousIndex,
-        int currentIndex)
+        int startIndex,
+        int endIndex)
     {
-        if (previousIndex == currentIndex)
+        for (var index = startIndex; index <= endIndex; index++)
         {
-            return;
+            lineTimes.Add(timestamps[index]);
+            lineValues.Add(values[index]);
         }
-
-        lineTimes.Add(timestamps[currentIndex]);
-        lineValues.Add(values[previousIndex]);
-        lineTimes.Add(timestamps[currentIndex]);
-        lineValues.Add(values[currentIndex]);
     }
 
     private static GapEnvelope? FindGapEnvelope(

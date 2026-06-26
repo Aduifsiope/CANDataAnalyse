@@ -56,5 +56,5 @@ public sealed record ChartDisplaySeries
 
     public IReadOnlyList<double> RealValues { get; }
 
-    public bool ShowMarkers { get; }
+    public bool ShowMarkers { get; init; }
 }

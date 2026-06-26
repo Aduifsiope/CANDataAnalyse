@@ -358,8 +358,13 @@ public partial class ChartWorkspaceControl : UserControl
         ResetView_Click(sender, e);
     }
 
-    private void PlotControl_MouseWheel(object sender, MouseWheelEventArgs e) =>
-        ScheduleViewportRefresh(userInitiated: true);
+    private void PlotControl_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        UserViewportChanged?.Invoke(this, EventArgs.Empty);
+        Dispatcher.BeginInvoke(
+            UpdateMarkerVisibilityForCurrentViewport,
+            DispatcherPriority.Background);
+    }
 
     private void PlotControl_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ScheduleViewportRefresh(userInitiated: false);
@@ -452,7 +457,8 @@ public partial class ChartWorkspaceControl : UserControl
                 Math.Min(start.Y, end.Y),
                 Math.Max(start.Y, end.Y));
             _adapter.SetRange(_selectionPlot, range);
-            ScheduleViewportRefresh(userInitiated: true);
+            UpdateMarkerVisibilityForCurrentViewport();
+            UserViewportChanged?.Invoke(this, EventArgs.Empty);
         }
 
         _selectionPlot = null;
@@ -487,12 +493,16 @@ public partial class ChartWorkspaceControl : UserControl
                 var endPoint = e.GetPosition(PlotControl);
                 var startPoint = _plotMouseDownPoint;
                 _plotMouseDownPoint = null;
-                if (startPoint.HasValue &&
-                    !_hasReportedViewportChangeForCurrentDrag &&
+                var moved = startPoint.HasValue &&
                     (Math.Abs(endPoint.X - startPoint.Value.X) >= 4 ||
-                     Math.Abs(endPoint.Y - startPoint.Value.Y) >= 4))
+                     Math.Abs(endPoint.Y - startPoint.Value.Y) >= 4);
+                if (moved)
                 {
-                    ScheduleViewportRefresh(userInitiated: true);
+                    UpdateMarkerVisibilityForCurrentViewport();
+                    if (!_hasReportedViewportChangeForCurrentDrag)
+                    {
+                        UserViewportChanged?.Invoke(this, EventArgs.Empty);
+                    }
                 }
             },
             DispatcherPriority.Background);
@@ -560,6 +570,17 @@ public partial class ChartWorkspaceControl : UserControl
         _hasReportedViewportChangeForCurrentDrag = true;
         UserViewportChanged?.Invoke(this, EventArgs.Empty);
         return true;
+    }
+
+    private void UpdateMarkerVisibilityForCurrentViewport()
+    {
+        if (_adapter is null)
+        {
+            return;
+        }
+
+        _adapter.UpdateMarkerVisibility(
+            _adapter.GetCurrentViewport(GetPixelWidth()));
     }
 
     private void TrackUserPointerDown(Point point)

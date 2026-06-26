@@ -116,6 +116,11 @@
                         Padding="12,4"
                         IsEnabled="False"
                         Click="ExportPng_Click" />
+                <Button x:Name="ExportExcelButton"
+                        Content="导出 Excel"
+                        Padding="12,4"
+                        IsEnabled="False"
+                        Click="ExportExcel_Click" />
                 <Separator />
                 <Button x:Name="StartFollowButton"
                         Content="开始跟随"

@@ -106,7 +106,7 @@ public sealed class MainWorkspaceControllerTests
     }
 
     [Test]
-    public void ClearingSearchExpandsOnlyMessagesContainingSelectedSignals()
+    public void ClearingSearchExpandsSelectedMessagesWithoutCollapsingUserExpandedMessages()
     {
         var controller = new MainWorkspaceController();
         controller.LoadDatabase("sample.dbc", SuccessfulResult());
@@ -118,12 +118,30 @@ public sealed class MainWorkspaceControllerTests
         Assert.Multiple(() =>
         {
             Assert.That(controller.VisibleMessages, Has.Count.EqualTo(2));
-            Assert.That(controller.Messages[0].IsExpanded, Is.False);
+            Assert.That(controller.Messages[0].IsExpanded, Is.True);
             Assert.That(controller.Messages[1].IsExpanded, Is.True);
             Assert.That(
                 controller.Messages.SelectMany(message => message.Signals)
                     .Any(signal => signal.IsSearchMatch),
                 Is.False);
+        });
+    }
+
+    [Test]
+    public void SelectingAnotherSignalDoesNotCollapseUserExpandedUnselectedMessages()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].IsExpanded = true;
+
+        controller.Messages[1].Signals[0].IsSelected = true;
+        controller.NotifySignalSelectionChanged();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.Messages[0].Signals.Any(signal => signal.IsSelected), Is.False);
+            Assert.That(controller.Messages[0].IsExpanded, Is.True);
+            Assert.That(controller.Messages[1].IsExpanded, Is.True);
         });
     }
 

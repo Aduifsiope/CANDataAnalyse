@@ -73,6 +73,47 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
+    public void LiveOverlayRefillsLoggerWhenFollowWindowSlidesWithSamePointCount()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(0x100, "Message", "Value", new[] { 1d, 2d, 3d }, new[] { 1d, 2d, 3d })
+        });
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+
+        adapter.RenderLive(
+            controller.BuildSnapshot(new ChartWorkspaceViewport(0, 10, 800)),
+            new ChartWorkspaceViewport(0, 10, 800));
+        var firstPlot = adapter.Plots.Single();
+        var logger = firstPlot.GetPlottables<DataLogger>().Single();
+
+        controller.SetSources(new[]
+        {
+            Source(0x100, "Message", "Value", new[] { 2d, 3d, 4d }, new[] { 2d, 3d, 4d })
+        });
+        adapter.RenderLive(
+            controller.BuildSnapshot(new ChartWorkspaceViewport(0, 10, 800)),
+            new ChartWorkspaceViewport(0, 10, 800));
+
+        var stateBySeries = (System.Collections.IDictionary)typeof(ScottPlotChartAdapter)
+            .GetField(
+                "_liveStateBySeries",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(adapter)!;
+        var state = stateBySeries.Values.Cast<object>().Single();
+        var firstTimestamp = (double)state.GetType()
+            .GetProperty("FirstTimestamp")!
+            .GetValue(state)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstPlot.GetPlottables<DataLogger>().Single(), Is.SameAs(logger));
+            Assert.That(firstTimestamp, Is.EqualTo(2d));
+        });
+    }
+
+    [Test]
     public void LiveStackedUpdatesExistingLoggersWithoutReplacingPlots()
     {
         var controller = new ChartWorkspaceController();
@@ -177,6 +218,62 @@ public sealed class ChartWorkspaceInteractionTests
 
         Assert.That(timer.IsEnabled, Is.False);
         timer.Stop();
+    }
+
+    [Test]
+    public void AdapterCanToggleRealPointMarkersWithoutRebuildingPlot()
+    {
+        var plotControl = new WpfPlot();
+        var adapter = new ScottPlotChartAdapter(plotControl);
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(
+                0x100,
+                "Message",
+                "Signal",
+                Enumerable.Range(0, 100)
+                    .Select(index => (double)index)
+                    .ToArray())
+        });
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 99, 800));
+        adapter.Render(snapshot, new ChartWorkspaceViewport(0, 99, 800));
+        var plot = adapter.Plots.Single();
+        var marker = plot.GetPlottables<Scatter>().Single(plottable => plottable.MarkerSize > 0);
+        Assert.That(marker.IsVisible, Is.False);
+
+        adapter.UpdateMarkerVisibility(new ChartWorkspaceViewport(10, 12, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(marker.IsVisible, Is.True);
+            Assert.That(plot.GetPlottables<Scatter>().Single(plottable => plottable.MarkerSize > 0), Is.SameAs(marker));
+        });
+    }
+
+    [Test]
+    public void MarkerUsesSameYAxisAsDedicatedSeriesAxis()
+    {
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(0x100, "MessageA", "A", new[] { 1d, 2d }),
+            Source(0x101, "MessageB", "B", new[] { 3d, 4d })
+        });
+        var second = controller.LegendItems.Single(item => item.SignalName == "B");
+        Assert.That(controller.ToggleDedicatedYAxis(second.Key), Is.True);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        var plot = adapter.Plots.Single();
+        var markerAxes = plot.GetPlottables<Scatter>()
+            .Where(plottable => plottable.MarkerSize > 0)
+            .Select(plottable => plottable.Axes.YAxis)
+            .Distinct()
+            .ToArray();
+
+        Assert.That(markerAxes, Has.Length.EqualTo(2));
     }
 
     [Test]
@@ -797,6 +894,21 @@ public sealed class ChartWorkspaceInteractionTests
         string signalName,
         IReadOnlyList<double> values)
     {
+        var timestamps = values.Count == 1
+            ? new[] { 0d }
+            : Enumerable.Range(0, values.Count)
+                .Select(index => index * 10d / (values.Count - 1))
+                .ToArray();
+        return Source(messageId, messageName, signalName, timestamps, values);
+    }
+
+    private static ChartSeriesSource Source(
+        uint messageId,
+        string messageName,
+        string signalName,
+        IReadOnlyList<double> timestamps,
+        IReadOnlyList<double> values)
+    {
         var selected = new SelectedSignal(
             messageId,
             CanFrameFormat.Standard,
@@ -805,11 +917,6 @@ public sealed class ChartWorkspaceInteractionTests
             "state",
             "#2563EB",
             true);
-        var timestamps = values.Count == 1
-            ? new[] { 0d }
-            : Enumerable.Range(0, values.Count)
-                .Select(index => index * 10d / (values.Count - 1))
-                .ToArray();
         return new ChartSeriesSource(
             new SignalTimeSeries(selected, timestamps, values));
     }

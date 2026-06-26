@@ -279,6 +279,61 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         }
     }
 
+    private void ExportExcel_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isFollowing)
+        {
+            ShowBlockingError("无法导出 Excel", "请先停止实时跟随后再导出 Excel。");
+            RefreshExportAvailability();
+            return;
+        }
+
+        if (!_controller.HasGeneratedResult ||
+            _controller.GeneratedSources.Count == 0)
+        {
+            ShowBlockingError("无法导出 Excel", "当前没有可导出的解析数据。");
+            RefreshExportAvailability();
+            return;
+        }
+
+        var defaults = ExcelExportFileDefaults.Create(
+            _controller.LogPath,
+            DateTimeOffset.Now);
+        var dialog = new SaveFileDialog
+        {
+            Title = "导出解析数据 Excel",
+            Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
+            DefaultExt = ".xlsx",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = defaults.FileName
+        };
+        if (defaults.InitialDirectory is not null)
+        {
+            dialog.InitialDirectory = defaults.InitialDirectory;
+        }
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            new ExcelDataExporter().Export(
+                dialog.FileName,
+                _controller.GeneratedSources);
+            DiagnosticSummaryText.Text = $"Excel 已导出：{dialog.FileName}";
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or
+            ArgumentException or InvalidOperationException or
+            NotSupportedException)
+        {
+            ShowBlockingError("Excel 导出失败", exception.Message);
+        }
+    }
+
     private IDisposable SuspendFollowRenderingForExport()
     {
         var shouldRestartTimer = _followTimer?.IsEnabled == true;
@@ -571,6 +626,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void StopFollowSession(bool updateStatus)
     {
+        if (_isFollowing && _liveSession is not null)
+        {
+            _controller.SetGeneratedSources(
+                _liveSession.BuildCurrentResult(displayWindow: null).Sources);
+        }
+
         _followSessionRevision++;
         _followStartupCancellation?.Cancel();
         _followStartupCancellation = null;
@@ -1101,9 +1162,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 _controller.CsvTemplateMatch.Status == CsvTemplateMatchStatus.Passed);
     }
 
-    private void RefreshExportAvailability() =>
+    private void RefreshExportAvailability()
+    {
         ExportPngButton.IsEnabled =
             !_isGenerating && ChartWorkspace.HasVisibleSeries;
+        ExportExcelButton.IsEnabled =
+            !_isGenerating &&
+            !_isFollowing &&
+            _controller.HasGeneratedResult &&
+            _controller.GeneratedSources.Count > 0;
+    }
 
     private void RefreshFollowAvailability()
     {
@@ -1126,6 +1194,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         SignalPanelContent.IsEnabled = !_isGenerating && !_isFollowing;
         SignalPanelCollapsedRail.IsEnabled = !_isGenerating && !_isFollowing;
         RefreshFollowStateBadge(isPaused == true);
+        RefreshExportAvailability();
     }
 
     private void RefreshFollowStateBadge(bool isPaused)

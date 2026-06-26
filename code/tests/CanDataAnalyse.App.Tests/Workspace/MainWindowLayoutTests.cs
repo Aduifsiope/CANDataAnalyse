@@ -43,6 +43,9 @@ public sealed class MainWindowLayoutTests
                 GetField<Button>(window, "ExportPngButton").IsEnabled,
                 Is.False);
             Assert.That(
+                GetField<Button>(window, "ExportExcelButton").IsEnabled,
+                Is.False);
+            Assert.That(
                 typeof(MainWindow).GetField(
                     "SelectedSignalsList",
                     BindingFlags.Instance | BindingFlags.NonPublic),
@@ -83,6 +86,129 @@ public sealed class MainWindowLayoutTests
             Assert.That(disabledWhileGenerating, Is.True);
             Assert.That(reenabledAfterGeneration, Is.True);
             Assert.That(exportButton.IsEnabled, Is.False);
+        });
+    }
+
+    [Test]
+    public void ExcelExportButtonTracksGeneratedResultAndFollowState()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        var exportButton = GetField<Button>(window, "ExportExcelButton");
+
+        controller.SetGeneratedSources(new[] { Source() });
+        InvokePrivate(window, "RefreshExportAvailability");
+        var enabledWithGeneratedResult = exportButton.IsEnabled;
+
+        SetField(window, "_isFollowing", true);
+        InvokePrivate(window, "RefreshExportAvailability");
+        var disabledWhileFollowing = !exportButton.IsEnabled;
+
+        SetField(window, "_isFollowing", false);
+        typeof(MainWindow)
+            .GetMethod(
+                "SetGeneratingState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, new object[] { true });
+        var disabledWhileGenerating = !exportButton.IsEnabled;
+
+        typeof(MainWindow)
+            .GetMethod(
+                "SetGeneratingState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, new object[] { false });
+        controller.ClearGeneratedResult();
+        InvokePrivate(window, "RefreshExportAvailability");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(enabledWithGeneratedResult, Is.True);
+            Assert.That(disabledWhileFollowing, Is.True);
+            Assert.That(disabledWhileGenerating, Is.True);
+            Assert.That(exportButton.IsEnabled, Is.False);
+        });
+    }
+
+    [Test]
+    public void FollowAvailabilityRefreshAlsoDisablesExcelExport()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        controller.SetGeneratedSources(new[] { Source() });
+        InvokePrivate(window, "RefreshExportAvailability");
+        Assert.That(GetField<Button>(window, "ExportExcelButton").IsEnabled, Is.True);
+
+        SetField(window, "_isFollowing", true);
+        InvokePrivate(window, "RefreshFollowAvailability");
+
+        Assert.That(GetField<Button>(window, "ExportExcelButton").IsEnabled, Is.False);
+    }
+
+    [Test]
+    public void FollowWindowRenderDoesNotReplaceFullExportSources()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        var session = new LiveChartLogSeriesSession(
+            new CanDatabase(Array.Empty<CanMessageDefinition>()),
+            new LogParseRequest("sample.asc"),
+            Array.Empty<SelectedSignal>());
+        var fullSource = Source(
+            new[] { 0d, 60d, 120d },
+            new[] { 1d, 2d, 3d });
+        var windowedSource = Source(
+            new[] { 60d, 120d },
+            new[] { 2d, 3d });
+        var windowedResult = FollowResult(
+            totalLines: 120,
+            sources: new[] { windowedSource });
+
+        controller.SetGeneratedSources(new[] { fullSource });
+        SetField(window, "_isFollowing", true);
+        SetField(window, "_liveSession", session);
+        SetField(window, "_pendingFollowRenderResult", windowedResult);
+        SetField(window, "_pendingFollowRenderSession", session);
+        SetField(window, "_pendingFollowRenderWindow", TimeSpan.FromSeconds(60));
+        SetField(window, "_pendingFollowRenderLatestActive", true);
+
+        InvokePrivate(window, "FlushPendingFollowRender");
+
+        var exportedSeries = controller.GeneratedSources.Single().Series;
+        Assert.That(exportedSeries.Timestamps, Is.EqualTo(new[] { 0d, 60d, 120d }));
+    }
+
+    [Test]
+    public void StopFollowRestoresFullExportSourcesFromLiveSession()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        var session = new LiveChartLogSeriesSession(
+            FollowDatabase(),
+            new LogParseRequest("sample.asc"),
+            new[] { FollowSelectedSignal() });
+        session.AppendLines(new[]
+        {
+            "0.000000 1 100 Rx d 1 01",
+            "60.000000 1 100 Rx d 1 02",
+            "120.000000 1 100 Rx d 1 03"
+        });
+        controller.SetGeneratedSources(new[]
+        {
+            Source(
+                new[] { 60d, 120d },
+                new[] { 2d, 3d })
+        });
+        SetField(window, "_isFollowing", true);
+        SetField(window, "_liveSession", session);
+
+        InvokePrivate(window, "StopFollow_Click", window, new RoutedEventArgs());
+
+        var exportedSeries = controller.GeneratedSources.Single().Series;
+        Assert.Multiple(() =>
+        {
+            Assert.That(exportedSeries.Timestamps, Is.EqualTo(new[] { 0d, 60d, 120d }));
+            Assert.That(exportedSeries.Values, Is.EqualTo(new[] { 1d, 2d, 3d }));
+            Assert.That(GetField<Button>(window, "ExportExcelButton").IsEnabled, Is.True);
         });
     }
 
@@ -619,6 +745,15 @@ public sealed class MainWindowLayoutTests
 
     private static ChartSeriesSource Source()
     {
+        return Source(
+            new[] { 0d, 1d },
+            new[] { 1d, 2d });
+    }
+
+    private static ChartSeriesSource Source(
+        IReadOnlyList<double> timestamps,
+        IReadOnlyList<double> values)
+    {
         var signal = new SelectedSignal(
             0x100,
             CanFrameFormat.Standard,
@@ -630,13 +765,55 @@ public sealed class MainWindowLayoutTests
         return new ChartSeriesSource(
             new SignalTimeSeries(
                 signal,
-                new[] { 0d, 1d },
-                new[] { 1d, 2d }));
+                timestamps,
+                values));
     }
 
-    private static ChartLogSeriesLoadResult FollowResult(long totalLines) =>
+    private static CanDatabase FollowDatabase() =>
+        new(new[]
+        {
+            new CanMessageDefinition(
+                0x100,
+                CanFrameFormat.Standard,
+                "Message",
+                8,
+                "ECU",
+                new[]
+                {
+                    new CanSignalDefinition(
+                        "Signal",
+                        0,
+                        8,
+                        SignalByteOrder.Intel,
+                        false,
+                        1,
+                        0,
+                        0,
+                        255,
+                        string.Empty,
+                        Array.Empty<string>(),
+                        Array.Empty<CanValueDescription>())
+                })
+        });
+
+    private static SelectedSignal FollowSelectedSignal() =>
         new(
-            Array.Empty<ChartSeriesSource>(),
+            0x100,
+            CanFrameFormat.Standard,
+            "Message",
+            "Signal",
+            string.Empty,
+            "#2563EB",
+            true);
+
+    private static ChartLogSeriesLoadResult FollowResult(long totalLines) =>
+        FollowResult(totalLines, Array.Empty<ChartSeriesSource>());
+
+    private static ChartLogSeriesLoadResult FollowResult(
+        long totalLines,
+        IReadOnlyList<ChartSeriesSource> sources) =>
+        new(
+            sources,
             new LogParseSummary(
                 LogParseStatus.Completed,
                 totalLines,

@@ -146,7 +146,11 @@ public sealed class MainWorkspaceController
                 var hasSelectedSignal = message.Signals.Any(signal => signal.IsSelected);
                 message.IsVisible = !ShowOnlySelectedSignals || hasSelectedSignal;
                 message.IsSearchMatch = false;
-                message.IsExpanded = hasSelectedSignal;
+                if (hasSelectedSignal || ShowOnlySelectedSignals)
+                {
+                    message.IsExpanded = hasSelectedSignal;
+                }
+
                 foreach (var signal in message.Signals)
                 {
                     signal.IsVisible = !ShowOnlySelectedSignals || signal.IsSelected;

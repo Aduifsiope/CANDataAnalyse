@@ -9,10 +9,15 @@ namespace CanDataAnalyse.App.Charting;
 
 public sealed class ScottPlotChartAdapter
 {
+    private const int MarkerSpacingPixels = 12;
+    private const int MaximumMarkerCount = 150;
+
     private readonly WpfPlot _plotControl;
     private readonly Dictionary<Plot, ChartDisplaySeries?> _seriesByPlot = new();
     private readonly Dictionary<ChartSeriesKey, (Plot Plot, IYAxis Axis)> _overlayAxesBySeries = new();
     private readonly Dictionary<ChartSeriesKey, DataLogger> _liveLoggersBySeries = new();
+    private readonly Dictionary<ChartSeriesKey, LiveSeriesState> _liveStateBySeries = new();
+    private readonly Dictionary<ChartSeriesKey, MarkerSeries> _markerSeriesByKey = new();
     private readonly Dictionary<Plot, Crosshair> _crosshairs = new();
     private readonly Dictionary<Plot, (VerticalLine CursorA, VerticalLine CursorB)> _measurementLines = new();
 
@@ -35,6 +40,8 @@ public sealed class ScottPlotChartAdapter
         _seriesByPlot.Clear();
         _overlayAxesBySeries.Clear();
         _liveLoggersBySeries.Clear();
+        _liveStateBySeries.Clear();
+        _markerSeriesByKey.Clear();
         _crosshairs.Clear();
         _measurementLines.Clear();
 
@@ -58,7 +65,7 @@ public sealed class ScottPlotChartAdapter
             RenderStacked(snapshot, viewport, preservedYRanges);
         }
 
-        _plotControl.Refresh();
+        UpdateMarkerVisibility(viewport);
     }
 
     public void RenderLive(
@@ -157,6 +164,33 @@ public sealed class ScottPlotChartAdapter
         }
 
         plot.Axes.SetLimitsY(range.Bottom, range.Top);
+        _plotControl.Refresh();
+    }
+
+    public void UpdateMarkerVisibility(ChartWorkspaceViewport viewport)
+    {
+        ArgumentNullException.ThrowIfNull(viewport);
+
+        var markerThreshold = Math.Max(1, viewport.PixelWidth / MarkerSpacingPixels);
+        foreach (var markerSeries in _markerSeriesByKey.Values)
+        {
+            var visibleCount = CountInRange(
+                markerSeries.RealTimes,
+                viewport.StartSeconds,
+                viewport.EndSeconds);
+            var shouldShow = visibleCount > 0 &&
+                visibleCount <= markerThreshold &&
+                visibleCount <= MaximumMarkerCount;
+            markerSeries.Marker.IsVisible = shouldShow;
+            if (shouldShow)
+            {
+                FillMarkerPoints(
+                    markerSeries,
+                    viewport.StartSeconds,
+                    visibleCount);
+            }
+        }
+
         _plotControl.Refresh();
     }
 
@@ -283,10 +317,11 @@ public sealed class ScottPlotChartAdapter
         var yAxes = CreateOverlayAxes(plot, snapshot, preservedYRanges);
         foreach (var series in snapshot.Series)
         {
-            AddSeries(
+            var markerSeries = AddSeries(
                 plot,
                 series,
                 yAxes[series.Source.Key]);
+            _markerSeriesByKey[series.Source.Key] = markerSeries;
         }
 
         plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
@@ -304,6 +339,8 @@ public sealed class ScottPlotChartAdapter
         _seriesByPlot.Clear();
         _overlayAxesBySeries.Clear();
         _liveLoggersBySeries.Clear();
+        _liveStateBySeries.Clear();
+        _markerSeriesByKey.Clear();
         _crosshairs.Clear();
         _measurementLines.Clear();
 
@@ -317,6 +354,7 @@ public sealed class ScottPlotChartAdapter
                 series,
                 yAxes[series.Source.Key]);
             _liveLoggersBySeries.Add(series.Source.Key, logger);
+            _liveStateBySeries[series.Source.Key] = LiveSeriesState.From(series);
         }
 
         plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
@@ -340,7 +378,11 @@ public sealed class ScottPlotChartAdapter
                 return;
             }
 
-            FillLiveLogger(logger, series);
+            if (!AppendLiveLogger(logger, series, series.Source.Key))
+            {
+                RenderLiveOverlayFromScratch(snapshot, viewport, preservedYRanges);
+                return;
+            }
             var range = ResolveYRange(series.Source.Key, snapshot, preservedYRanges);
             axisEntry.Axis.Range.Set(range.Min, range.Max);
         }
@@ -396,7 +438,8 @@ public sealed class ScottPlotChartAdapter
             plot.Title(false);
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
-            AddSeries(plot, series, plot.Axes.Left);
+            var markerSeries = AddSeries(plot, series, plot.Axes.Left);
+            _markerSeriesByKey[series.Source.Key] = markerSeries;
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
             ApplyYRange(
                 plot,
@@ -428,6 +471,8 @@ public sealed class ScottPlotChartAdapter
         _seriesByPlot.Clear();
         _overlayAxesBySeries.Clear();
         _liveLoggersBySeries.Clear();
+        _liveStateBySeries.Clear();
+        _markerSeriesByKey.Clear();
         _crosshairs.Clear();
         _measurementLines.Clear();
 
@@ -440,6 +485,7 @@ public sealed class ScottPlotChartAdapter
                 index == snapshot.Series.Count - 1;
             var logger = AddLiveSeries(plot, series, plot.Axes.Left);
             _liveLoggersBySeries.Add(series.Source.Key, logger);
+            _liveStateBySeries[series.Source.Key] = LiveSeriesState.From(series);
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
             ApplyYRange(
                 plot,
@@ -479,7 +525,11 @@ public sealed class ScottPlotChartAdapter
             }
 
             var plot = plots[index];
-            FillLiveLogger(logger, series);
+            if (!AppendLiveLogger(logger, series, series.Source.Key))
+            {
+                RenderLiveStackedFromScratch(snapshot, viewport, preservedYRanges);
+                return;
+            }
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
@@ -605,31 +655,42 @@ public sealed class ScottPlotChartAdapter
         return new CoordinateRange(range.Minimum, range.Maximum);
     }
 
-    private static void AddSeries(
+    private static MarkerSeries AddSeries(
         Plot plot,
         ChartDisplaySeries series,
         IYAxis yAxis)
     {
         var color = ParseColor(series.Source.Series.Signal.Color);
-        var line = plot.Add.ScatterLine(
+        var line = plot.Add.SignalXY(
             series.LineTimesArray,
-            series.LineValuesArray,
-            color);
+            series.LineValuesArray);
         line.Axes.YAxis = yAxis;
         line.LineWidth = 1.5f;
         line.MarkerSize = 0;
+        line.Color = color;
+        line.ConnectStyle = ConnectStyle.StepHorizontal;
         line.LegendText = FormatSignalLabel(series.Source.Series.Signal);
 
-        if (series.ShowMarkers)
-        {
-            var points = plot.Add.ScatterPoints(
-                series.RealTimesArray,
-                series.RealValuesArray,
-                color);
-            points.Axes.YAxis = yAxis;
-            points.MarkerSize = 4;
-            points.LineWidth = 0;
-        }
+        var markerTimes = Enumerable.Range(0, MaximumMarkerCount)
+            .Select(index => (double)index)
+            .ToArray();
+        var markerValues = Enumerable.Repeat(double.NaN, MaximumMarkerCount)
+            .ToArray();
+        var marker = plot.Add.ScatterPoints(
+            markerTimes,
+            markerValues,
+            color);
+        marker.Axes.YAxis = yAxis;
+        marker.MarkerSize = 4;
+        marker.LineWidth = 0;
+        marker.IsVisible = false;
+
+        return new MarkerSeries(
+            marker,
+            markerTimes,
+            markerValues,
+            series.RealTimesArray,
+            series.RealValuesArray);
     }
 
     private static DataLogger AddLiveSeries(
@@ -660,6 +721,44 @@ public sealed class ScottPlotChartAdapter
                 series.LineValuesArray[index]);
         }
     }
+
+    private bool AppendLiveLogger(
+        DataLogger logger,
+        ChartDisplaySeries series,
+        ChartSeriesKey key)
+    {
+        var nextState = LiveSeriesState.From(series);
+        if (!_liveStateBySeries.TryGetValue(key, out var previousState))
+        {
+            FillLiveLogger(logger, series);
+            _liveStateBySeries[key] = nextState;
+            return true;
+        }
+
+        if (nextState.Count < previousState.Count ||
+            !SameTimestamp(nextState.FirstTimestamp, previousState.FirstTimestamp) ||
+            (nextState.Count > previousState.Count &&
+             series.LineTimesArray[previousState.Count] <= previousState.LastTimestamp))
+        {
+            FillLiveLogger(logger, series);
+            _liveStateBySeries[key] = nextState;
+            return true;
+        }
+
+        for (var index = previousState.Count; index < series.LineTimesArray.Length; index++)
+        {
+            logger.Add(
+                series.LineTimesArray[index],
+                series.LineValuesArray[index]);
+        }
+
+        _liveStateBySeries[key] = nextState;
+        return true;
+    }
+
+    private static bool SameTimestamp(double left, double right) =>
+        double.IsNaN(left) && double.IsNaN(right) ||
+        left.Equals(right);
 
     private void AddCrosshair(Plot plot)
     {
@@ -801,5 +900,119 @@ public sealed class ScottPlotChartAdapter
                 property.SetValue(target, color);
             }
         }
+    }
+
+    private static int CountInRange(double[] values, double start, double end)
+    {
+        if (values.Length == 0 || end < start)
+        {
+            return 0;
+        }
+
+        var first = LowerBound(values, start);
+        var lastExclusive = UpperBound(values, end);
+        return Math.Max(0, lastExclusive - first);
+    }
+
+    private static void FillMarkerPoints(
+        MarkerSeries markerSeries,
+        double start,
+        int visibleCount)
+    {
+        var first = LowerBound(markerSeries.RealTimes, start);
+        for (var index = 0; index < MaximumMarkerCount; index++)
+        {
+            if (index < visibleCount)
+            {
+                markerSeries.MarkerTimes[index] = markerSeries.RealTimes[first + index];
+                markerSeries.MarkerValues[index] = markerSeries.RealValues[first + index];
+            }
+            else
+            {
+                markerSeries.MarkerTimes[index] = index;
+                markerSeries.MarkerValues[index] = double.NaN;
+            }
+        }
+    }
+
+    private static int LowerBound(double[] values, double target)
+    {
+        var low = 0;
+        var high = values.Length;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (values[middle] < target)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+
+    private static int UpperBound(double[] values, double target)
+    {
+        var low = 0;
+        var high = values.Length;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (values[middle] <= target)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+
+    private sealed class MarkerSeries
+    {
+        public MarkerSeries(
+            Scatter marker,
+            double[] markerTimes,
+            double[] markerValues,
+            double[] realTimes,
+            double[] realValues)
+        {
+            Marker = marker;
+            MarkerTimes = markerTimes;
+            MarkerValues = markerValues;
+            RealTimes = realTimes;
+            RealValues = realValues;
+        }
+
+        public Scatter Marker { get; }
+
+        public double[] MarkerTimes { get; }
+
+        public double[] MarkerValues { get; }
+
+        public double[] RealTimes { get; }
+
+        public double[] RealValues { get; }
+    }
+
+    private readonly record struct LiveSeriesState(
+        int Count,
+        double FirstTimestamp,
+        double LastTimestamp)
+    {
+        public static LiveSeriesState From(ChartDisplaySeries series) =>
+            series.LineTimesArray.Length == 0
+                ? new LiveSeriesState(0, double.NaN, double.NaN)
+                : new LiveSeriesState(
+                    series.LineTimesArray.Length,
+                    series.LineTimesArray[0],
+                    series.LineTimesArray[^1]);
     }
 }
