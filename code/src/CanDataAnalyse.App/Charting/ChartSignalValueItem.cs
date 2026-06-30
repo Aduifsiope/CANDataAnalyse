@@ -16,8 +16,13 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
     private string _deltaYText = "--";
     private string _yAxisRangeText = "Y: 自动";
     private string _yAxisRangeModeText = "自动";
+    private double _lineWidth = 1.5d;
+    private string _lineWidthText = "1.5";
+    private double _lineWidthPreviewHeight = 1.5d;
     private bool _isManualYAxisRange;
     private bool _showYAxisButton = true;
+    private bool _isMeasurementVisible;
+    private bool _isMeasurementEnabled;
 
     public ChartSignalValueItem(ChartLegendItem legend)
     {
@@ -104,6 +109,24 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         private set => SetField(ref _yAxisRangeModeText, value);
     }
 
+    public double LineWidth
+    {
+        get => _lineWidth;
+        private set => SetField(ref _lineWidth, value);
+    }
+
+    public string LineWidthText
+    {
+        get => _lineWidthText;
+        private set => SetField(ref _lineWidthText, value);
+    }
+
+    public double LineWidthPreviewHeight
+    {
+        get => _lineWidthPreviewHeight;
+        private set => SetField(ref _lineWidthPreviewHeight, value);
+    }
+
     public bool IsManualYAxisRange
     {
         get => _isManualYAxisRange;
@@ -116,9 +139,16 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         private set => SetField(ref _showYAxisButton, value);
     }
 
+    public bool IsMeasurementVisible
+    {
+        get => _isMeasurementVisible;
+        private set => SetField(ref _isMeasurementVisible, value);
+    }
+
     public void ApplyLegend(ChartLegendItem legend)
     {
         IsVisible = legend.IsVisible;
+        UpdateMeasurementVisibility();
         if (!IsVisible)
         {
             ClearValue();
@@ -160,6 +190,19 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         ShowYAxisButton = isVisible;
     }
 
+    public void ApplyLineWidth(double lineWidth)
+    {
+        LineWidth = lineWidth;
+        LineWidthText = FormatValue(lineWidth);
+        LineWidthPreviewHeight = Math.Clamp(lineWidth, 1d, 6d);
+    }
+
+    public void SetMeasurementVisibility(bool isVisible)
+    {
+        _isMeasurementEnabled = isVisible;
+        UpdateMeasurementVisibility();
+    }
+
     public void ClearValue()
     {
         ValueText = "--";
@@ -179,6 +222,11 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         Math.Abs(value - Math.Round(value)) < 0.0005
             ? Math.Round(value).ToString("0")
             : value.ToString("0.###");
+
+    private void UpdateMeasurementVisibility()
+    {
+        IsMeasurementVisible = _isMeasurementEnabled && IsVisible;
+    }
 
     private void SetField<T>(
         ref T field,

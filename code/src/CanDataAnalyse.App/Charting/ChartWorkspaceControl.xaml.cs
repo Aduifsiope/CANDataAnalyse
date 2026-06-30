@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -28,11 +30,14 @@ public partial class ChartWorkspaceControl : UserControl
     private bool _isLoaded;
     private Point? _plotMouseDownPoint;
     private bool _hasReportedViewportChangeForCurrentDrag;
+    private bool _isDraggingMeasurementCursor;
     private ChartWorkspaceViewport? _lastRenderedViewport;
+    private Popup? _lineWidthPopup;
 
     public ChartWorkspaceControl()
     {
         InitializeComponent();
+        MeasurementCursorHelpText.Text = "拖动图表上的 A/B 手柄调整测量区间";
         SignalItemsControl.ItemsSource = _signalItems;
         _refreshTimer = new DispatcherTimer
         {
@@ -157,7 +162,7 @@ public partial class ChartWorkspaceControl : UserControl
         TimeSpan? window,
         bool followLatestActive)
     {
-        _controller.SetSources(sources);
+        _controller.SetSources(sources, resetLineWidths: false);
         RefreshSignalItems(resetValues: false);
         UpdateLatestValues();
         if (_adapter is null)
@@ -205,7 +210,8 @@ public partial class ChartWorkspaceControl : UserControl
                 .Where(item => item.IsVisible)
                 .Select(item => new PngExportLegendItem(
                     FormatExportLegendLabel(item),
-                    item.Color)));
+                    item.Color,
+                    _controller.GetLineWidth(item.Key))));
         var chartHeight = options.Height - legendLayout.Height;
         if (chartHeight <= 0)
         {
@@ -273,11 +279,19 @@ public partial class ChartWorkspaceControl : UserControl
         MeasurementCursorHelpText.Visibility = _measurementCursorEnabled
             ? Visibility.Visible
             : Visibility.Collapsed;
-        ClearMeasurementCursorValues(clearLatestHoverValue: false);
-        if (!_measurementCursorEnabled)
+        foreach (var item in _signalItems)
         {
-            _adapter?.HideMeasurementCursors();
+            item.SetMeasurementVisibility(_measurementCursorEnabled);
         }
+
+        if (_measurementCursorEnabled)
+        {
+            InitializeMeasurementCursors();
+            RefreshMeasurementCursorValues();
+            return;
+        }
+
+        ClearMeasurementCursorValues(clearLatestHoverValue: false);
     }
 
     private void SignalButton_Click(object sender, RoutedEventArgs e)
@@ -306,7 +320,11 @@ public partial class ChartWorkspaceControl : UserControl
     {
         _controller.ToggleVisibility(item.Key);
         RefreshSignalItems(resetValues: false);
-        ResetAndRender(preserveYRanges: false);
+        if (_signalItemsByKey.TryGetValue(item.Key, out var updatedItem))
+        {
+            _adapter?.SetSeriesVisibility(item.Key, updatedItem.IsVisible);
+        }
+
         ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -352,6 +370,142 @@ public partial class ChartWorkspaceControl : UserControl
             commitPreservedYAxisRangesWhenXUnchanged: false);
     }
 
+    private void ApplyLineWidth(ChartSignalValueItem item, double lineWidth)
+    {
+        try
+        {
+            _controller.SetLineWidth(item.Key, lineWidth);
+        }
+        catch (ArgumentException exception)
+        {
+            DiagnosticText.Text = exception.Message;
+            return;
+        }
+
+        DiagnosticText.Text = string.Empty;
+        item.ApplyLineWidth(_controller.GetLineWidth(item.Key));
+        if (_lineWidthPopup is not null)
+        {
+            _lineWidthPopup.IsOpen = false;
+        }
+
+        RenderCurrentViewport(preserveYRanges: true);
+    }
+
+    private void LineWidth_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ChartSignalValueItem item } button)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (_lineWidthPopup is not null)
+        {
+            _lineWidthPopup.IsOpen = false;
+        }
+
+        var input = new TextBox
+        {
+            Text = item.LineWidthText,
+            Width = 58,
+            Margin = new Thickness(0, 5, 6, 0)
+        };
+        var manualApply = new Button
+        {
+            Content = "应用",
+            Padding = new Thickness(8, 2, 8, 2),
+            Margin = new Thickness(0, 5, 0, 0)
+        };
+        manualApply.Click += (_, _) =>
+        {
+            if (TryParseLineWidth(input.Text, out var lineWidth))
+            {
+                ApplyLineWidth(item, lineWidth);
+            }
+            else
+            {
+                DiagnosticText.Text = "线宽必须是 0.5 到 6 之间的数字。";
+            }
+        };
+
+        var presetPanel = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal
+        };
+        foreach (var preset in new[] { 1d, 1.5d, 2d, 3d, 4d })
+        {
+            var presetButton = new Button
+            {
+                Content = preset.ToString("0.###", CultureInfo.InvariantCulture),
+                Padding = new Thickness(7, 2, 7, 2),
+                Margin = new Thickness(0, 0, 5, 0)
+            };
+            presetButton.Click += (_, _) => ApplyLineWidth(item, preset);
+            presetPanel.Children.Add(presetButton);
+        }
+
+        var manualPanel = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal
+        };
+        manualPanel.Children.Add(input);
+        manualPanel.Children.Add(manualApply);
+
+        var content = new Border
+        {
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(203, 213, 225)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(8),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "线宽",
+                        FontWeight = FontWeights.SemiBold,
+                        Margin = new Thickness(0, 0, 0, 6)
+                    },
+                    presetPanel,
+                    manualPanel
+                }
+            }
+        };
+
+        _lineWidthPopup = new Popup
+        {
+            PlacementTarget = button,
+            Placement = PlacementMode.Bottom,
+            AllowsTransparency = true,
+            StaysOpen = false,
+            Child = content
+        };
+        _lineWidthPopup.IsOpen = true;
+        input.Focus();
+        input.SelectAll();
+    }
+
+    private static bool TryParseLineWidth(string text, out double lineWidth)
+    {
+        if (double.TryParse(
+                text,
+                NumberStyles.Float,
+                CultureInfo.CurrentCulture,
+                out lineWidth))
+        {
+            return true;
+        }
+
+        return double.TryParse(
+            text,
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture,
+            out lineWidth);
+    }
+
     private void PlotControl_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
@@ -373,6 +527,20 @@ public partial class ChartWorkspaceControl : UserControl
         object sender,
         MouseButtonEventArgs e)
     {
+        if (_measurementCursorEnabled &&
+            (Keyboard.Modifiers & ModifierKeys.Shift) == 0 &&
+            _adapter is not null &&
+            _adapter.TryBeginMeasurementCursorDrag(
+                PlotControl.GetPlotPixelPosition(e)))
+        {
+            _isDraggingMeasurementCursor = true;
+            _plotMouseDownPoint = null;
+            PlotControl.Cursor = Cursors.SizeWE;
+            PlotControl.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
         TrackUserPointerDown(e.GetPosition(PlotControl));
 
         if (_selectionStart is not null ||
@@ -404,6 +572,22 @@ public partial class ChartWorkspaceControl : UserControl
 
     private void PlotControl_PreviewMouseMove(object sender, MouseEventArgs e)
     {
+        if (_isDraggingMeasurementCursor && _adapter is not null)
+        {
+            if (_adapter.TryDragMeasurementCursor(
+                PlotControl.GetPlotPixelPosition(e),
+                out var cursorA,
+                out var cursorB))
+            {
+                _cursorASeconds = cursorA;
+                _cursorBSeconds = cursorB;
+                RefreshMeasurementCursorValues(updatePlot: false);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (_selectionStart is null)
         {
             if (IsAnyMouseButtonPressed(e))
@@ -428,6 +612,13 @@ public partial class ChartWorkspaceControl : UserControl
         object sender,
         MouseButtonEventArgs e)
     {
+        if (_isDraggingMeasurementCursor)
+        {
+            EndMeasurementCursorDrag(releaseMouseCapture: true);
+            e.Handled = true;
+            return;
+        }
+
         if (_selectionStart is null ||
             _selectionStartPixel is null ||
             _selectionPlot is null ||
@@ -465,6 +656,32 @@ public partial class ChartWorkspaceControl : UserControl
         e.Handled = true;
     }
 
+    private void PlotControl_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (_isDraggingMeasurementCursor)
+        {
+            EndMeasurementCursorDrag(releaseMouseCapture: false);
+        }
+    }
+
+    private void ChartWorkspaceControl_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _isLoaded = false;
+        _refreshTimer.Stop();
+        EndMeasurementCursorDrag(releaseMouseCapture: false);
+    }
+
+    private void EndMeasurementCursorDrag(bool releaseMouseCapture)
+    {
+        _isDraggingMeasurementCursor = false;
+        _adapter?.EndMeasurementCursorDrag();
+        PlotControl.Cursor = null;
+        if (releaseMouseCapture && PlotControl.IsMouseCaptured)
+        {
+            PlotControl.ReleaseMouseCapture();
+        }
+    }
+
     private void PlotControl_MouseLeftButtonUp(
         object sender,
         MouseButtonEventArgs e)
@@ -477,19 +694,6 @@ public partial class ChartWorkspaceControl : UserControl
         Dispatcher.BeginInvoke(
             () =>
             {
-                if (_measurementCursorEnabled && _adapter is not null)
-                {
-                    var pixel = PlotControl.GetPlotPixelPosition(e);
-                    var activePlot = _adapter.GetPlotAtPixel(pixel);
-                    if (activePlot is not null)
-                    {
-                        _plotMouseDownPoint = null;
-                        var coordinates = _adapter.GetCoordinates(activePlot, pixel);
-                        UpdateMeasurementCursor(coordinates.X);
-                        return;
-                    }
-                }
-
                 var endPoint = e.GetPosition(PlotControl);
                 var startPoint = _plotMouseDownPoint;
                 _plotMouseDownPoint = null;
@@ -663,7 +867,8 @@ public partial class ChartWorkspaceControl : UserControl
         var snapshot = _controller.BuildSnapshot(
             viewport,
             fitAutoYAxisToViewport,
-            overrideManualYAxisRanges);
+            overrideManualYAxisRanges,
+            includeHiddenSeries: true);
         HasInconsistentUnits = snapshot.HasInconsistentUnits;
         Diagnostics = snapshot.Diagnostics;
         UnitWarningText.Visibility =
@@ -683,7 +888,7 @@ public partial class ChartWorkspaceControl : UserControl
         _adapter.Render(snapshot, viewport, preservedYRanges);
         if (_measurementCursorEnabled)
         {
-            _adapter.ShowMeasurementCursors(_cursorASeconds, _cursorBSeconds);
+            RefreshMeasurementCursorValues();
         }
 
         _lastRenderedViewport = viewport;
@@ -716,7 +921,8 @@ public partial class ChartWorkspaceControl : UserControl
         var snapshot = _controller.BuildSnapshot(
             viewport,
             fitAutoYAxisToViewport,
-            overrideManualYAxisRanges);
+            overrideManualYAxisRanges,
+            includeHiddenSeries: true);
         HasInconsistentUnits = snapshot.HasInconsistentUnits;
         Diagnostics = snapshot.Diagnostics;
         UnitWarningText.Visibility =
@@ -730,7 +936,7 @@ public partial class ChartWorkspaceControl : UserControl
         _adapter.RenderLive(snapshot, viewport, preservedYRanges);
         if (_measurementCursorEnabled)
         {
-            _adapter.ShowMeasurementCursors(_cursorASeconds, _cursorBSeconds);
+            RefreshMeasurementCursorValues();
         }
 
         _lastRenderedViewport = viewport;
@@ -753,6 +959,8 @@ public partial class ChartWorkspaceControl : UserControl
             item.ApplyYAxisRange(
                 _controller.GetYAxisRange(legend.Key),
                 _controller.VisibleYAxisKeys.Contains(legend.Key));
+            item.ApplyLineWidth(_controller.GetLineWidth(legend.Key));
+            item.SetMeasurementVisibility(_measurementCursorEnabled);
             _signalItems.Add(item);
             _signalItemsByKey.Add(item.Key, item);
         }
@@ -802,8 +1010,54 @@ public partial class ChartWorkspaceControl : UserControl
         }
     }
 
+    private void InitializeMeasurementCursors()
+    {
+        if (_adapter is null)
+        {
+            return;
+        }
+
+        var viewport = _adapter.GetCurrentViewport(GetPixelWidth());
+        var width = viewport.EndSeconds - viewport.StartSeconds;
+        if (width <= 0 || !double.IsFinite(width))
+        {
+            viewport = _controller.GetFullTimeViewport(GetPixelWidth());
+            width = viewport.EndSeconds - viewport.StartSeconds;
+        }
+
+        _cursorASeconds = viewport.StartSeconds + width / 3d;
+        _cursorBSeconds = viewport.StartSeconds + width * 2d / 3d;
+    }
+
+    private void RefreshMeasurementCursorValues(bool updatePlot = true)
+    {
+        var measurement = _controller.GetDualCursorMeasurement(
+            _cursorASeconds,
+            _cursorBSeconds);
+        MeasurementCursorStatusText.Text =
+            $"A: {FormatCursorTime(_cursorASeconds)}   " +
+            $"B: {FormatCursorTime(_cursorBSeconds)}   " +
+            $"DT: {measurement.DeltaTimeText}";
+        if (updatePlot)
+        {
+            _adapter?.ShowMeasurementCursors(_cursorASeconds, _cursorBSeconds);
+        }
+        foreach (var series in measurement.Series)
+        {
+            if (_signalItemsByKey.TryGetValue(series.Key, out var item))
+            {
+                item.UpdateDualCursorValue(series);
+            }
+        }
+    }
+
     private void ClearMeasurementCursorValues(bool clearLatestHoverValue)
     {
+        if (_isDraggingMeasurementCursor)
+        {
+            EndMeasurementCursorDrag(releaseMouseCapture: true);
+        }
+
         _cursorASeconds = null;
         _cursorBSeconds = null;
         foreach (var item in _signalItems)

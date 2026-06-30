@@ -80,15 +80,16 @@ public static class PngExportLegendComposer
         foreach (var item in layout.Items)
         {
             var color = ParseColor(item.Color);
-            context.DrawRectangle(
-                new SolidColorBrush(color),
-                null,
-                new Rect(x, top + 17, 10, 10));
+            var brush = new SolidColorBrush(color);
+            context.DrawLine(
+                new Pen(brush, Math.Clamp(item.LineWidth, 0.5d, 6d)),
+                new Point(x, top + 23),
+                new Point(x + 24, top + 23));
             context.DrawText(
                 PngExportLegendLayout.CreateFormattedText(
                     item.Label,
                     new SolidColorBrush(Color.FromRgb(30, 41, 59))),
-                new Point(x + 16, baseline));
+                new Point(x + PngExportLegendLayout.SwatchAndGapWidth, baseline));
             x += PngExportLegendLayout.MeasureItemWidth(item) + PngExportLegendLayout.ItemGap;
         }
     }

@@ -3,6 +3,7 @@ using System.Threading;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using CanDataAnalyse.App.Charting;
@@ -70,6 +71,21 @@ public sealed class ChartWorkspaceInteractionTests
             Assert.That(adapter.Plots.Single(), Is.SameAs(firstPlot));
             Assert.That(firstPlot.GetPlottables<DataLogger>().Single(), Is.SameAs(firstLogger));
         });
+    }
+
+    [Test]
+    public void LiveSourceUpdatePreservesConfiguredLineWidth()
+    {
+        var control = new ChartWorkspaceControl();
+        var first = Source(0x100, "Message", "Value", new[] { 1d, 2d });
+        var updated = Source(0x100, "Message", "Value", new[] { 1d, 2d, 3d });
+        control.SetSources(new[] { first });
+        var controller = GetField<ChartWorkspaceController>(control, "_controller");
+        controller.SetLineWidth(first.Key, 4d);
+
+        control.UpdateLiveSources(new[] { updated }, TimeSpan.FromSeconds(60), followLatestActive: false);
+
+        Assert.That(controller.GetLineWidth(first.Key), Is.EqualTo(4d));
     }
 
     [Test]
@@ -277,6 +293,109 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
+    public void AdapterAppliesPerSeriesLineWidthToNormalAndLivePlots()
+    {
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var controller = new ChartWorkspaceController();
+        var source = Source(0x100, "Message", "Signal", new[] { 1d, 2d });
+        controller.SetSources(new[] { source });
+        controller.SetLineWidth(source.Key, 3d);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        var normalWidth = adapter.Plots.Single()
+            .GetPlottables<SignalXY>()
+            .Single()
+            .LineWidth;
+
+        adapter.RenderLive(controller.BuildSnapshot(viewport), viewport);
+        var liveWidth = adapter.Plots.Single()
+            .GetPlottables<DataLogger>()
+            .Single()
+            .LineWidth;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(normalWidth, Is.EqualTo(3f));
+            Assert.That(liveWidth, Is.EqualTo(3f));
+        });
+    }
+
+    [Test]
+    public void SignalValueItemExposesLineWidthTextAndPreviewHeight()
+    {
+        var item = new ChartSignalValueItem(new ChartLegendItem(
+            Source(0x100, "Message", "Signal", new[] { 1d, 2d }).Key,
+            "Signal",
+            "Signal",
+            "V",
+            "#2563EB",
+            true,
+            "2 points"));
+
+        item.ApplyLineWidth(3d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.LineWidth, Is.EqualTo(3d));
+            Assert.That(item.LineWidthText, Is.EqualTo("3"));
+            Assert.That(item.LineWidthPreviewHeight, Is.EqualTo(3d));
+        });
+    }
+
+    [Test]
+    public void HiddenSignalClearsAndHidesMeasurementValues()
+    {
+        var source = Source(0x100, "Message", "Signal", new[] { 1d, 2d });
+        var visibleLegend = new ChartLegendItem(
+            source.Key,
+            "Signal",
+            "Signal",
+            "V",
+            "#2563EB",
+            true,
+            "2 points");
+        var item = new ChartSignalValueItem(visibleLegend);
+        item.SetMeasurementVisibility(true);
+        item.UpdateDualCursorValue(new ChartDualCursorSeriesMeasurement(
+            source.Key,
+            new ChartCursorSample(source, 0d, 1d, "0", "1", null),
+            new ChartCursorSample(source, 1d, 2d, "1", "2", null)));
+
+        item.ApplyLegend(visibleLegend with { IsVisible = false });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.IsMeasurementVisible, Is.False);
+            Assert.That(item.CursorAValueText, Is.EqualTo("--"));
+            Assert.That(item.CursorBValueText, Is.EqualTo("--"));
+            Assert.That(item.DeltaYText, Is.EqualTo("--"));
+        });
+    }
+
+    [Test]
+    public void MeasurementLayoutHasSingleDeltaValueAndCaptureRecoveryHandlers()
+    {
+        var root = FindRepositoryRoot();
+        var xaml = File.ReadAllText(Path.Combine(
+            root,
+            "code",
+            "src",
+            "CanDataAnalyse.App",
+            "Charting",
+            "ChartWorkspaceControl.xaml"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                xaml.Split("DeltaYText", StringSplitOptions.None),
+                Has.Length.EqualTo(2));
+            Assert.That(xaml, Does.Contain("LostMouseCapture=\"PlotControl_LostMouseCapture\""));
+            Assert.That(xaml, Does.Contain("Unloaded=\"ChartWorkspaceControl_Unloaded\""));
+        });
+    }
+
+    [Test]
     public void DragGestureNotifiesViewportChangeBeforeMouseButtonRelease()
     {
         var control = new ChartWorkspaceControl();
@@ -408,6 +527,9 @@ public sealed class ChartWorkspaceInteractionTests
             Assert.That(GetField<CheckBox>(control, "MeasurementCursorToggleButton"), Is.Not.Null);
             Assert.That(GetField<TextBlock>(control, "MeasurementCursorStatusText"), Is.Not.Null);
             Assert.That(GetField<TextBlock>(control, "MeasurementCursorHelpText"), Is.Not.Null);
+            Assert.That(FindField(control, "MeasurementCursorCanvas"), Is.Null);
+            Assert.That(FindField(control, "CursorAHandle"), Is.Null);
+            Assert.That(FindField(control, "CursorBHandle"), Is.Null);
             Assert.That(GetField<Button>(control, "FitYAxisButton"), Is.Not.Null);
             Assert.That(
                 GetField<RadioButton>(control, "OverlayModeButton").GroupName,
@@ -436,6 +558,7 @@ public sealed class ChartWorkspaceInteractionTests
             Assert.That(ReadProperty(item, "YAxisRangeModeText"), Is.EqualTo("自动"));
             Assert.That(ReadProperty(item, "IsManualYAxisRange"), Is.EqualTo(false));
             Assert.That(ReadProperty(item, "ShowYAxisButton"), Is.EqualTo(true));
+            Assert.That(ReadProperty(item, "IsMeasurementVisible"), Is.EqualTo(false));
             Assert.That(ReadProperty(item, "IsSelected"), Is.EqualTo(false));
             Assert.That(GetField<ListBox>(control, "SignalItemsControl").ItemTemplate, Is.Not.Null);
             Assert.That(
@@ -480,6 +603,49 @@ public sealed class ChartWorkspaceInteractionTests
             });
 
         Assert.That(ReadProperty(item, "IsVisible"), Is.EqualTo(false));
+    }
+
+    [Test]
+    public void HidingSignalPreservesCurrentViewport()
+    {
+        var control = new ChartWorkspaceControl();
+        control.SetSources(new[]
+        {
+            Source(0x100, "Vehicle", "Speed", new[] { 10d, 20d }),
+            Source(0x101, "Vehicle", "Current", new[] { 30d, 40d })
+        });
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ChartWorkspaceControl_Loaded",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { control, new RoutedEventArgs() });
+        var adapter = GetField<ScottPlotChartAdapter>(control, "_adapter");
+        var plot = adapter.Plots.Single();
+        var lines = plot.GetPlottables<SignalXY>().ToArray();
+        adapter.SetRange(plot, new CoordinateRect(2d, 4d, 5d, 25d));
+        var item = GetSignalItemsControl(control).Items.Cast<object>().First();
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "SignalButton_Click",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[]
+            {
+                new Button { DataContext = item },
+                new RoutedEventArgs()
+            });
+
+        var viewport = adapter.GetCurrentViewport(800);
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.Single(), Is.SameAs(plot));
+            Assert.That(
+                adapter.Plots.Single().GetPlottables<SignalXY>().ToArray(),
+                Is.EqualTo(lines));
+            Assert.That(lines.Count(line => line.IsVisible), Is.EqualTo(1));
+            Assert.That(viewport.StartSeconds, Is.EqualTo(2d).Within(0.001d));
+            Assert.That(viewport.EndSeconds, Is.EqualTo(4d).Within(0.001d));
+        });
     }
 
     [Test]
@@ -637,8 +803,93 @@ public sealed class ChartWorkspaceInteractionTests
             Assert.That(
                 adapter.Plots
                     .SelectMany(plot => plot.GetPlottables<VerticalLine>())
-                    .All(line => line.IsVisible),
+                    .All(line =>
+                        line.IsVisible &&
+                        line.IsDraggable &&
+                        !line.EnableAutoscale),
                 Is.True);
+            Assert.That(
+                adapter.Plots
+                    .SelectMany(plot => plot.GetPlottables<VerticalLine>())
+                    .Select(line => line.Text)
+                    .Distinct(),
+                Is.EquivalentTo(new[] { "A", "B" }));
+        });
+    }
+
+    [Test]
+    public void AdapterSynchronizesDraggedMeasurementCursorAcrossSubplots()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(0x100, "Vehicle", "Speed", new[] { 1d, 2d }),
+            Source(0x101, "Vehicle", "Current", new[] { 3d, 4d })
+        });
+        controller.SetMode(ChartDisplayMode.StackedSignals);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        adapter.ShowMeasurementCursors(2d, 8d);
+        var sourcePlot = adapter.Plots[1];
+        sourcePlot.GetPlottables<VerticalLine>().Single(line => line.Text == "A").X = 4d;
+
+        var synchronized = adapter.TrySynchronizeMeasurementCursors(
+            sourcePlot,
+            out var cursorA,
+            out var cursorB);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(synchronized, Is.True);
+            Assert.That(cursorA, Is.EqualTo(4d));
+            Assert.That(cursorB, Is.EqualTo(8d));
+            Assert.That(
+                adapter.Plots.SelectMany(plot => plot.GetPlottables<VerticalLine>())
+                    .Where(line => line.Text == "A")
+                    .Select(line => line.X),
+                Is.All.EqualTo(4d));
+        });
+    }
+
+    [Test]
+    public void AdapterDragsMeasurementCursorUsingScottPlotHitTesting()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(0x100, "Vehicle", "Speed", new[] { 1d, 2d })
+        });
+        var plotControl = new WpfPlot();
+        var adapter = new ScottPlotChartAdapter(plotControl);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        adapter.ShowMeasurementCursors(2d, 8d);
+        plotControl.Multiplot.Render(900, 500);
+        var plot = adapter.Plots.Single();
+        var dataRect = plot.LastRender.DataRect;
+        var cursorAPixel = new Pixel(
+            dataRect.Left + dataRect.Width * 0.2f,
+            dataRect.VerticalCenter);
+        var destinationPixel = new Pixel(
+            dataRect.Left + dataRect.Width * 0.4f,
+            dataRect.VerticalCenter);
+
+        var started = adapter.TryBeginMeasurementCursorDrag(cursorAPixel);
+        var moved = adapter.TryDragMeasurementCursor(
+            destinationPixel,
+            out var cursorA,
+            out var cursorB);
+        adapter.EndMeasurementCursorDrag();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(started, Is.True);
+            Assert.That(moved, Is.True);
+            Assert.That(cursorA, Is.EqualTo(4d).Within(0.05d));
+            Assert.That(cursorB, Is.EqualTo(8d).Within(0.05d));
         });
     }
 
@@ -877,6 +1128,25 @@ public sealed class ChartWorkspaceInteractionTests
                 adapter.Plots.All(plot => !plot.Axes.Title.IsVisible),
                 Is.True);
         });
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(
+                directory.FullName,
+                "code",
+                "CANDataAnalyse.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Repository root was not found.");
     }
 
     private static ChartSeriesSource Source(

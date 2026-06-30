@@ -126,7 +126,23 @@
                         Content="开始跟随"
                         Padding="10,4"
                         IsEnabled="False"
-                        Click="StartFollow_Click" />
+                        Click="FollowEntry_Click" />
+                <Border x:Name="FollowCompactStateBadge"
+                        Background="#E2E8F0"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        Margin="8,0,4,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="FollowCompactStateBadgeText"
+                               Text="未跟随"
+                               Foreground="#334155"
+                               FontWeight="SemiBold" />
+                </Border>
+                <StackPanel x:Name="FollowActivePanel"
+                            Orientation="Horizontal"
+                            Visibility="Collapsed">
                 <Button x:Name="PauseFollowButton"
                         Content="暂停"
                         Padding="10,4"
@@ -183,6 +199,7 @@
                         Padding="10,4"
                         IsEnabled="False"
                         Click="ResumeFollowLatest_Click" />
+                </StackPanel>
             </ToolBar>
         </ToolBarTray>
 

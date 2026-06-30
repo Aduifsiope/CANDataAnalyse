@@ -12,6 +12,7 @@ public sealed class ChartWorkspaceController
     private readonly ChartDisplayDataBuilder _builder = new();
     private readonly Dictionary<ChartSeriesKey, bool> _visibilityByKey = new();
     private readonly Dictionary<ChartSeriesKey, ChartYAxisRange> _yRangesByKey = new();
+    private readonly Dictionary<ChartSeriesKey, double> _lineWidthsByKey = new();
     private readonly List<ChartSeriesKey> _visibleYAxisKeys = new();
     private IReadOnlyList<ChartSeriesSource> _sources = Array.Empty<ChartSeriesSource>();
 
@@ -58,7 +59,9 @@ public sealed class ChartWorkspaceController
         }
     }
 
-    public void SetSources(IEnumerable<ChartSeriesSource> sources)
+    public void SetSources(
+        IEnumerable<ChartSeriesSource> sources,
+        bool resetLineWidths = true)
     {
         ArgumentNullException.ThrowIfNull(sources);
 
@@ -70,6 +73,10 @@ public sealed class ChartWorkspaceController
         foreach (var key in activeKeys)
         {
             _visibilityByKey.TryAdd(key, true);
+            if (resetLineWidths || !_lineWidthsByKey.ContainsKey(key))
+            {
+                _lineWidthsByKey[key] = 1.5d;
+            }
         }
 
         foreach (var key in _visibilityByKey.Keys.ToArray())
@@ -85,6 +92,14 @@ public sealed class ChartWorkspaceController
             if (!activeKeys.Contains(key))
             {
                 _yRangesByKey.Remove(key);
+            }
+        }
+
+        foreach (var key in _lineWidthsByKey.Keys.ToArray())
+        {
+            if (!activeKeys.Contains(key))
+            {
+                _lineWidthsByKey.Remove(key);
             }
         }
 
@@ -148,14 +163,18 @@ public sealed class ChartWorkspaceController
     public ChartRenderSnapshot BuildSnapshot(
         ChartWorkspaceViewport viewport,
         bool fitAutoYAxisToViewport = false,
-        bool overrideManualYAxisRanges = false)
+        bool overrideManualYAxisRanges = false,
+        bool includeHiddenSeries = false)
     {
         ArgumentNullException.ThrowIfNull(viewport);
 
         var visibleSources = GetVisibleSources().ToArray();
-        var displayViewport = GetDisplayDataViewport(visibleSources, viewport);
+        var renderSources = includeHiddenSeries
+            ? _sources.ToArray()
+            : visibleSources;
+        var displayViewport = GetDisplayDataViewport(renderSources, viewport);
         var result = _builder.Build(
-            visibleSources,
+            renderSources,
             new ChartViewport(
                 displayViewport.StartSeconds,
                 displayViewport.EndSeconds,
@@ -179,7 +198,42 @@ public sealed class ChartWorkspaceController
                     viewport,
                     fitAutoYAxisToViewport,
                     overrideManualYAxisRanges)),
-            _visibleYAxisKeys.Where(key => displaySeriesArray.Any(series => series.Source.Key == key)));
+            _visibleYAxisKeys.Where(key => displaySeriesArray.Any(series => series.Source.Key == key)),
+            displaySeriesArray.ToDictionary(
+                series => series.Source.Key,
+                series => GetLineWidth(series.Source.Key)),
+            displaySeriesArray.ToDictionary(
+                series => series.Source.Key,
+                series => IsVisible(series.Source.Key)));
+    }
+
+    public double GetLineWidth(ChartSeriesKey key)
+    {
+        EnsureKnownKey(key);
+        return _lineWidthsByKey.TryGetValue(key, out var lineWidth)
+            ? lineWidth
+            : 1.5d;
+    }
+
+    public void SetLineWidth(ChartSeriesKey key, double lineWidth)
+    {
+        EnsureKnownKey(key);
+        if (!double.IsFinite(lineWidth) ||
+            lineWidth < 0.5d ||
+            lineWidth > 6d)
+        {
+            throw new ArgumentException("线宽必须在 0.5 到 6 之间。", nameof(lineWidth));
+        }
+
+        _lineWidthsByKey[key] = lineWidth;
+    }
+
+    public void ResetLineWidthsForSources()
+    {
+        foreach (var source in _sources)
+        {
+            _lineWidthsByKey[source.Key] = 1.5d;
+        }
     }
 
     public ChartWorkspaceViewport GetResetViewport(int pixelWidth)

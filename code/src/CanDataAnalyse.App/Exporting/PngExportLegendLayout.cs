@@ -8,7 +8,7 @@ public sealed record PngExportLegendLayout
 {
     internal const int HorizontalPadding = 16;
     internal const int ItemGap = 18;
-    internal const int SwatchAndGapWidth = 20;
+    internal const int SwatchAndGapWidth = 34;
     internal const double LegendFontSize = 12;
     internal static readonly Typeface LegendTypeface = new("Segoe UI");
 

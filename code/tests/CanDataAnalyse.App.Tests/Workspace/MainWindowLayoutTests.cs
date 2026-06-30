@@ -145,6 +145,30 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void FollowDetailsAreCollapsedUntilFollowingStarts()
+    {
+        var window = new MainWindow();
+        var activePanel = GetField<StackPanel>(window, "FollowActivePanel");
+
+        InvokePrivate(window, "RefreshFollowAvailability");
+        var collapsedWhileStopped = activePanel.Visibility == Visibility.Collapsed;
+        var compactBadgeVisibleWhileStopped =
+            GetField<Border>(window, "FollowCompactStateBadge").Visibility == Visibility.Visible;
+
+        SetField(window, "_isFollowing", true);
+        InvokePrivate(window, "RefreshFollowAvailability");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(collapsedWhileStopped, Is.True);
+            Assert.That(compactBadgeVisibleWhileStopped, Is.True);
+            Assert.That(activePanel.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(GetField<Border>(window, "FollowCompactStateBadge").Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(GetField<Button>(window, "StartFollowButton").Visibility, Is.EqualTo(Visibility.Collapsed));
+        });
+    }
+
+    [Test]
     public void FollowWindowRenderDoesNotReplaceFullExportSources()
     {
         var window = new MainWindow();
@@ -213,7 +237,7 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
-    public void ChartWorkspaceUsesCompactSignalValueColumn()
+    public void ChartWorkspaceSignalValueColumnFitsLegendControls()
     {
         var control = new ChartWorkspaceControl();
         var column = (ColumnDefinition)typeof(ChartWorkspaceControl)
@@ -222,7 +246,12 @@ public sealed class MainWindowLayoutTests
                 BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(control)!;
 
-        Assert.That(column.Width.Value, Is.LessThanOrEqualTo(200));
+        Assert.Multiple(() =>
+        {
+            Assert.That(column.Width.Value, Is.EqualTo(280));
+            Assert.That(column.MinWidth, Is.EqualTo(230));
+            Assert.That(column.MaxWidth, Is.EqualTo(360));
+        });
     }
 
     [Test]

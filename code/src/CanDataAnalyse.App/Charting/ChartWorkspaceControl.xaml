@@ -3,7 +3,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:scottPlot="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
              MinHeight="320"
-             MinWidth="520">
+             MinWidth="520"
+             Unloaded="ChartWorkspaceControl_Unloaded">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+    </UserControl.Resources>
     <Grid Background="#FFFFFF">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -12,9 +16,9 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SignalValueColumn"
-                              Width="200"
-                              MinWidth="170"
-                              MaxWidth="280" />
+                              Width="280"
+                              MinWidth="230"
+                              MaxWidth="360" />
             <ColumnDefinition Width="5" />
             <ColumnDefinition Width="*" MinWidth="0" />
         </Grid.ColumnDefinitions>
@@ -142,14 +146,26 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid ToolTip="{Binding StatisticsText}"
-                                  Margin="0,1">
+                            <Border ToolTip="{Binding StatisticsText}"
+                                    Margin="0,3"
+                                    Padding="6"
+                                    Background="#FFFFFF"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="6">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="18" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Button Click="SignalVisibility_Click"
+                                        Grid.RowSpan="2"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Padding="0"
@@ -209,14 +225,11 @@
                                                        Foreground="#64748B"
                                                        FontSize="10"
                                                        HorizontalAlignment="Right" />
-                                            <TextBlock Text="{Binding DeltaYText}"
-                                                       Foreground="#64748B"
-                                                       FontSize="10"
-                                                       HorizontalAlignment="Right" />
                                         </StackPanel>
                                     </Grid>
                                     <Button.Style>
-                                        <Style TargetType="Button">
+                                        <Style TargetType="Button"
+                                               BasedOn="{StaticResource RoundedButtonStyle}">
                                             <Setter Property="Opacity" Value="1" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsVisible}" Value="False">
@@ -229,18 +242,77 @@
                                         </Style>
                                     </Button.Style>
                                 </Button>
+                                <StackPanel Grid.Row="1"
+                                            Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Center"
+                                            Margin="2,5,0,0"
+                                            Visibility="{Binding IsMeasurementVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <Border Background="#EAF2FF"
+                                            CornerRadius="4"
+                                            Padding="4,1"
+                                            Margin="0,0,4,0">
+                                        <TextBlock FontSize="11">
+                                            <Run Text="A " />
+                                            <Run Text="{Binding CursorAValueText, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                    <Border Background="#EAF2FF"
+                                            CornerRadius="4"
+                                            Padding="4,1"
+                                            Margin="0,0,4,0">
+                                        <TextBlock FontSize="11">
+                                            <Run Text="B " />
+                                            <Run Text="{Binding CursorBValueText, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                    <Border Background="#E2E8F0"
+                                            CornerRadius="4"
+                                            Padding="4,1">
+                                        <TextBlock FontSize="11">
+                                            <Run Text="ΔY " />
+                                            <Run Text="{Binding DeltaYText, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                </StackPanel>
                                 <Button Grid.Column="2"
+                                        Grid.Row="1"
+                                        ToolTip="{Binding LineWidthText}"
+                                        Padding="6,1"
+                                        Margin="5,0,0,0"
+                                        Width="70"
+                                        Height="22"
+                                        Click="LineWidth_Click">
+                                    <StackPanel Orientation="Horizontal"
+                                                VerticalAlignment="Center">
+                                        <Rectangle Height="{Binding LineWidthPreviewHeight}"
+                                                   Width="22"
+                                                   Fill="{Binding Color}"
+                                                   RadiusX="1"
+                                                   RadiusY="1"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,5,0" />
+                                        <TextBlock FontSize="11"
+                                                   VerticalAlignment="Center">
+                                            <Run Text="线宽 " />
+                                            <Run Text="{Binding LineWidthText, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="3"
+                                        Grid.Row="1"
                                         Content="Y"
                                         ToolTip="{Binding YAxisRangeText}"
                                         Padding="0"
-                                        Margin="3,0,0,0"
+                                        Margin="5,0,0,0"
                                         Width="22"
                                         Height="22"
                                         FontSize="11"
                                         FontWeight="SemiBold"
                                         Click="DedicatedYAxis_Click">
                                     <Button.Style>
-                                        <Style TargetType="Button">
+                                        <Style TargetType="Button"
+                                               BasedOn="{StaticResource RoundedButtonStyle}">
                                             <Setter Property="Visibility" Value="Visible" />
                                             <Setter Property="Foreground" Value="#475569" />
                                             <Setter Property="Background" Value="#F8FAFC" />
@@ -260,6 +332,7 @@
                                     </Button.Style>
                                 </Button>
                             </Grid>
+                            </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
@@ -286,6 +359,7 @@
                                PreviewMouseLeftButtonDown="PlotControl_PreviewMouseLeftButtonDown"
                                PreviewMouseLeftButtonUp="PlotControl_PreviewMouseLeftButtonUp"
                                PreviewMouseMove="PlotControl_PreviewMouseMove"
+                               LostMouseCapture="PlotControl_LostMouseCapture"
                                MouseMove="PlotControl_MouseMove"
                                MouseLeave="PlotControl_MouseLeave"
                                MouseDoubleClick="PlotControl_MouseDoubleClick"

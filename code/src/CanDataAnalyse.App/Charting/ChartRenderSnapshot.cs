@@ -13,7 +13,9 @@ public sealed record ChartRenderSnapshot
         bool sharedXAxis,
         bool hasInconsistentUnits,
         IReadOnlyDictionary<ChartSeriesKey, ChartYAxisRange>? yAxisRanges = null,
-        IEnumerable<ChartSeriesKey>? visibleYAxisKeys = null)
+        IEnumerable<ChartSeriesKey>? visibleYAxisKeys = null,
+        IReadOnlyDictionary<ChartSeriesKey, double>? lineWidths = null,
+        IReadOnlyDictionary<ChartSeriesKey, bool>? seriesVisibility = null)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -28,6 +30,12 @@ public sealed record ChartRenderSnapshot
             ? new Dictionary<ChartSeriesKey, ChartYAxisRange>()
             : new Dictionary<ChartSeriesKey, ChartYAxisRange>(yAxisRanges);
         VisibleYAxisKeys = Array.AsReadOnly((visibleYAxisKeys ?? Array.Empty<ChartSeriesKey>()).ToArray());
+        LineWidths = lineWidths is null
+            ? new Dictionary<ChartSeriesKey, double>()
+            : new Dictionary<ChartSeriesKey, double>(lineWidths);
+        SeriesVisibility = seriesVisibility is null
+            ? Series.ToDictionary(series => series.Source.Key, _ => true)
+            : new Dictionary<ChartSeriesKey, bool>(seriesVisibility);
     }
 
     public ChartDisplayMode Mode { get; }
@@ -45,4 +53,8 @@ public sealed record ChartRenderSnapshot
     public IReadOnlyDictionary<ChartSeriesKey, ChartYAxisRange> YAxisRanges { get; }
 
     public IReadOnlyList<ChartSeriesKey> VisibleYAxisKeys { get; }
+
+    public IReadOnlyDictionary<ChartSeriesKey, double> LineWidths { get; }
+
+    public IReadOnlyDictionary<ChartSeriesKey, bool> SeriesVisibility { get; }
 }

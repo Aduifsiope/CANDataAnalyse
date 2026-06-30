@@ -15,11 +15,14 @@ public sealed class ScottPlotChartAdapter
     private readonly WpfPlot _plotControl;
     private readonly Dictionary<Plot, ChartDisplaySeries?> _seriesByPlot = new();
     private readonly Dictionary<ChartSeriesKey, (Plot Plot, IYAxis Axis)> _overlayAxesBySeries = new();
+    private readonly Dictionary<ChartSeriesKey, SignalXY> _signalPlotsBySeries = new();
     private readonly Dictionary<ChartSeriesKey, DataLogger> _liveLoggersBySeries = new();
     private readonly Dictionary<ChartSeriesKey, LiveSeriesState> _liveStateBySeries = new();
     private readonly Dictionary<ChartSeriesKey, MarkerSeries> _markerSeriesByKey = new();
     private readonly Dictionary<Plot, Crosshair> _crosshairs = new();
     private readonly Dictionary<Plot, (VerticalLine CursorA, VerticalLine CursorB)> _measurementLines = new();
+    private Plot? _measurementDragPlot;
+    private VerticalLine? _measurementLineBeingDragged;
 
     public ScottPlotChartAdapter(WpfPlot plotControl)
     {
@@ -39,6 +42,7 @@ public sealed class ScottPlotChartAdapter
 
         _seriesByPlot.Clear();
         _overlayAxesBySeries.Clear();
+        _signalPlotsBySeries.Clear();
         _liveLoggersBySeries.Clear();
         _liveStateBySeries.Clear();
         _markerSeriesByKey.Clear();
@@ -121,6 +125,15 @@ public sealed class ScottPlotChartAdapter
     public Coordinates GetCoordinates(Plot plot, Pixel pixel) =>
         plot.GetCoordinates(pixel, plot.Axes.Bottom, plot.Axes.Left);
 
+    public double? GetXCoordinateAtPixel(double x, double y)
+    {
+        var pixel = new Pixel((float)x, (float)y);
+        var plot = GetPlotAtPixel(pixel) ?? Plots.FirstOrDefault();
+        return plot is null
+            ? null
+            : GetCoordinates(plot, pixel).X;
+    }
+
     public ChartWorkspaceViewport GetCurrentViewport(int pixelWidth)
     {
         var plot = Plots.FirstOrDefault();
@@ -178,7 +191,8 @@ public sealed class ScottPlotChartAdapter
                 markerSeries.RealTimes,
                 viewport.StartSeconds,
                 viewport.EndSeconds);
-            var shouldShow = visibleCount > 0 &&
+            var shouldShow = markerSeries.SeriesIsVisible &&
+                visibleCount > 0 &&
                 visibleCount <= markerThreshold &&
                 visibleCount <= MaximumMarkerCount;
             markerSeries.Marker.IsVisible = shouldShow;
@@ -252,6 +266,132 @@ public sealed class ScottPlotChartAdapter
         _plotControl.Refresh();
     }
 
+    public bool SetSeriesVisibility(
+        ChartSeriesKey key,
+        bool isVisible)
+    {
+        var found = false;
+        if (_signalPlotsBySeries.TryGetValue(key, out var signal))
+        {
+            signal.IsVisible = isVisible;
+            found = true;
+        }
+
+        if (_liveLoggersBySeries.TryGetValue(key, out var logger))
+        {
+            logger.IsVisible = isVisible;
+            found = true;
+        }
+
+        if (_markerSeriesByKey.TryGetValue(key, out var markerSeries))
+        {
+            markerSeries.SeriesIsVisible = isVisible;
+            if (!isVisible)
+            {
+                markerSeries.Marker.IsVisible = false;
+            }
+
+            found = true;
+        }
+
+        if (found)
+        {
+            UpdateMarkerVisibility(GetCurrentViewport(
+                Math.Max(1, (int)Math.Round(_plotControl.ActualWidth))));
+        }
+
+        return found;
+    }
+
+    public bool TrySynchronizeMeasurementCursors(
+        Plot sourcePlot,
+        out double cursorASeconds,
+        out double cursorBSeconds)
+    {
+        cursorASeconds = 0;
+        cursorBSeconds = 0;
+        if (!_measurementLines.TryGetValue(sourcePlot, out var sourceLines) ||
+            !double.IsFinite(sourceLines.CursorA.X) ||
+            !double.IsFinite(sourceLines.CursorB.X))
+        {
+            return false;
+        }
+
+        cursorASeconds = sourceLines.CursorA.X;
+        cursorBSeconds = sourceLines.CursorB.X;
+        foreach (var (_, lines) in _measurementLines)
+        {
+            lines.CursorA.X = cursorASeconds;
+            lines.CursorB.X = cursorBSeconds;
+        }
+
+        return true;
+    }
+
+    public bool TryBeginMeasurementCursorDrag(Pixel pixel)
+    {
+        var plot = GetPlotAtPixel(pixel);
+        if (plot is null ||
+            !_measurementLines.TryGetValue(plot, out var lines))
+        {
+            return false;
+        }
+
+        var hitRect = plot.GetCoordinateRect(
+            pixel,
+            radius: 10,
+            plot.Axes.Bottom,
+            plot.Axes.Left);
+        var line = new[] { lines.CursorB, lines.CursorA }
+            .FirstOrDefault(item =>
+                item.IsVisible &&
+                item.IsDraggable &&
+                item.IsUnderMouse(hitRect));
+        if (line is null)
+        {
+            return false;
+        }
+
+        _measurementDragPlot = plot;
+        _measurementLineBeingDragged = line;
+        _plotControl.UserInputProcessor.Disable();
+        return true;
+    }
+
+    public bool TryDragMeasurementCursor(
+        Pixel pixel,
+        out double cursorASeconds,
+        out double cursorBSeconds)
+    {
+        cursorASeconds = 0;
+        cursorBSeconds = 0;
+        if (_measurementDragPlot is null ||
+            _measurementLineBeingDragged is null)
+        {
+            return false;
+        }
+
+        _measurementLineBeingDragged.X =
+            GetCoordinates(_measurementDragPlot, pixel).X;
+        var synchronized = TrySynchronizeMeasurementCursors(
+            _measurementDragPlot,
+            out cursorASeconds,
+            out cursorBSeconds);
+        if (synchronized)
+        {
+            _plotControl.Refresh();
+        }
+
+        return synchronized;
+    }
+
+    public void EndMeasurementCursorDrag()
+    {
+        _measurementDragPlot = null;
+        _measurementLineBeingDragged = null;
+        _plotControl.UserInputProcessor.Enable();
+    }
+
     public void HideMeasurementCursors()
     {
         foreach (var (_, lines) in _measurementLines)
@@ -320,7 +460,9 @@ public sealed class ScottPlotChartAdapter
             var markerSeries = AddSeries(
                 plot,
                 series,
-                yAxes[series.Source.Key]);
+                yAxes[series.Source.Key],
+                GetLineWidth(snapshot, series.Source.Key),
+                IsSeriesVisible(snapshot, series.Source.Key));
             _markerSeriesByKey[series.Source.Key] = markerSeries;
         }
 
@@ -338,6 +480,7 @@ public sealed class ScottPlotChartAdapter
     {
         _seriesByPlot.Clear();
         _overlayAxesBySeries.Clear();
+        _signalPlotsBySeries.Clear();
         _liveLoggersBySeries.Clear();
         _liveStateBySeries.Clear();
         _markerSeriesByKey.Clear();
@@ -352,7 +495,9 @@ public sealed class ScottPlotChartAdapter
             var logger = AddLiveSeries(
                 plot,
                 series,
-                yAxes[series.Source.Key]);
+                yAxes[series.Source.Key],
+                GetLineWidth(snapshot, series.Source.Key),
+                IsSeriesVisible(snapshot, series.Source.Key));
             _liveLoggersBySeries.Add(series.Source.Key, logger);
             _liveStateBySeries[series.Source.Key] = LiveSeriesState.From(series);
         }
@@ -438,7 +583,12 @@ public sealed class ScottPlotChartAdapter
             plot.Title(false);
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
-            var markerSeries = AddSeries(plot, series, plot.Axes.Left);
+            var markerSeries = AddSeries(
+                plot,
+                series,
+                plot.Axes.Left,
+                GetLineWidth(snapshot, series.Source.Key),
+                IsSeriesVisible(snapshot, series.Source.Key));
             _markerSeriesByKey[series.Source.Key] = markerSeries;
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
             ApplyYRange(
@@ -470,6 +620,7 @@ public sealed class ScottPlotChartAdapter
     {
         _seriesByPlot.Clear();
         _overlayAxesBySeries.Clear();
+        _signalPlotsBySeries.Clear();
         _liveLoggersBySeries.Clear();
         _liveStateBySeries.Clear();
         _markerSeriesByKey.Clear();
@@ -483,7 +634,12 @@ public sealed class ScottPlotChartAdapter
             plot.Title(false);
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
-            var logger = AddLiveSeries(plot, series, plot.Axes.Left);
+            var logger = AddLiveSeries(
+                plot,
+                series,
+                plot.Axes.Left,
+                GetLineWidth(snapshot, series.Source.Key),
+                IsSeriesVisible(snapshot, series.Source.Key));
             _liveLoggersBySeries.Add(series.Source.Key, logger);
             _liveStateBySeries[series.Source.Key] = LiveSeriesState.From(series);
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
@@ -655,21 +811,25 @@ public sealed class ScottPlotChartAdapter
         return new CoordinateRange(range.Minimum, range.Maximum);
     }
 
-    private static MarkerSeries AddSeries(
+    private MarkerSeries AddSeries(
         Plot plot,
         ChartDisplaySeries series,
-        IYAxis yAxis)
+        IYAxis yAxis,
+        double lineWidth,
+        bool isVisible)
     {
         var color = ParseColor(series.Source.Series.Signal.Color);
         var line = plot.Add.SignalXY(
             series.LineTimesArray,
             series.LineValuesArray);
         line.Axes.YAxis = yAxis;
-        line.LineWidth = 1.5f;
+        line.LineWidth = (float)lineWidth;
         line.MarkerSize = 0;
         line.Color = color;
         line.ConnectStyle = ConnectStyle.StepHorizontal;
         line.LegendText = FormatSignalLabel(series.Source.Series.Signal);
+        line.IsVisible = isVisible;
+        _signalPlotsBySeries[series.Source.Key] = line;
 
         var markerTimes = Enumerable.Range(0, MaximumMarkerCount)
             .Select(index => (double)index)
@@ -690,24 +850,41 @@ public sealed class ScottPlotChartAdapter
             markerTimes,
             markerValues,
             series.RealTimesArray,
-            series.RealValuesArray);
+            series.RealValuesArray,
+            isVisible);
     }
 
     private static DataLogger AddLiveSeries(
         Plot plot,
         ChartDisplaySeries series,
-        IYAxis yAxis)
+        IYAxis yAxis,
+        double lineWidth,
+        bool isVisible)
     {
         var color = ParseColor(series.Source.Series.Signal.Color);
         var logger = plot.Add.DataLogger();
         logger.Color = color;
-        logger.LineWidth = 1.5f;
+        logger.LineWidth = (float)lineWidth;
         logger.MarkerSize = 0;
         logger.ConnectStyle = ConnectStyle.StepHorizontal;
         logger.Axes.YAxis = yAxis;
+        logger.IsVisible = isVisible;
         FillLiveLogger(logger, series);
         return logger;
     }
+
+    private static double GetLineWidth(
+        ChartRenderSnapshot snapshot,
+        ChartSeriesKey key) =>
+        snapshot.LineWidths.TryGetValue(key, out var lineWidth)
+            ? lineWidth
+            : 1.5d;
+
+    private static bool IsSeriesVisible(
+        ChartRenderSnapshot snapshot,
+        ChartSeriesKey key) =>
+        !snapshot.SeriesVisibility.TryGetValue(key, out var isVisible) ||
+        isVisible;
 
     private static void FillLiveLogger(
         DataLogger logger,
@@ -776,13 +953,19 @@ public sealed class ScottPlotChartAdapter
     {
         var cursorA = plot.Add.VerticalLine(0);
         cursorA.IsVisible = false;
-        cursorA.LineColor = Color.FromHex("#0F172A");
+        cursorA.IsDraggable = true;
+        cursorA.EnableAutoscale = false;
+        cursorA.Text = "A";
+        cursorA.LineColor = Color.FromHex("#2563EB");
         cursorA.LineWidth = 1.5f;
-        cursorA.LinePattern = LinePattern.Solid;
+        cursorA.LinePattern = LinePattern.Dashed;
 
         var cursorB = plot.Add.VerticalLine(0);
         cursorB.IsVisible = false;
-        cursorB.LineColor = Color.FromHex("#0F172A");
+        cursorB.IsDraggable = true;
+        cursorB.EnableAutoscale = false;
+        cursorB.Text = "B";
+        cursorB.LineColor = Color.FromHex("#DC2626");
         cursorB.LineWidth = 1.5f;
         cursorB.LinePattern = LinePattern.Dashed;
 
@@ -982,13 +1165,15 @@ public sealed class ScottPlotChartAdapter
             double[] markerTimes,
             double[] markerValues,
             double[] realTimes,
-            double[] realValues)
+            double[] realValues,
+            bool seriesIsVisible)
         {
             Marker = marker;
             MarkerTimes = markerTimes;
             MarkerValues = markerValues;
             RealTimes = realTimes;
             RealValues = realValues;
+            SeriesIsVisible = seriesIsVisible;
         }
 
         public Scatter Marker { get; }
@@ -1000,6 +1185,8 @@ public sealed class ScottPlotChartAdapter
         public double[] RealTimes { get; }
 
         public double[] RealValues { get; }
+
+        public bool SeriesIsVisible { get; set; }
     }
 
     private readonly record struct LiveSeriesState(

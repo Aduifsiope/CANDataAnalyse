@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CanDataAnalyse.App.CsvTemplates;
@@ -29,6 +30,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private LogFollowController? _followController;
     private LiveChartLogSeriesSession? _liveSession;
     private DispatcherTimer? _followTimer;
+    private Popup? _followSettingsPopup;
+    private ComboBox? _followPopupPollIntervalBox;
+    private ComboBox? _followPopupWindowBox;
     private ChartLogSeriesLoadResult? _pendingFollowRenderResult;
     private LiveChartLogSeriesSession? _pendingFollowRenderSession;
     private TimeSpan? _pendingFollowRenderWindow;
@@ -50,6 +54,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     public MainWindow()
     {
         InitializeComponent();
+        StartFollowButton.Content = "实时跟随";
         _importCoordinator = new WorkspaceImportCoordinator(
             _controller,
             _dbcParser,
@@ -353,6 +358,145 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                     FlushPendingFollowRender();
                 }
             });
+    }
+
+    private void FollowEntry_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isFollowing)
+        {
+            return;
+        }
+
+        EnsureFollowSettingsPopup();
+        _followSettingsPopup!.IsOpen = !_followSettingsPopup.IsOpen;
+    }
+
+    private void EnsureFollowSettingsPopup()
+    {
+        if (_followSettingsPopup is not null)
+        {
+            return;
+        }
+
+        _followPopupPollIntervalBox = CreateFollowCombo(
+            FollowPollIntervalBox,
+            new (string Text, string Tag)[]
+            {
+                ("100 ms", "100"),
+                ("200 ms", "200"),
+                ("500 ms", "500"),
+                ("1000 ms", "1000")
+            });
+        _followPopupWindowBox = CreateFollowCombo(
+            FollowWindowBox,
+            new (string Text, string Tag)[]
+            {
+                ("10 秒", "10"),
+                ("30 秒", "30"),
+                ("60 秒", "60"),
+                ("5 分钟", "300"),
+                ("全量", "0")
+            });
+
+        var startButton = new Button
+        {
+            Content = "开始跟随",
+            Padding = new Thickness(10, 4, 10, 4),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        startButton.Click += (_, _) =>
+        {
+            CopyComboSelection(_followPopupPollIntervalBox!, FollowPollIntervalBox);
+            CopyComboSelection(_followPopupWindowBox!, FollowWindowBox);
+            _followSettingsPopup!.IsOpen = false;
+            StartFollow_Click(startButton, new RoutedEventArgs());
+        };
+
+        _followSettingsPopup = new Popup
+        {
+            PlacementTarget = StartFollowButton,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            Child = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(10),
+                Child = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = "实时跟随",
+                            FontWeight = FontWeights.SemiBold,
+                            Margin = new Thickness(0, 0, 0, 8)
+                        },
+                        CreateLabeledFollowCombo("刷新", _followPopupPollIntervalBox),
+                        CreateLabeledFollowCombo("窗口", _followPopupWindowBox),
+                        startButton
+                    }
+                }
+            }
+        };
+    }
+
+    private static StackPanel CreateLabeledFollowCombo(string label, ComboBox comboBox)
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        panel.Children.Add(new TextBlock
+        {
+            Text = label,
+            Width = 38,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        panel.Children.Add(comboBox);
+        return panel;
+    }
+
+    private static ComboBox CreateFollowCombo(
+        ComboBox source,
+        IReadOnlyList<(string Text, string Tag)> items)
+    {
+        var comboBox = new ComboBox
+        {
+            Width = 92,
+            SelectedIndex = source.SelectedIndex
+        };
+        foreach (var item in items)
+        {
+            comboBox.Items.Add(new ComboBoxItem
+            {
+                Content = item.Text,
+                Tag = item.Tag
+            });
+        }
+
+        return comboBox;
+    }
+
+    private static void CopyComboSelection(ComboBox source, ComboBox target)
+    {
+        if (source.SelectedItem is not ComboBoxItem sourceItem)
+        {
+            return;
+        }
+
+        foreach (ComboBoxItem targetItem in target.Items)
+        {
+            if (Equals(targetItem.Tag, sourceItem.Tag))
+            {
+                target.SelectedItem = targetItem;
+                return;
+            }
+        }
     }
 
     private async void StartFollow_Click(object sender, RoutedEventArgs e)
@@ -1185,6 +1329,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         var isPaused = _followController?.Status == LogFollowStatus.Paused;
 
         StartFollowButton.IsEnabled = canStart;
+        StartFollowButton.Visibility = _isFollowing ? Visibility.Collapsed : Visibility.Visible;
+        FollowCompactStateBadge.Visibility = _isFollowing ? Visibility.Collapsed : Visibility.Visible;
+        FollowActivePanel.Visibility = _isFollowing ? Visibility.Visible : Visibility.Collapsed;
         PauseFollowButton.IsEnabled = _isFollowing && !isPaused;
         ResumeFollowButton.IsEnabled = _isFollowing && isPaused;
         StopFollowButton.IsEnabled = _isFollowing;
@@ -1202,6 +1349,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         if (!_isFollowing)
         {
             FollowStateBadgeText.Text = "未跟随";
+            FollowCompactStateBadgeText.Text = "未跟随";
             ApplyFollowStateBadgeColors(
                 Color.FromRgb(226, 232, 240),
                 Color.FromRgb(203, 213, 225),
@@ -1212,6 +1360,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         if (isPaused || !_isFollowLatestActive)
         {
             FollowStateBadgeText.Text = "已暂停";
+            FollowCompactStateBadgeText.Text = "已暂停";
             ApplyFollowStateBadgeColors(
                 Color.FromRgb(254, 243, 199),
                 Color.FromRgb(245, 158, 11),
@@ -1220,6 +1369,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         }
 
         FollowStateBadgeText.Text = "跟随中";
+        FollowCompactStateBadgeText.Text = "跟随中";
         ApplyFollowStateBadgeColors(
             Color.FromRgb(220, 252, 231),
             Color.FromRgb(34, 197, 94),
@@ -1234,6 +1384,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         FollowStateBadge.Background = new SolidColorBrush(background);
         FollowStateBadge.BorderBrush = new SolidColorBrush(border);
         FollowStateBadgeText.Foreground = new SolidColorBrush(foreground);
+        FollowCompactStateBadge.Background = new SolidColorBrush(background);
+        FollowCompactStateBadge.BorderBrush = new SolidColorBrush(border);
+        FollowCompactStateBadgeText.Foreground = new SolidColorBrush(foreground);
     }
 
     private sealed class FollowRenderFreezeScope : IDisposable

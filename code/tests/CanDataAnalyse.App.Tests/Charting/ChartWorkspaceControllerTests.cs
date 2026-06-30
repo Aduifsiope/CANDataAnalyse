@@ -627,6 +627,39 @@ public sealed class ChartWorkspaceControllerTests
     }
 
     [Test]
+    public void LineWidthIsStoredPerSignalAndResetsWithSources()
+    {
+        var controller = new ChartWorkspaceController();
+        var first = Source("Voltage", "V", new[] { 0d, 1d }, new[] { 10d, 20d });
+        var second = Source(
+            "Current",
+            "A",
+            new[] { 0d, 1d },
+            new[] { -1d, 1d },
+            messageId: 0x200,
+            messageName: "CurrentMessage");
+        controller.SetSources(new[] { first, second });
+
+        controller.SetLineWidth(first.Key, 3d);
+        controller.ToggleVisibility(first.Key);
+        controller.ToggleVisibility(first.Key);
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 1, 800));
+
+        controller.SetSources(new[] { first, second });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.GetLineWidth(first.Key), Is.EqualTo(1.5d));
+            Assert.That(controller.GetLineWidth(second.Key), Is.EqualTo(1.5d));
+            Assert.That(snapshot.LineWidths[first.Key], Is.EqualTo(3d));
+            Assert.That(snapshot.LineWidths[second.Key], Is.EqualTo(1.5d));
+            Assert.That(() => controller.SetLineWidth(first.Key, 0.49d), Throws.ArgumentException);
+            Assert.That(() => controller.SetLineWidth(first.Key, 6.01d), Throws.ArgumentException);
+            Assert.That(() => controller.SetLineWidth(first.Key, double.NaN), Throws.ArgumentException);
+        });
+    }
+
+    [Test]
     public void DualCursorMeasurementUsesUnifiedTimesAndPerSeriesNearestSamples()
     {
         var controller = new ChartWorkspaceController();

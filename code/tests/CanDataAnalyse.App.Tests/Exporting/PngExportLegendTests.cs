@@ -52,7 +52,7 @@ public sealed class PngExportLegendTests
             WriteSolidPng(chartPath, 320, 180, Colors.White);
             var layout = PngExportLegendLayout.Create(
                 320,
-                new[] { new PngExportLegendItem("Speed (km/h)", "#2563EB") });
+                new[] { new PngExportLegendItem("Speed (km/h)", "#2563EB", 4d) });
 
             PngExportLegendComposer.Compose(
                 chartPath,
