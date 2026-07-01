@@ -11,6 +11,7 @@ using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.App.Workspace;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.CsvTemplates;
+using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.SignalDecoding;
@@ -288,6 +289,30 @@ public sealed class MainWindowLayoutTests
             Assert.That(GetField<Border>(window, "SignalPanelContent").Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(GetField<Border>(window, "SignalPanelCollapsedRail").Visibility, Is.EqualTo(Visibility.Collapsed));
         });
+    }
+
+    [Test]
+    public void SelectingSignalInNormalModeDoesNotReplaceTreeItemsSource()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        controller.LoadDatabase(
+            "sample.dbc",
+            new DbcParseResult(
+                FollowDatabase(),
+                Array.Empty<DbcParseDiagnostic>()));
+        InvokePrivate(window, "RefreshSignalTree");
+        var tree = GetField<TreeView>(window, "SignalTree");
+        var itemsSourceBeforeSelection = tree.ItemsSource;
+
+        controller.Messages[0].Signals[0].IsSelected = true;
+        InvokePrivate(
+            window,
+            "SignalSelection_Changed",
+            new CheckBox(),
+            new RoutedEventArgs());
+
+        Assert.That(tree.ItemsSource, Is.SameAs(itemsSourceBeforeSelection));
     }
 
     [Test]
@@ -772,6 +797,174 @@ public sealed class MainWindowLayoutTests
         });
     }
 
+    [Test]
+    public void MainWindowDefaultsLargerThanCsvTemplateEditor()
+    {
+        var mainWindow = new MainWindow();
+        var editor = new CsvTemplateEditorWindow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mainWindow.Width, Is.GreaterThan(editor.Width));
+            Assert.That(mainWindow.Height, Is.GreaterThan(editor.Height));
+            Assert.That(
+                mainWindow.WindowStartupLocation,
+                Is.EqualTo(WindowStartupLocation.CenterScreen));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorShowsOnlyRelevantTimestampOptions()
+    {
+        var window = new CsvTemplateEditorWindow();
+        var relative = GetField<RadioButton>(window, "RelativeTimeRadioButton");
+        var dateTime = GetField<RadioButton>(window, "DateTimeRadioButton");
+        var trailing = GetField<RadioButton>(window, "TrailingTimeRadioButton");
+        var numericPanel = GetField<FrameworkElement>(window, "NumericTimeOptionsPanel");
+        var textPanel = GetField<FrameworkElement>(window, "TextTimeOptionsPanel");
+        var fixedPanel = GetField<FrameworkElement>(window, "FixedTimeOptionsPanel");
+
+        trailing.IsChecked = true;
+        Assert.Multiple(() =>
+        {
+            Assert.That(numericPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(textPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(fixedPanel.Visibility, Is.EqualTo(Visibility.Visible));
+        });
+
+        relative.IsChecked = true;
+        Assert.Multiple(() =>
+        {
+            Assert.That(numericPanel.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(textPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(fixedPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+        });
+
+        dateTime.IsChecked = true;
+        Assert.Multiple(() =>
+        {
+            Assert.That(numericPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(textPanel.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(fixedPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(
+                GetField<TextBlock>(window, "TimestampPatternHintText").Text,
+                Does.Contain("可选"));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorSwitchesDataMappingPanelsAndUsesRoundedCards()
+    {
+        var window = new CsvTemplateEditorWindow();
+        var single = GetField<RadioButton>(window, "SingleDataFormatRadioButton");
+        var multiple = GetField<RadioButton>(window, "MultipleDataFormatRadioButton");
+        var singlePanel = GetField<FrameworkElement>(window, "SingleDataMappingPanel");
+        var multiplePanel = GetField<FrameworkElement>(window, "MultipleDataMappingPanel");
+
+        single.IsChecked = true;
+        Assert.Multiple(() =>
+        {
+            Assert.That(singlePanel.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(multiplePanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(window.Resources["EditorSectionCardStyle"], Is.TypeOf<Style>());
+        });
+
+        multiple.IsChecked = true;
+        Assert.Multiple(() =>
+        {
+            Assert.That(singlePanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(multiplePanel.Visibility, Is.EqualTo(Visibility.Visible));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorPrimaryButtonsKeepReadableHoverContrast()
+    {
+        var window = new CsvTemplateEditorWindow();
+        var primaryStyle = window.Resources["PrimaryActionButtonStyle"] as Style;
+        Assert.That(primaryStyle, Is.Not.Null);
+
+        var saveButton = window.FindName("SaveTemplateButton") as Button;
+        var testButton = window.FindName("StartPreviewTestButton") as Button;
+        Assert.That(saveButton, Is.Not.Null);
+        Assert.That(testButton, Is.Not.Null);
+
+        var template = (ControlTemplate)primaryStyle!.Setters
+            .Cast<Setter>()
+            .Single(setter => setter.Property == Control.TemplateProperty)
+            .Value;
+        var hoverTrigger = template.Triggers
+            .OfType<Trigger>()
+            .Single(trigger =>
+                trigger.Property == UIElement.IsMouseOverProperty &&
+                Equals(trigger.Value, true));
+        var hoverBackground = (SolidColorBrush)hoverTrigger.Setters
+            .Cast<Setter>()
+            .Single(setter => setter.Property == Control.BackgroundProperty)
+            .Value;
+        var hoverForeground = (SolidColorBrush)hoverTrigger.Setters
+            .Cast<Setter>()
+            .Single(setter => setter.Property == Control.ForegroundProperty)
+            .Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saveButton!.Style, Is.SameAs(primaryStyle));
+            Assert.That(testButton!.Style, Is.SameAs(primaryStyle));
+            Assert.That(hoverBackground.Color, Is.EqualTo(Color.FromRgb(0x1D, 0x4E, 0xD8)));
+            Assert.That(hoverForeground.Color, Is.EqualTo(Colors.White));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorSavesOnlyOptionsRelevantToSelectedModes()
+    {
+        var window = new CsvTemplateEditorWindow();
+        GetField<RadioButton>(window, "RelativeTimeRadioButton").IsChecked = true;
+        GetField<TextBox>(window, "TimestampPatternTextBox").Text = "stale-pattern";
+        GetField<RadioButton>(window, "SingleDataFormatRadioButton").IsChecked = true;
+        GetField<TextBox>(window, "DataColumnTextBox").Text = "20";
+        GetField<TextBox>(window, "Data0ColumnTextBox").Text = "21";
+
+        var singleTemplate = (CsvTemplate)typeof(CsvTemplateEditorWindow)
+            .GetMethod(
+                "CreateTemplateFromEditor",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, null)!;
+
+        GetField<RadioButton>(window, "DateTimeRadioButton").IsChecked = true;
+        GetField<TextBox>(window, "TimestampPatternTextBox").Text =
+            "yyyy/MM/dd HH:mm:ss.fff";
+        GetField<RadioButton>(window, "MultipleDataFormatRadioButton").IsChecked = true;
+        for (var index = 0; index < 8; index++)
+        {
+            GetField<TextBox>(window, $"Data{index}ColumnTextBox").Text =
+                (index + 20).ToString();
+        }
+
+        var multipleTemplate = (CsvTemplate)typeof(CsvTemplateEditorWindow)
+            .GetMethod(
+                "CreateTemplateFromEditor",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, null)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(singleTemplate.TimestampFormat, Is.EqualTo(CsvTimestampFormat.RelativeNumber));
+            Assert.That(singleTemplate.TimestampPattern, Is.Null);
+            Assert.That(singleTemplate.Columns.Data, Is.EqualTo(20));
+            Assert.That(singleTemplate.Columns.DataColumns, Is.Empty);
+            Assert.That(multipleTemplate.TimestampFormat, Is.EqualTo(CsvTimestampFormat.DateTimeText));
+            Assert.That(
+                multipleTemplate.TimestampPattern,
+                Is.EqualTo("yyyy/MM/dd HH:mm:ss.fff"));
+            Assert.That(multipleTemplate.Columns.Data, Is.Null);
+            Assert.That(
+                multipleTemplate.Columns.DataColumns,
+                Is.EqualTo(Enumerable.Range(20, 8)));
+        });
+    }
+
     private static ChartSeriesSource Source()
     {
         return Source(
@@ -864,6 +1057,12 @@ public sealed class MainWindowLayoutTests
     private static T GetField<T>(MainWindow window, string name)
         where T : class =>
         (T)typeof(MainWindow)
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(window)!;
+
+    private static T GetField<T>(CsvTemplateEditorWindow window, string name)
+        where T : class =>
+        (T)typeof(CsvTemplateEditorWindow)
             .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(window)!;
 

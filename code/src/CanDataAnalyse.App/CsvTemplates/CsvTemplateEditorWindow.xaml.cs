@@ -16,6 +16,8 @@ public partial class CsvTemplateEditorWindow : Window
     private string? _currentTemplatePath;
     private string? _csvPath;
     private TextBox[] _dataColumnTextBoxes = Array.Empty<TextBox>();
+    private CsvTimestampFormat _selectedTimestampFormat;
+    private CsvDataFormat _selectedDataFormat;
 
     public CsvTemplateEditorWindow(CsvTemplateLibrary? templateLibrary = null)
     {
@@ -26,22 +28,13 @@ public partial class CsvTemplateEditorWindow : Window
             ("GBK", CsvFileEncoding.Gbk));
         EncodingComboBox.DisplayMemberPath = nameof(Choice<CsvFileEncoding>.Label);
         EncodingComboBox.SelectedValuePath = nameof(Choice<CsvFileEncoding>.Value);
-        TimestampFormatComboBox.ItemsSource = Choices(
-            ("时分秒（忽略末段）", CsvTimestampFormat.TimeOfDayIgnoreTrailingSegment),
-            ("相对时间数值", CsvTimestampFormat.RelativeNumber),
-            ("日期时间字符串", CsvTimestampFormat.DateTimeText),
-            ("仅时间字符串", CsvTimestampFormat.TimeOfDayText),
-            ("Unix 时间戳", CsvTimestampFormat.UnixTimestamp));
         TimeUnitComboBox.ItemsSource = Choices(
-            ("秒", CsvTimeUnit.Seconds),
-            ("毫秒", CsvTimeUnit.Milliseconds),
-            ("微秒", CsvTimeUnit.Microseconds));
+            ("秒，例如 1.5 表示 1.5 秒", CsvTimeUnit.Seconds),
+            ("毫秒，例如 1500 表示 1.5 秒", CsvTimeUnit.Milliseconds),
+            ("微秒，例如 1500000 表示 1.5 秒", CsvTimeUnit.Microseconds));
         CanIdFormatComboBox.ItemsSource = Choices(
             ("十六进制", CsvCanIdFormat.Hexadecimal),
             ("十进制", CsvCanIdFormat.Decimal));
-        DataFormatComboBox.ItemsSource = Choices(
-            ("单列 Data", CsvDataFormat.SingleColumnHexBytes),
-            ("多列 Data0...Data7", CsvDataFormat.MultipleColumnsHexBytes));
         _dataColumnTextBoxes =
         [
             Data0ColumnTextBox,
@@ -217,18 +210,22 @@ public partial class CsvTemplateEditorWindow : Window
                 Timestamp: ParseRequiredInt(TimestampColumnTextBox.Text, "时间戳列"),
                 CanId: ParseRequiredInt(CanIdColumnTextBox.Text, "CAN ID 列"),
                 Dlc: ParseRequiredInt(DlcColumnTextBox.Text, "DLC 列"),
-                Data: ParseOptionalInt(DataColumnTextBox.Text, "Data 列"),
-                DataColumns: ParseDataColumns(),
+                Data: _selectedDataFormat == CsvDataFormat.SingleColumnHexBytes
+                    ? ParseOptionalInt(DataColumnTextBox.Text, "Data 列")
+                    : null,
+                DataColumns: _selectedDataFormat == CsvDataFormat.MultipleColumnsHexBytes
+                    ? ParseDataColumns()
+                    : Array.Empty<int>(),
                 Channel: ParseOptionalInt(ChannelColumnTextBox.Text, "通道列"),
                 Direction: ParseOptionalInt(DirectionColumnTextBox.Text, "传输方向列"),
                 FrameFormat: ParseOptionalInt(FrameFormatColumnTextBox.Text, "帧格式列"),
                 FrameKind: ParseOptionalInt(FrameKindColumnTextBox.Text, "帧类型列")),
-            SelectedValue(TimestampFormatComboBox, CsvTimestampFormat.TimeOfDayIgnoreTrailingSegment),
+            _selectedTimestampFormat,
             SelectedValue(CanIdFormatComboBox, CsvCanIdFormat.Hexadecimal),
             CsvDlcFormat.DecimalOrHexadecimal,
-            SelectedValue(DataFormatComboBox, CsvDataFormat.SingleColumnHexBytes),
+            _selectedDataFormat,
             SelectedValue(TimeUnitComboBox, CsvTimeUnit.Seconds),
-            string.IsNullOrWhiteSpace(TimestampPatternTextBox.Text) ? null : TimestampPatternTextBox.Text.Trim());
+            GetTimestampPattern());
         template.Validate();
         return template;
     }
@@ -254,12 +251,11 @@ public partial class CsvTemplateEditorWindow : Window
                 ? dataColumns[index].ToString()
                 : string.Empty;
         }
-        TimestampFormatComboBox.SelectedValue = template.TimestampFormat;
         TimeUnitComboBox.SelectedValue = template.TimeUnit;
         TimestampPatternTextBox.Text = template.TimestampPattern ?? string.Empty;
         CanIdFormatComboBox.SelectedValue = template.CanIdFormat;
-        DataFormatComboBox.SelectedValue = template.DataFormat;
-        UpdateDataColumnInputState();
+        SetTimestampFormat(template.TimestampFormat);
+        SetDataFormat(template.DataFormat);
         _currentTemplatePath = filePath;
     }
 
@@ -301,24 +297,115 @@ public partial class CsvTemplateEditorWindow : Window
             .ToArray();
     }
 
-    private void DataFormatComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private string? GetTimestampPattern()
     {
-        if (_dataColumnTextBoxes.Length > 0)
+        if (_selectedTimestampFormat is not
+            (CsvTimestampFormat.DateTimeText or CsvTimestampFormat.TimeOfDayText))
         {
-            UpdateDataColumnInputState();
+            return null;
         }
+
+        return string.IsNullOrWhiteSpace(TimestampPatternTextBox.Text)
+            ? null
+            : TimestampPatternTextBox.Text.Trim();
+    }
+
+    private void TimestampFormatRadioButton_Checked(object sender, RoutedEventArgs e)
+    {
+        _selectedTimestampFormat = sender switch
+        {
+            RadioButton radio when ReferenceEquals(radio, RelativeTimeRadioButton) =>
+                CsvTimestampFormat.RelativeNumber,
+            RadioButton radio when ReferenceEquals(radio, UnixTimestampRadioButton) =>
+                CsvTimestampFormat.UnixTimestamp,
+            RadioButton radio when ReferenceEquals(radio, DateTimeRadioButton) =>
+                CsvTimestampFormat.DateTimeText,
+            RadioButton radio when ReferenceEquals(radio, TimeOfDayRadioButton) =>
+                CsvTimestampFormat.TimeOfDayText,
+            _ => CsvTimestampFormat.TimeOfDayIgnoreTrailingSegment
+        };
+        UpdateTimestampInputState();
+    }
+
+    private void DataFormatRadioButton_Checked(object sender, RoutedEventArgs e)
+    {
+        _selectedDataFormat = ReferenceEquals(sender, MultipleDataFormatRadioButton)
+            ? CsvDataFormat.MultipleColumnsHexBytes
+            : CsvDataFormat.SingleColumnHexBytes;
+        UpdateDataColumnInputState();
+    }
+
+    private void SetTimestampFormat(CsvTimestampFormat format)
+    {
+        _selectedTimestampFormat = format;
+        switch (format)
+        {
+            case CsvTimestampFormat.RelativeNumber:
+                RelativeTimeRadioButton.IsChecked = true;
+                break;
+            case CsvTimestampFormat.UnixTimestamp:
+                UnixTimestampRadioButton.IsChecked = true;
+                break;
+            case CsvTimestampFormat.DateTimeText:
+                DateTimeRadioButton.IsChecked = true;
+                break;
+            case CsvTimestampFormat.TimeOfDayText:
+                TimeOfDayRadioButton.IsChecked = true;
+                break;
+            default:
+                TrailingTimeRadioButton.IsChecked = true;
+                break;
+        }
+
+        UpdateTimestampInputState();
+    }
+
+    private void SetDataFormat(CsvDataFormat format)
+    {
+        _selectedDataFormat = format;
+        if (format == CsvDataFormat.MultipleColumnsHexBytes)
+        {
+            MultipleDataFormatRadioButton.IsChecked = true;
+        }
+        else
+        {
+            SingleDataFormatRadioButton.IsChecked = true;
+        }
+
+        UpdateDataColumnInputState();
+    }
+
+    private void UpdateTimestampInputState()
+    {
+        var isNumeric = _selectedTimestampFormat is
+            CsvTimestampFormat.RelativeNumber or CsvTimestampFormat.UnixTimestamp;
+        var isText = _selectedTimestampFormat is
+            CsvTimestampFormat.DateTimeText or CsvTimestampFormat.TimeOfDayText;
+        NumericTimeOptionsPanel.Visibility = isNumeric
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        TextTimeOptionsPanel.Visibility = isText
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        FixedTimeOptionsPanel.Visibility = !isNumeric && !isText
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        TimestampPatternHintText.Text =
+            _selectedTimestampFormat == CsvTimestampFormat.DateTimeText
+                ? "可选。示例：yyyy/MM/dd HH:mm:ss.fff；通常留空即可。"
+                : "可选。示例：hh\\:mm\\:ss\\.fff；通常留空即可。";
     }
 
     private void UpdateDataColumnInputState()
     {
         var isMultipleColumns =
-            SelectedValue(DataFormatComboBox, CsvDataFormat.SingleColumnHexBytes) ==
-            CsvDataFormat.MultipleColumnsHexBytes;
-        DataColumnTextBox.IsEnabled = !isMultipleColumns;
-        foreach (var textBox in _dataColumnTextBoxes)
-        {
-            textBox.IsEnabled = isMultipleColumns;
-        }
+            _selectedDataFormat == CsvDataFormat.MultipleColumnsHexBytes;
+        SingleDataMappingPanel.Visibility = isMultipleColumns
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        MultipleDataMappingPanel.Visibility = isMultipleColumns
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private static string FormatOptional(int? value) => value?.ToString() ?? string.Empty;

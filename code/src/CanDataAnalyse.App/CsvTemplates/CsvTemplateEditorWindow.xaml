@@ -3,63 +3,236 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="CSV 模板编辑器"
         Icon="/CanDataAnalyse.App;component/Assets/can-analyzer.ico"
-        Width="1160"
-        Height="720"
-        MinWidth="980"
-        MinHeight="620"
+        Width="1280"
+        Height="800"
+        MinWidth="1050"
+        MinHeight="680"
         WindowStartupLocation="CenterOwner"
-        Background="#EEF1F4">
+        Background="#E9EEF4">
     <Window.Resources>
         <Style TargetType="Button">
-            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Foreground" Value="#1E293B" />
+            <Setter Property="Background" Value="#F8FAFC" />
+            <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="MinHeight" Value="32" />
             <Setter Property="Padding" Value="12,4" />
             <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="#EEF6FF" />
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#93C5FD" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="#DBEAFE" />
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#2563EB" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.48" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="MinHeight" Value="28" />
-            <Setter Property="Padding" Value="6,3" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
+
+        <Style x:Key="PrimaryActionButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#2563EB" />
+            <Setter Property="BorderBrush" Value="#2563EB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#1D4ED8" />
+                                <Setter Property="Foreground" Value="White" />
+                                <Setter Property="BorderBrush" Value="#1D4ED8" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="#1E40AF" />
+                                <Setter Property="Foreground" Value="White" />
+                                <Setter Property="BorderBrush" Value="#1E40AF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.48" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="MinHeight" Value="28" />
-            <Setter Property="Padding" Value="4,2" />
+
+        <Style x:Key="EditorSectionCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#DBE3EC" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="Margin" Value="0,0,0,12" />
         </Style>
+
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="#172033" />
         </Style>
+
+        <Style x:Key="SectionHint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#64748B" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="#334155" />
+            <Setter Property="Foreground" Value="#42526A" />
+        </Style>
+
+        <Style x:Key="RuleCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="#F8FAFC" />
+            <Setter Property="BorderBrush" Value="#E2E8F0" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style x:Key="TimestampOptionStyle" TargetType="RadioButton">
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="OptionBorder"
+                                Background="#FFFFFF"
+                                BorderBrush="#DBE3EC"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Ellipse x:Name="OuterDot"
+                                         Width="14"
+                                         Height="14"
+                                         Stroke="#94A3B8"
+                                         StrokeThickness="1.5"
+                                         VerticalAlignment="Top"
+                                         Margin="0,2,0,0" />
+                                <Ellipse x:Name="InnerDot"
+                                         Width="7"
+                                         Height="7"
+                                         Fill="#2563EB"
+                                         VerticalAlignment="Top"
+                                         Margin="0,5.5,0,0"
+                                         Visibility="Collapsed" />
+                                <ContentPresenter Grid.Column="1" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="OptionBorder" Property="BorderBrush" Value="#93B4E8" />
+                                <Setter TargetName="OptionBorder" Property="Background" Value="#F8FBFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="OptionBorder" Property="BorderBrush" Value="#3B82F6" />
+                                <Setter TargetName="OptionBorder" Property="Background" Value="#EFF6FF" />
+                                <Setter TargetName="OuterDot" Property="Stroke" Value="#2563EB" />
+                                <Setter TargetName="InnerDot" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SegmentRadioStyle" TargetType="RadioButton">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="#475569" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="SegmentBorder"
+                                Background="Transparent"
+                                CornerRadius="4"
+                                Padding="8,4">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SegmentBorder" Property="Background" Value="#FFFFFF" />
+                                <Setter Property="Foreground" Value="#1D4ED8" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="SegmentBorder" Property="Background" Value="#F8FBFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
-    <DockPanel>
+    <DockPanel Margin="12">
         <Border DockPanel.Dock="Top"
-                Background="White"
-                BorderBrush="#D7DEE6"
-                BorderThickness="0,0,0,1"
-                Padding="12,10">
+                Background="#F8FAFC"
+                BorderBrush="#DBE3EC"
+                BorderThickness="1"
+                CornerRadius="7"
+                Padding="10"
+                Margin="0,0,0,10">
             <StackPanel Orientation="Horizontal">
                 <Button Content="新建" Click="NewTemplate_Click" />
                 <Button Content="打开模板" Click="OpenTemplate_Click" />
                 <Button Content="复制内置模板" Click="CopyBuiltInTemplate_Click" />
                 <Separator Margin="2,0,10,0" />
                 <Button Content="另存为" Click="SaveAsTemplate_Click" />
-                <Button Content="保存模板"
+                <Button x:Name="SaveTemplateButton"
+                        Content="保存模板"
                         Click="SaveTemplate_Click"
-                        Background="#1B6EC2"
-                        Foreground="White"
-                        BorderBrush="#1B6EC2" />
+                        Style="{StaticResource PrimaryActionButtonStyle}" />
             </StackPanel>
         </Border>
 
         <Border DockPanel.Dock="Bottom"
-                Background="White"
-                BorderBrush="#D7DEE6"
-                BorderThickness="0,1,0,0"
-                Padding="12,7">
+                Background="#F8FAFC"
+                BorderBrush="#DBE3EC"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,7"
+                Margin="0,10,0,0">
             <TextBlock x:Name="StatusText"
                        Text="请选择或配置模板。"
                        Foreground="#475569" />
@@ -67,240 +240,502 @@
 
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="360" />
+                <ColumnDefinition Width="445" />
+                <ColumnDefinition Width="10" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <ScrollViewer Grid.Column="0"
                           VerticalScrollBarVisibility="Auto"
-                          Background="#FAFBFC"
-                          BorderBrush="#D7DEE6"
-                          BorderThickness="0,0,1,0">
-                <StackPanel Margin="14">
-                    <TextBlock Text="基础配置" Style="{StaticResource SectionTitle}" />
-                    <Grid Margin="0,0,0,16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="112" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="模板名称" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="TemplateNameTextBox" Grid.Column="1" Margin="0,0,0,8" />
-                        <TextBlock Grid.Row="1" Text="文件编码" Style="{StaticResource FieldLabel}" />
-                        <ComboBox x:Name="EncodingComboBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" />
-                        <TextBlock Grid.Row="2" Text="分隔符" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="DelimiterTextBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" />
-                        <TextBlock Grid.Row="3" Text="表头行数" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="HeaderRowsTextBox" Grid.Row="3" Grid.Column="1" />
+                          HorizontalScrollBarVisibility="Disabled"
+                          Background="#F6F8FB">
+                <StackPanel>
+                    <Grid Margin="2,0,2,10">
+                        <TextBlock Text="模板配置"
+                                   FontSize="18"
+                                   FontWeight="SemiBold" />
+                        <Border HorizontalAlignment="Right"
+                                Background="#DBEAFE"
+                                CornerRadius="4"
+                                Padding="8,3">
+                            <TextBlock Text="列号从 1 开始"
+                                       Foreground="#1E40AF"
+                                       FontSize="11" />
+                        </Border>
                     </Grid>
 
-                    <Separator Margin="0,0,0,14" />
-                    <TextBlock Text="列序号映射（从 1 开始）" Style="{StaticResource SectionTitle}" />
-                    <Grid Margin="0,0,0,16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="112" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="传输方向" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="DirectionColumnTextBox" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="1" Text="通道" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="ChannelColumnTextBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="2" Text="时间戳" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="TimestampColumnTextBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="3" Text="CAN ID" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="CanIdColumnTextBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="4" Text="帧格式" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="FrameFormatColumnTextBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="5" Text="帧类型" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="FrameKindColumnTextBox" Grid.Row="5" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="6" Text="DLC" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="DlcColumnTextBox" Grid.Row="6" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="7" Text="Data 单列" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="DataColumnTextBox" Grid.Row="7" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="8" Text="Data0" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="Data0ColumnTextBox" Grid.Row="8" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="9" Text="Data1" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="Data1ColumnTextBox" Grid.Row="9" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="10" Text="Data2" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="Data2ColumnTextBox" Grid.Row="10" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="11" Text="Data3" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="Data3ColumnTextBox" Grid.Row="11" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="12" Text="Data4" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="Data4ColumnTextBox" Grid.Row="12" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="13" Text="Data5" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="Data5ColumnTextBox" Grid.Row="13" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="14" Text="Data6" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="Data6ColumnTextBox" Grid.Row="14" Grid.Column="1" Margin="0,0,0,7" />
-                        <TextBlock Grid.Row="15" Text="Data7" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="Data7ColumnTextBox" Grid.Row="15" Grid.Column="1" />
-                    </Grid>
+                    <Border Style="{StaticResource EditorSectionCardStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <TextBlock Text="基础配置" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="文件读取规则"
+                                           HorizontalAlignment="Right"
+                                           Style="{StaticResource SectionHint}" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="118" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="模板名称" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="TemplateNameTextBox"
+                                         Grid.Column="1"
+                                         Margin="0,0,0,8" />
+                                <TextBlock Grid.Row="1" Text="文件编码" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="EncodingComboBox"
+                                          Grid.Row="1"
+                                          Grid.Column="1"
+                                          Margin="0,0,0,8" />
+                                <TextBlock Grid.Row="2" Text="分隔符" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="DelimiterTextBox"
+                                         Grid.Row="2"
+                                         Grid.Column="1"
+                                         Margin="0,0,0,8" />
+                                <TextBlock Grid.Row="3" Text="表头行数" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="HeaderRowsTextBox"
+                                         Grid.Row="3"
+                                         Grid.Column="1" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                    <Separator Margin="0,0,0,14" />
-                    <TextBlock Text="字段格式" Style="{StaticResource SectionTitle}" />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="112" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="时间类型" Style="{StaticResource FieldLabel}" />
-                        <ComboBox x:Name="TimestampFormatComboBox"
-                                  Grid.Column="1"
-                                  DisplayMemberPath="Label"
-                                  SelectedValuePath="Value"
-                                  Margin="0,0,0,8" />
-                        <TextBlock Grid.Row="1" Text="时间单位" Style="{StaticResource FieldLabel}" />
-                        <ComboBox x:Name="TimeUnitComboBox"
-                                  Grid.Row="1"
-                                  Grid.Column="1"
-                                  DisplayMemberPath="Label"
-                                  SelectedValuePath="Value"
-                                  Margin="0,0,0,8" />
-                        <TextBlock Grid.Row="2" Text="时间格式串" Style="{StaticResource FieldLabel}" />
-                        <TextBox x:Name="TimestampPatternTextBox"
-                                 Grid.Row="2"
-                                 Grid.Column="1"
-                                 Margin="0,0,0,8"
-                                 ToolTip="例如 yyyy/MM/dd HH:mm:ss.fff；留空时使用通用解析" />
-                        <TextBlock Grid.Row="3" Text="ID 进制" Style="{StaticResource FieldLabel}" />
-                        <ComboBox x:Name="CanIdFormatComboBox"
-                                  Grid.Row="3"
-                                  Grid.Column="1"
-                                  DisplayMemberPath="Label"
-                                  SelectedValuePath="Value"
-                                  Margin="0,0,0,8" />
-                        <TextBlock Grid.Row="4" Text="DLC 格式" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="4" Grid.Column="1" Text="十进制或十六进制" IsReadOnly="True" Margin="0,0,0,8" />
-                        <TextBlock Grid.Row="5" Text="Data 格式" Style="{StaticResource FieldLabel}" />
-                        <ComboBox x:Name="DataFormatComboBox"
-                                  Grid.Row="5"
-                                  Grid.Column="1"
-                                  DisplayMemberPath="Label"
-                                  SelectedValuePath="Value"
-                                  SelectionChanged="DataFormatComboBox_SelectionChanged" />
-                    </Grid>
+                    <Border Style="{StaticResource EditorSectionCardStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <TextBlock Text="字段列映射" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="空白表示 CSV 中没有该字段"
+                                           HorizontalAlignment="Right"
+                                           Style="{StaticResource SectionHint}" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="76" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="时间戳" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="TimestampColumnTextBox" Grid.Column="1" TextAlignment="Center" />
+                                </Grid>
+                                <Grid Grid.Row="0" Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="76" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="CAN ID" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="CanIdColumnTextBox" Grid.Column="1" TextAlignment="Center" />
+                                </Grid>
+
+                                <Grid Grid.Row="1" Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="76" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="DLC" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="DlcColumnTextBox" Grid.Column="1" TextAlignment="Center" />
+                                </Grid>
+                                <Grid Grid.Row="1" Grid.Column="2" Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="76" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="通道" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="ChannelColumnTextBox" Grid.Column="1" TextAlignment="Center" />
+                                </Grid>
+
+                                <Grid Grid.Row="2" Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="76" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="方向" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="DirectionColumnTextBox" Grid.Column="1" TextAlignment="Center" />
+                                </Grid>
+                                <Grid Grid.Row="2" Grid.Column="2" Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="76" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="帧格式" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="FrameFormatColumnTextBox" Grid.Column="1" TextAlignment="Center" />
+                                </Grid>
+
+                                <Grid Grid.Row="3" Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="76" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="帧类型" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="FrameKindColumnTextBox" Grid.Column="1" TextAlignment="Center" />
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource EditorSectionCardStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <TextBlock Text="字段解析规则" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="按字段分组配置"
+                                           HorizontalAlignment="Right"
+                                           Style="{StaticResource SectionHint}" />
+                            </Grid>
+
+                            <Border Style="{StaticResource RuleCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="1  时间戳"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,10" />
+
+                                    <RadioButton x:Name="RelativeTimeRadioButton"
+                                                 GroupName="TimestampFormat"
+                                                 Style="{StaticResource TimestampOptionStyle}"
+                                                 Checked="TimestampFormatRadioButton_Checked">
+                                        <StackPanel>
+                                            <TextBlock Text="相对时间数值" FontWeight="SemiBold" />
+                                            <TextBlock Text="从日志开始计时，例如 0.125、1.500、2350"
+                                                       Foreground="#64748B"
+                                                       FontSize="11"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="UnixTimestampRadioButton"
+                                                 GroupName="TimestampFormat"
+                                                 Style="{StaticResource TimestampOptionStyle}"
+                                                 Checked="TimestampFormatRadioButton_Checked">
+                                        <StackPanel>
+                                            <TextBlock Text="Unix 时间戳" FontWeight="SemiBold" />
+                                            <TextBlock Text="从 1970-01-01 起计时，例如 1719727512.125"
+                                                       Foreground="#64748B"
+                                                       FontSize="11"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="DateTimeRadioButton"
+                                                 GroupName="TimestampFormat"
+                                                 Style="{StaticResource TimestampOptionStyle}"
+                                                 Checked="TimestampFormatRadioButton_Checked">
+                                        <StackPanel>
+                                            <TextBlock Text="完整日期时间" FontWeight="SemiBold" />
+                                            <TextBlock Text="例如 2026/06/30 14:05:12.123"
+                                                       Foreground="#64748B"
+                                                       FontSize="11" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TimeOfDayRadioButton"
+                                                 GroupName="TimestampFormat"
+                                                 Style="{StaticResource TimestampOptionStyle}"
+                                                 Checked="TimestampFormatRadioButton_Checked">
+                                        <StackPanel>
+                                            <TextBlock Text="仅时分秒" FontWeight="SemiBold" />
+                                            <TextBlock Text="例如 14:05:12.123，不包含日期"
+                                                       Foreground="#64748B"
+                                                       FontSize="11" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TrailingTimeRadioButton"
+                                                 GroupName="TimestampFormat"
+                                                 Style="{StaticResource TimestampOptionStyle}"
+                                                 Checked="TimestampFormatRadioButton_Checked">
+                                        <StackPanel>
+                                            <TextBlock Text="时分秒并忽略末段" FontWeight="SemiBold" />
+                                            <TextBlock Text="兼容 14:05:12.123.456，忽略最后的 .456"
+                                                       Foreground="#64748B"
+                                                       FontSize="11"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </RadioButton>
+
+                                    <Grid x:Name="NumericTimeOptionsPanel"
+                                          Margin="0,4,0,0"
+                                          Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="118" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="数值表示" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="TimeUnitComboBox"
+                                                  Grid.Column="1" />
+                                    </Grid>
+
+                                    <StackPanel x:Name="TextTimeOptionsPanel"
+                                                Margin="0,4,0,0"
+                                                Visibility="Collapsed">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="118" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="精确格式（可选）" Style="{StaticResource FieldLabel}" />
+                                            <TextBox x:Name="TimestampPatternTextBox"
+                                                     Grid.Column="1"
+                                                     ToolTip="留空时自动识别；只有自动识别失败时才填写。" />
+                                        </Grid>
+                                        <TextBlock x:Name="TimestampPatternHintText"
+                                                   Text="可选。通常留空即可；只有自动识别失败时才填写。"
+                                                   Foreground="#64748B"
+                                                   FontSize="11"
+                                                   Margin="118,5,0,0"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <Border x:Name="FixedTimeOptionsPanel"
+                                            Margin="0,4,0,0"
+                                            Padding="8"
+                                            Background="#EEF2F6"
+                                            CornerRadius="5"
+                                            Visibility="Collapsed">
+                                        <TextBlock Text="此类型使用固定解析规则，不需要选择单位，也不需要填写格式。"
+                                                   Foreground="#64748B"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource RuleCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="2  CAN ID 与 DLC"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,10" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="118" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="CAN ID 进制" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="CanIdFormatComboBox" Grid.Column="1" />
+                                        <TextBlock Grid.Row="1"
+                                                   Text="DLC 格式"
+                                                   Style="{StaticResource FieldLabel}"
+                                                   Margin="0,8,0,0" />
+                                        <Border Grid.Row="1"
+                                                Grid.Column="1"
+                                                Margin="0,8,0,0"
+                                                Padding="8,5"
+                                                Background="#EEF2F6"
+                                                CornerRadius="5">
+                                            <TextBlock Text="自动识别十进制或十六进制"
+                                                       Foreground="#475569" />
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource RuleCardStyle}" Margin="0">
+                                <StackPanel>
+                                    <TextBlock Text="3  数据载荷"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,10" />
+                                    <Border Background="#E8EDF3"
+                                            CornerRadius="6"
+                                            Padding="3">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <RadioButton x:Name="SingleDataFormatRadioButton"
+                                                         GroupName="DataFormat"
+                                                         Content="单列 Data"
+                                                         Style="{StaticResource SegmentRadioStyle}"
+                                                         Checked="DataFormatRadioButton_Checked" />
+                                            <RadioButton x:Name="MultipleDataFormatRadioButton"
+                                                         Grid.Column="1"
+                                                         GroupName="DataFormat"
+                                                         Content="多列 Data0–Data7"
+                                                         Style="{StaticResource SegmentRadioStyle}"
+                                                         Checked="DataFormatRadioButton_Checked" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Grid x:Name="SingleDataMappingPanel"
+                                          Margin="0,10,0,0"
+                                          Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="118" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Data 所在列" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="DataColumnTextBox"
+                                                 Grid.Column="1"
+                                                 TextAlignment="Center" />
+                                    </Grid>
+
+                                    <UniformGrid x:Name="MultipleDataMappingPanel"
+                                                 Columns="4"
+                                                 Margin="0,10,0,0"
+                                                 Visibility="Collapsed">
+                                        <StackPanel Margin="0,0,6,6">
+                                            <TextBlock Text="Data0" Style="{StaticResource SectionHint}" />
+                                            <TextBox x:Name="Data0ColumnTextBox" TextAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,6">
+                                            <TextBlock Text="Data1" Style="{StaticResource SectionHint}" />
+                                            <TextBox x:Name="Data1ColumnTextBox" TextAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,6">
+                                            <TextBlock Text="Data2" Style="{StaticResource SectionHint}" />
+                                            <TextBox x:Name="Data2ColumnTextBox" TextAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,0,6">
+                                            <TextBlock Text="Data3" Style="{StaticResource SectionHint}" />
+                                            <TextBox x:Name="Data3ColumnTextBox" TextAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="Data4" Style="{StaticResource SectionHint}" />
+                                            <TextBox x:Name="Data4ColumnTextBox" TextAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="Data5" Style="{StaticResource SectionHint}" />
+                                            <TextBox x:Name="Data5ColumnTextBox" TextAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="Data6" Style="{StaticResource SectionHint}" />
+                                            <TextBox x:Name="Data6ColumnTextBox" TextAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="Data7" Style="{StaticResource SectionHint}" />
+                                            <TextBox x:Name="Data7ColumnTextBox" TextAlignment="Center" />
+                                        </StackPanel>
+                                    </UniformGrid>
+
+                                    <TextBlock Text="切换模式时，仅显示当前模式需要填写的列映射。"
+                                               Foreground="#64748B"
+                                               FontSize="11"
+                                               Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 
-            <Grid Grid.Column="1" Background="White">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="190" />
-                </Grid.RowDefinitions>
+            <Border Grid.Column="2"
+                    Style="{StaticResource EditorSectionCardStyle}"
+                    Margin="0"
+                    Padding="0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="205" />
+                    </Grid.RowDefinitions>
 
-                <Border BorderBrush="#D7DEE6" BorderThickness="0,0,0,1" Padding="10">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="110" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Button Content="选择 CSV" Click="SelectCsv_Click" />
-                        <TextBlock x:Name="CsvPathText"
-                                   Grid.Column="1"
-                                   Margin="4,0,10,0"
-                                   VerticalAlignment="Center"
-                                   Foreground="#526170"
-                                   TextTrimming="CharacterEllipsis"
-                                   Text="尚未选择 CSV" />
-                        <ComboBox x:Name="PreviewLimitComboBox" Grid.Column="2" Margin="0,0,8,0" />
-                        <Button Grid.Column="3"
-                                Content="测试解析"
-                                Click="Preview_Click"
-                                Background="#1B6EC2"
-                                Foreground="White"
-                                BorderBrush="#1B6EC2" />
-                    </Grid>
-                </Border>
+                    <Border BorderBrush="#DBE3EC"
+                            BorderThickness="0,0,0,1"
+                            Padding="10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button Content="选择 CSV" Click="SelectCsv_Click" />
+                            <TextBlock x:Name="CsvPathText"
+                                       Grid.Column="1"
+                                       Margin="4,0,10,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="#64748B"
+                                       TextTrimming="CharacterEllipsis"
+                                       Text="尚未选择 CSV" />
+                            <ComboBox x:Name="PreviewLimitComboBox"
+                                      Grid.Column="2"
+                                      Margin="0,0,8,0" />
+                            <Button x:Name="StartPreviewTestButton"
+                                    Grid.Column="3"
+                                    Content="测试解析"
+                                    Click="Preview_Click"
+                                    Style="{StaticResource PrimaryActionButtonStyle}"
+                                    Margin="0" />
+                        </Grid>
+                    </Border>
 
-                <DataGrid x:Name="PreviewDataGrid"
-                          Grid.Row="1"
-                          AutoGenerateColumns="False"
-                          IsReadOnly="True"
-                          CanUserAddRows="False"
-                          HeadersVisibility="Column"
-                          GridLinesVisibility="Horizontal"
-                          BorderThickness="0">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="行号" Binding="{Binding SourceLineNumber}" Width="65" />
-                        <DataGridTextColumn Header="相对时间" Binding="{Binding RelativeTime}" Width="125" />
-                        <DataGridTextColumn Header="CAN ID" Binding="{Binding CanId}" Width="105" />
-                        <DataGridTextColumn Header="帧格式" Binding="{Binding FrameFormat}" Width="85" />
-                        <DataGridTextColumn Header="帧类型" Binding="{Binding FrameKind}" Width="85" />
-                        <DataGridTextColumn Header="DLC" Binding="{Binding Dlc}" Width="65" />
-                        <DataGridTextColumn Header="Data" Binding="{Binding Data}" Width="*" />
-                        <DataGridTextColumn Header="通道" Binding="{Binding Channel}" Width="75" />
-                        <DataGridTextColumn Header="方向" Binding="{Binding Direction}" Width="75" />
-                    </DataGrid.Columns>
-                </DataGrid>
+                    <DataGrid x:Name="PreviewDataGrid"
+                              Grid.Row="1"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              CanUserAddRows="False"
+                              HeadersVisibility="Column"
+                              GridLinesVisibility="Horizontal"
+                              BorderThickness="0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="行号" Binding="{Binding SourceLineNumber}" Width="65" />
+                            <DataGridTextColumn Header="相对时间" Binding="{Binding RelativeTime}" Width="125" />
+                            <DataGridTextColumn Header="CAN ID" Binding="{Binding CanId}" Width="105" />
+                            <DataGridTextColumn Header="帧格式" Binding="{Binding FrameFormat}" Width="85" />
+                            <DataGridTextColumn Header="帧类型" Binding="{Binding FrameKind}" Width="85" />
+                            <DataGridTextColumn Header="DLC" Binding="{Binding Dlc}" Width="65" />
+                            <DataGridTextColumn Header="Data" Binding="{Binding Data}" Width="*" />
+                            <DataGridTextColumn Header="通道" Binding="{Binding Channel}" Width="75" />
+                            <DataGridTextColumn Header="方向" Binding="{Binding Direction}" Width="75" />
+                        </DataGrid.Columns>
+                    </DataGrid>
 
-                <Border Grid.Row="2" BorderBrush="#CBD3DC" BorderThickness="0,1,0,0" Background="#F8FAFB">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,8">
-                            <TextBlock x:Name="SuccessCountText"
-                                       Text="成功 0 行"
-                                       Foreground="#167245"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,24,0" />
-                            <TextBlock x:Name="FailureCountText"
-                                       Text="失败 0 行"
-                                       Foreground="#B42318"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,24,0" />
-                            <TextBlock Text="最多显示前 20 条错误" Foreground="#64748B" />
-                        </StackPanel>
-                        <DataGrid x:Name="FailureDataGrid"
-                                  AutoGenerateColumns="False"
-                                  IsReadOnly="True"
-                                  CanUserAddRows="False"
-                                  HeadersVisibility="Column"
-                                  GridLinesVisibility="Horizontal"
-                                  BorderThickness="0">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="行号" Binding="{Binding SourceLineNumber}" Width="65" />
-                                <DataGridTextColumn Header="字段" Binding="{Binding FieldName}" Width="90" />
-                                <DataGridTextColumn Header="原始值" Binding="{Binding RawValue}" Width="180" />
-                                <DataGridTextColumn Header="原因" Binding="{Binding Reason}" Width="*" />
-                                <DataGridTextColumn Header="失败行原文"
-                                                    Binding="{Binding OriginalText}"
-                                                    Width="2*" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </DockPanel>
-                </Border>
-            </Grid>
+                    <Border Grid.Row="2"
+                            BorderBrush="#DBE3EC"
+                            BorderThickness="0,1,0,0"
+                            Background="#FBFCFE">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top"
+                                        Orientation="Horizontal"
+                                        Margin="12,8">
+                                <TextBlock x:Name="SuccessCountText"
+                                           Text="成功 0 行"
+                                           Foreground="#15803D"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,24,0" />
+                                <TextBlock x:Name="FailureCountText"
+                                           Text="失败 0 行"
+                                           Foreground="#B91C1C"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,24,0" />
+                                <TextBlock Text="最多显示前 20 条错误"
+                                           Foreground="#64748B" />
+                            </StackPanel>
+                            <DataGrid x:Name="FailureDataGrid"
+                                      AutoGenerateColumns="False"
+                                      IsReadOnly="True"
+                                      CanUserAddRows="False"
+                                      HeadersVisibility="Column"
+                                      GridLinesVisibility="Horizontal"
+                                      BorderThickness="0">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="行号" Binding="{Binding SourceLineNumber}" Width="65" />
+                                    <DataGridTextColumn Header="字段" Binding="{Binding FieldName}" Width="90" />
+                                    <DataGridTextColumn Header="原始值" Binding="{Binding RawValue}" Width="180" />
+                                    <DataGridTextColumn Header="原因" Binding="{Binding Reason}" Width="*" />
+                                    <DataGridTextColumn Header="失败行原文"
+                                                        Binding="{Binding OriginalText}"
+                                                        Width="2*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Border>
         </Grid>
     </DockPanel>
 </Window>

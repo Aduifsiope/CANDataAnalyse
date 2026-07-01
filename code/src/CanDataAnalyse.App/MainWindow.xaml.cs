@@ -950,8 +950,15 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         }
 
         _controller.NotifySignalSelectionChanged();
-        RefreshSignalTree();
-        RefreshSelectionCount();
+        if (_controller.ShowOnlySelectedSignals)
+        {
+            RefreshSignalTree();
+        }
+        else
+        {
+            RefreshSelectionCount();
+        }
+
         RefreshFollowAvailability();
     }
 
