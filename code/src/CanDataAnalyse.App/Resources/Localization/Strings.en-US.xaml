@@ -1,0 +1,13 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:system="clr-namespace:System;assembly=mscorlib">
+    <system:String x:Key="App.Title">CAN Data Analysis</system:String>
+    <system:String x:Key="Main.LanguageButton">Language</system:String>
+    <system:String x:Key="Language.Chinese">简体中文</system:String>
+    <system:String x:Key="Language.English">English</system:String>
+    <system:String x:Key="Dialog.ErrorTitle">Error</system:String>
+    <system:String x:Key="Dialog.WarningTitle">Warning</system:String>
+    <system:String x:Key="Common.Cancel">Cancel</system:String>
+    <system:String x:Key="Follow.AddedLines">Added {0} lines</system:String>
+</ResourceDictionary>
