@@ -1,4 +1,5 @@
 using System.Windows;
+using CanDataAnalyse.App.Localization;
 
 namespace CanDataAnalyse.App.CsvTemplates;
 
@@ -23,8 +24,8 @@ public partial class CsvTemplateFileNameWindow : Window
         {
             MessageBox.Show(
                 this,
-                "请输入模板文件名。",
-                "文件名为空",
+                T("CsvFileName.Required", "请输入模板文件名。"),
+                T("CsvFileName.EmptyTitle", "文件名为空"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
             return;
@@ -32,4 +33,7 @@ public partial class CsvTemplateFileNameWindow : Window
 
         DialogResult = true;
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
 }

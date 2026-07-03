@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:charting="clr-namespace:CanDataAnalyse.App.Charting"
         xmlns:workspace="clr-namespace:CanDataAnalyse.App.Workspace"
-        Title="CAN 数据分析"
+        Title="{DynamicResource App.Title}"
         Icon="/CanDataAnalyse.App;component/Assets/can-analyzer.ico"
         Height="880"
         MinHeight="620"
@@ -89,42 +89,42 @@
         <ToolBarTray DockPanel.Dock="Top" Background="#EEF2F5">
             <ToolBar>
                 <Button x:Name="OpenDbcButton"
-                        Content="打开 DBC"
+                        Content="{DynamicResource Main.OpenDbc}"
                         Padding="12,4"
                         Click="OpenDbc_Click" />
                 <Button x:Name="OpenLogButton"
-                        Content="打开日志"
+                        Content="{DynamicResource Main.OpenLog}"
                         Padding="12,4"
                         Click="OpenLog_Click" />
                 <Button x:Name="CsvTemplateButton"
-                        Content="CSV 模板"
+                        Content="{DynamicResource Main.CsvTemplate}"
                         Padding="12,4"
                         Click="CsvTemplate_Click" />
                 <Separator />
                 <Button x:Name="GenerateChartButton"
-                        Content="生成曲线"
+                        Content="{DynamicResource Main.Generate}"
                         Padding="12,4"
                         FontWeight="SemiBold"
                         Click="GenerateChart_Click" />
                 <Button x:Name="CancelGenerationButton"
-                        Content="取消"
+                        Content="{DynamicResource Common.Cancel}"
                         Padding="12,4"
                         IsEnabled="False"
                         Click="CancelGeneration_Click" />
                 <Separator />
                 <Button x:Name="ExportPngButton"
-                        Content="导出 PNG"
+                        Content="{DynamicResource Main.ExportPng}"
                         Padding="12,4"
                         IsEnabled="False"
                         Click="ExportPng_Click" />
                 <Button x:Name="ExportExcelButton"
-                        Content="导出 Excel"
+                        Content="{DynamicResource Main.ExportExcel}"
                         Padding="12,4"
                         IsEnabled="False"
                         Click="ExportExcel_Click" />
                 <Separator />
                 <Button x:Name="StartFollowButton"
-                        Content="开始跟随"
+                        Content="{DynamicResource Follow.Entry}"
                         Padding="10,4"
                         IsEnabled="False"
                         Click="FollowEntry_Click" />
@@ -137,7 +137,7 @@
                         Margin="8,0,4,0"
                         VerticalAlignment="Center">
                     <TextBlock x:Name="FollowCompactStateBadgeText"
-                               Text="未跟随"
+                               Text="{DynamicResource Follow.Badge.Stopped}"
                                Foreground="#334155"
                                FontWeight="SemiBold" />
                 </Border>
@@ -145,17 +145,17 @@
                             Orientation="Horizontal"
                             Visibility="Collapsed">
                 <Button x:Name="PauseFollowButton"
-                        Content="暂停"
+                        Content="{DynamicResource Follow.Pause}"
                         Padding="10,4"
                         IsEnabled="False"
                         Click="PauseFollow_Click" />
                 <Button x:Name="ResumeFollowButton"
-                        Content="继续"
+                        Content="{DynamicResource Follow.Resume}"
                         Padding="10,4"
                         IsEnabled="False"
                         Click="ResumeFollow_Click" />
                 <Button x:Name="StopFollowButton"
-                        Content="停止"
+                        Content="{DynamicResource Follow.Stop}"
                         Padding="10,4"
                         IsEnabled="False"
                         Click="StopFollow_Click" />
@@ -168,11 +168,11 @@
                         Margin="8,0,4,0"
                         VerticalAlignment="Center">
                     <TextBlock x:Name="FollowStateBadgeText"
-                               Text="未跟随"
+                               Text="{DynamicResource Follow.Badge.Stopped}"
                                Foreground="#334155"
                                FontWeight="SemiBold" />
                 </Border>
-                <TextBlock Text="刷新"
+                <TextBlock Text="{DynamicResource Follow.Refresh}"
                            VerticalAlignment="Center"
                            Margin="8,0,4,0" />
                 <ComboBox x:Name="FollowPollIntervalBox"
@@ -183,24 +183,47 @@
                     <ComboBoxItem Content="500 ms" Tag="500" />
                     <ComboBoxItem Content="1000 ms" Tag="1000" />
                 </ComboBox>
-                <TextBlock Text="窗口"
+                <TextBlock Text="{DynamicResource Follow.Window}"
                            VerticalAlignment="Center"
                            Margin="8,0,4,0" />
                 <ComboBox x:Name="FollowWindowBox"
                           Width="78"
                           SelectedIndex="2">
-                    <ComboBoxItem Content="10 秒" Tag="10" />
-                    <ComboBoxItem Content="30 秒" Tag="30" />
-                    <ComboBoxItem Content="60 秒" Tag="60" />
-                    <ComboBoxItem Content="5 分钟" Tag="300" />
-                    <ComboBoxItem Content="全量" Tag="0" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.10s}" Tag="10" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.30s}" Tag="30" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.60s}" Tag="60" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.5m}" Tag="300" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.All}" Tag="0" />
                 </ComboBox>
                 <Button x:Name="ResumeFollowLatestButton"
-                        Content="继续跟随最新"
+                        Content="{DynamicResource Follow.ResumeLatest}"
                         Padding="10,4"
                         IsEnabled="False"
                         Click="ResumeFollowLatest_Click" />
                 </StackPanel>
+            </ToolBar>
+            <ToolBar Band="0"
+                     BandIndex="1"
+                     HorizontalAlignment="Right">
+                <Button x:Name="LanguageButton"
+                        Content="{DynamicResource Main.LanguageButton}"
+                        Padding="12,4"
+                        Click="LanguageButton_Click">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem x:Name="ChineseLanguageMenuItem"
+                                      Header="简体中文"
+                                      Tag="zh-CN"
+                                      IsCheckable="True"
+                                      Click="LanguageMenuItem_Click" />
+                            <MenuItem x:Name="EnglishLanguageMenuItem"
+                                      Header="English"
+                                      Tag="en-US"
+                                      IsCheckable="True"
+                                      Click="LanguageMenuItem_Click" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
             </ToolBar>
         </ToolBarTray>
 
@@ -216,43 +239,43 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock x:Name="FileStatusText"
-                               Text="DBC: 尚未选择    日志: 尚未选择    模板: 不适用"
+                               Text="{DynamicResource Main.Status.Files.Empty}"
                                Foreground="#334155"
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="DiagnosticSummaryText"
-                               Text="就绪。"
+                               Text="{DynamicResource Main.Status.Ready}"
                                Foreground="#64748B"
                                Margin="0,4,0,0"
                                TextTrimming="CharacterEllipsis" />
                     <StackPanel Orientation="Horizontal"
                                 Margin="0,4,0,0">
                         <TextBlock x:Name="CsvMatchStatusText"
-                                   Text="CSV 模板匹配：不适用"
+                                   Text="{DynamicResource CsvMatch.NotApplicable}"
                                    Foreground="#64748B"
                                    VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
                         <Button x:Name="ValidateCsvTemplateButton"
-                                Content="重新验证"
+                                Content="{DynamicResource CsvMatch.Revalidate}"
                                 Padding="8,1"
                                 Margin="12,0,0,0"
                                 Click="ValidateCsvTemplate_Click" />
                         <Button x:Name="CancelCsvTemplateValidationButton"
-                                Content="取消验证"
+                                Content="{DynamicResource CsvMatch.Cancel}"
                                 Padding="8,1"
                                 Margin="6,0,0,0"
                                 Click="CancelCsvTemplateValidation_Click" />
                         <Button x:Name="ChangeCsvTemplateButton"
-                                Content="更换模板"
+                                Content="{DynamicResource CsvMatch.ChangeTemplate}"
                                 Padding="8,1"
                                 Margin="6,0,0,0"
                                 Click="ChangeCsvTemplate_Click" />
                         <Button x:Name="EditCsvTemplateButton"
-                                Content="编辑模板"
+                                Content="{DynamicResource CsvMatch.EditTemplate}"
                                 Padding="8,1"
                                 Margin="6,0,0,0"
                                 Click="CsvTemplate_Click" />
                         <TextBlock x:Name="FollowStatusText"
-                                   Text="实时跟随：未启动"
+                                   Text="{DynamicResource Follow.Status.NotStarted}"
                                    Foreground="#64748B"
                                    VerticalAlignment="Center"
                                    Margin="12,0,0,0"
@@ -263,7 +286,7 @@
                             Width="320"
                             Margin="16,0,0,0">
                     <TextBlock x:Name="ProgressDetailText"
-                               Text="0%    0 行    0 B / 0 B"
+                        Text="{DynamicResource Main.Progress.Initial}"
                                Foreground="#64748B"
                                HorizontalAlignment="Right" />
                     <ProgressBar x:Name="GenerationProgressBar"
@@ -295,7 +318,7 @@
                         Content="›"
                         FontSize="18"
                         FontWeight="SemiBold"
-                        ToolTip="展开信号选择"
+                        ToolTip="{DynamicResource SignalPanel.Expand}"
                         Click="ExpandSignalPanel_Click" />
             </Border>
 
@@ -318,12 +341,12 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="信号选择"
+                    <TextBlock Text="{DynamicResource SignalPanel.Title}"
                                    FontSize="16"
                                    FontWeight="SemiBold" />
                         <TextBlock x:Name="SelectedSignalCountText"
                                    Grid.Column="1"
-                                   Text="已选 0"
+                               Text="{DynamicResource SignalPanel.SelectedZero}"
                                    Foreground="#2563EB"
                                    VerticalAlignment="Center" />
                         <Button x:Name="CollapseSignalPanelButton"
@@ -331,12 +354,12 @@
                                 Content="‹"
                                 Width="24"
                                 Margin="8,0,0,0"
-                                ToolTip="收起信号选择"
+                                ToolTip="{DynamicResource SignalPanel.Collapse}"
                                 Click="CollapseSignalPanel_Click" />
                     </Grid>
                     <CheckBox x:Name="OnlySelectedSignalsCheckBox"
                               Grid.Row="1"
-                              Content="仅显示已选信号"
+                              Content="{DynamicResource SignalPanel.OnlySelected}"
                               Margin="9,0,9,6"
                               Checked="OnlySelectedSignals_Changed"
                               Unchecked="OnlySelectedSignals_Changed" />
@@ -348,14 +371,14 @@
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="SignalSearchBox"
                                  Padding="7,5"
-                                 ToolTip="搜索信号、报文、CAN ID 或单位"
+                                 ToolTip="{DynamicResource SignalPanel.SearchHint}"
                                  TextChanged="SignalSearchBox_TextChanged" />
                         <Button x:Name="ClearSignalSearchButton"
                                 Grid.Column="1"
                                 Content="×"
                                 Width="28"
                                 Margin="4,0,0,0"
-                                ToolTip="清空搜索"
+                                ToolTip="{DynamicResource SignalPanel.ClearSearch}"
                                 Click="ClearSignalSearch_Click" />
                     </Grid>
                     <TreeView x:Name="SignalTree"
@@ -380,12 +403,12 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="DatabaseSummaryText"
-                                   Text="DBC 尚未加载"
+                                   Text="{DynamicResource SignalPanel.DbcNotLoaded}"
                                    Foreground="#64748B"
                                    FontSize="11"
                                    Margin="9,6" />
                         <Button Grid.Column="1"
-                                Content="清空选择"
+                                Content="{DynamicResource SignalPanel.ClearSelection}"
                                 Padding="8,2"
                                 Margin="0,4,9,4"
                                 Click="ClearSelection_Click" />

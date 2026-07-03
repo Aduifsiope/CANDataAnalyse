@@ -5,6 +5,7 @@ using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.SignalDecoding;
+using CanDataAnalyse.App.Localization;
 
 namespace CanDataAnalyse.App.Workspace;
 
@@ -81,7 +82,7 @@ public sealed class MainWorkspaceController
         if (error is not null || parseResult.Database.Messages.Count == 0)
         {
             return WorkspaceOperationResult.Failure(
-                error?.Message ?? "DBC 中没有可用报文。");
+                error?.Message ?? T("Workspace.NoMessages", "DBC 中没有可用报文。"));
         }
 
         var signalIndex = 0;
@@ -248,7 +249,12 @@ public sealed class MainWorkspaceController
             progress is null
                 ? null
                 : new Progress<LogParseProgress>(item => progress.Report(
-                    item with { Stage = "解析日志并解码信号" })),
+                    item with
+                    {
+                        Stage = T(
+                            "Workspace.ParseStage",
+                            "解析日志并解码信号")
+                    })),
             cancellationToken);
 
         var isStale = generationRevision != _workspaceRevision;
@@ -345,29 +351,39 @@ public sealed class MainWorkspaceController
     {
         if (Database is null)
         {
-            throw new InvalidOperationException("请先打开有效的 DBC 文件。");
+            throw new InvalidOperationException(
+                T("Workspace.RequireDbc", "请先打开有效的 DBC 文件。"));
         }
 
         if (LogPath is null)
         {
-            throw new InvalidOperationException("请先选择 CAN 日志文件。");
+            throw new InvalidOperationException(
+                T("Workspace.RequireLog", "请先选择 CAN 日志文件。"));
         }
 
         if (Path.GetExtension(LogPath).Equals(".csv", StringComparison.OrdinalIgnoreCase) &&
             CsvTemplate is null)
         {
-            throw new InvalidOperationException("CSV 日志必须选择有效模板。");
+            throw new InvalidOperationException(
+                T("Workspace.RequireCsvTemplate", "CSV 日志必须选择有效模板。"));
         }
 
         if (RequiresCsvTemplateMatch &&
             CsvTemplateMatch.Status != CsvTemplateMatchStatus.Passed)
         {
-            throw new InvalidOperationException("CSV 模板匹配验证未通过，不能生成曲线。");
+            throw new InvalidOperationException(
+                T(
+                    "Workspace.CsvMatchRequired",
+                    "CSV 模板匹配验证未通过，不能生成曲线。"));
         }
 
         if (SelectedSignals.Count == 0)
         {
-            throw new InvalidOperationException("请至少选择一个信号。");
+            throw new InvalidOperationException(
+                T("Workspace.RequireSignal", "请至少选择一个信号。"));
         }
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
 }

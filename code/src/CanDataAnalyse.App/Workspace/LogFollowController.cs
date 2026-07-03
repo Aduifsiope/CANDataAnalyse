@@ -1,4 +1,5 @@
 using System.IO;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.LogParsing;
 
 namespace CanDataAnalyse.App.Workspace;
@@ -63,7 +64,9 @@ public sealed class LogFollowController
             return new LogFollowPollResult(new LogTailReadResult(
                 Array.Empty<string>(),
                 Position: 0,
-                Message: "日志文件暂时不可读，等待下一轮重试。"));
+                Message: LocalizationRuntime.GetStringOrFallback(
+                    "Follow.FileTemporarilyUnavailable",
+                    "日志文件暂时不可读，等待下一轮重试。")));
         }
         finally
         {

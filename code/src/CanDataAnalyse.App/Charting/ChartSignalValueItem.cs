@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using CanDataAnalyse.Core.Charting;
+using CanDataAnalyse.App.Localization;
 
 namespace CanDataAnalyse.App.Charting;
 
@@ -23,6 +24,7 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
     private bool _showYAxisButton = true;
     private bool _isMeasurementVisible;
     private bool _isMeasurementEnabled;
+    private string _statisticsText;
 
     public ChartSignalValueItem(ChartLegendItem legend)
     {
@@ -31,7 +33,7 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         SignalName = legend.SignalName;
         Unit = legend.Unit;
         Color = legend.Color;
-        StatisticsText = legend.StatisticsText;
+        _statisticsText = legend.StatisticsText;
         _isVisible = legend.IsVisible;
     }
 
@@ -47,7 +49,11 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
 
     public string Color { get; }
 
-    public string StatisticsText { get; }
+    public string StatisticsText
+    {
+        get => _statisticsText;
+        private set => SetField(ref _statisticsText, value);
+    }
 
     public bool IsVisible
     {
@@ -148,6 +154,7 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
     public void ApplyLegend(ChartLegendItem legend)
     {
         IsVisible = legend.IsVisible;
+        StatisticsText = legend.StatisticsText;
         UpdateMeasurementVisibility();
         if (!IsVisible)
         {
@@ -179,16 +186,32 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
     {
         IsSelected = isSelected;
         IsManualYAxisRange = range.Mode == ChartYAxisRangeMode.Manual;
-        YAxisRangeModeText = IsManualYAxisRange ? "手动" : "自动";
+        YAxisRangeModeText = IsManualYAxisRange
+            ? T("Chart.YAxis.Manual", "手动")
+            : T("Chart.YAxis.Auto", "自动");
         YAxisRangeText = range.Mode == ChartYAxisRangeMode.Auto
-            ? $"Y: 自动 {FormatValue(range.Minimum)}..{FormatValue(range.Maximum)}"
-            : $"Y: 手动 {FormatValue(range.Minimum)}..{FormatValue(range.Maximum)}";
+            ? F(
+                "Chart.YAxis.AutoFormat",
+                "Y: 自动 {0}..{1}",
+                FormatValue(range.Minimum),
+                FormatValue(range.Maximum))
+            : F(
+                "Chart.YAxis.ManualFormat",
+                "Y: 手动 {0}..{1}",
+                FormatValue(range.Minimum),
+                FormatValue(range.Maximum));
     }
 
     public void SetYAxisButtonVisibility(bool isVisible)
     {
         ShowYAxisButton = isVisible;
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
+
+    private static string F(string key, string fallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(key, fallback, arguments);
 
     public void ApplyLineWidth(double lineWidth)
     {

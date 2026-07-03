@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CanDataAnalyse.App.Exporting;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
 using ScottPlot;
@@ -33,11 +34,14 @@ public partial class ChartWorkspaceControl : UserControl
     private bool _isDraggingMeasurementCursor;
     private ChartWorkspaceViewport? _lastRenderedViewport;
     private Popup? _lineWidthPopup;
+    private readonly ILocalizationService? _localization;
 
     public ChartWorkspaceControl()
     {
         InitializeComponent();
-        MeasurementCursorHelpText.Text = "拖动图表上的 A/B 手柄调整测量区间";
+        _localization = LocalizationRuntime.IsInitialized
+            ? LocalizationRuntime.Current
+            : null;
         SignalItemsControl.ItemsSource = _signalItems;
         _refreshTimer = new DispatcherTimer
         {
@@ -65,6 +69,20 @@ public partial class ChartWorkspaceControl : UserControl
             MouseWheelEvent,
             new MouseWheelEventHandler(PlotControl_MouseWheel),
             handledEventsToo: true);
+    }
+
+    public void RefreshLocalizedText()
+    {
+        MeasurementCursorHelpText.Text =
+            T("Chart.Measurement.Help", "拖动图表上的 A/B 手柄调整测量区间");
+        DiagnosticText.Text = Diagnostics.Count == 0
+            ? string.Empty
+            : F(
+                "Chart.DiagnosticsFormat",
+                "未显示 {0} 个异常信号",
+                Diagnostics.Count);
+        _adapter?.RefreshLocalizedText();
+        RefreshSignalItems(resetValues: false);
     }
 
     public bool HasInconsistentUnits { get; private set; }
@@ -196,12 +214,16 @@ public partial class ChartWorkspaceControl : UserControl
         ArgumentNullException.ThrowIfNull(options);
         if (!HasVisibleSeries)
         {
-            throw new InvalidOperationException("当前没有可导出的可见曲线。");
+            throw new InvalidOperationException(T(
+                "Error.NoVisibleCurves",
+                "当前没有可导出的可见曲线。"));
         }
 
         if (_adapter is null)
         {
-            throw new InvalidOperationException("曲线控件尚未完成初始化。");
+            throw new InvalidOperationException(T(
+                "Chart.NotInitialized",
+                "曲线控件尚未完成初始化。"));
         }
 
         var legendLayout = PngExportLegendLayout.Create(
@@ -216,7 +238,9 @@ public partial class ChartWorkspaceControl : UserControl
         if (chartHeight <= 0)
         {
             throw new InvalidOperationException(
-                "导出图例无法完整放下，请隐藏部分曲线后重试。");
+                T(
+                    "Export.LegendTooWide",
+                    "导出图例无法完整放下，请隐藏部分曲线后重试。"));
         }
 
         var temporaryChartPath = Path.Combine(
@@ -359,7 +383,8 @@ public partial class ChartWorkspaceControl : UserControl
         e.Handled = true;
         if (!_controller.ToggleDedicatedYAxis(item.Key))
         {
-            DiagnosticText.Text = _controller.LastYAxisToggleError ?? "无法显示更多 Y 轴。";
+            DiagnosticText.Text = _controller.LastYAxisToggleError ??
+                T("Chart.YAxis.MoreUnavailable", "无法显示更多 Y 轴。");
             return;
         }
 
@@ -413,7 +438,7 @@ public partial class ChartWorkspaceControl : UserControl
         };
         var manualApply = new Button
         {
-            Content = "应用",
+            Content = T("Chart.Apply", "应用"),
             Padding = new Thickness(8, 2, 8, 2),
             Margin = new Thickness(0, 5, 0, 0)
         };
@@ -425,7 +450,9 @@ public partial class ChartWorkspaceControl : UserControl
             }
             else
             {
-                DiagnosticText.Text = "线宽必须是 0.5 到 6 之间的数字。";
+                DiagnosticText.Text = T(
+                    "Chart.LineWidthInvalid",
+                    "线宽必须是 0.5 到 6 之间的数字。");
             }
         };
 
@@ -465,7 +492,7 @@ public partial class ChartWorkspaceControl : UserControl
                 {
                     new TextBlock
                     {
-                        Text = "线宽",
+                        Text = T("Chart.LineWidth", "线宽").Trim(),
                         FontWeight = FontWeights.SemiBold,
                         Margin = new Thickness(0, 0, 0, 6)
                     },
@@ -505,6 +532,19 @@ public partial class ChartWorkspaceControl : UserControl
             CultureInfo.InvariantCulture,
             out lineWidth);
     }
+
+    private string T(string key, string chineseFallback) =>
+        LocalizationRuntime.GetStringOrFallback(
+            key,
+            chineseFallback,
+            _localization);
+
+    private string F(string key, string chineseFallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(
+            key,
+            chineseFallback,
+            arguments,
+            _localization);
 
     private void PlotControl_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
@@ -884,7 +924,10 @@ public partial class ChartWorkspaceControl : UserControl
             : Visibility.Collapsed;
         DiagnosticText.Text = snapshot.Diagnostics.Count == 0
             ? string.Empty
-            : $"未显示 {snapshot.Diagnostics.Count} 个异常信号";
+            : F(
+                "Chart.DiagnosticsFormat",
+                "未显示 {0} 个异常信号",
+                snapshot.Diagnostics.Count);
         _adapter.Render(snapshot, viewport, preservedYRanges);
         if (_measurementCursorEnabled)
         {
@@ -932,7 +975,10 @@ public partial class ChartWorkspaceControl : UserControl
                 : Visibility.Collapsed;
         DiagnosticText.Text = snapshot.Diagnostics.Count == 0
             ? string.Empty
-            : $"未显示 {snapshot.Diagnostics.Count} 个异常信号";
+            : F(
+                "Chart.DiagnosticsFormat",
+                "未显示 {0} 个异常信号",
+                snapshot.Diagnostics.Count);
         _adapter.RenderLive(snapshot, viewport, preservedYRanges);
         if (_measurementCursorEnabled)
         {

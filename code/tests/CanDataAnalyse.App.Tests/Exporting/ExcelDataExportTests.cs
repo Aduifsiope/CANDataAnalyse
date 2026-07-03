@@ -1,7 +1,10 @@
 using System.IO.Compression;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Windows;
 using CanDataAnalyse.App.Exporting;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.SignalDecoding;
@@ -176,6 +179,67 @@ public sealed class ExcelDataExportTests
             exporter.Export(TemporaryXlsxPath(), Array.Empty<ChartSeriesSource>()));
 
         Assert.That(exception!.Message, Does.Contain("没有可导出的曲线数据"));
+    }
+
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void ExportUsesEnglishWorkbookLabelsWhenEnglishIsSelected()
+    {
+        var localization = new LocalizationService(
+            new ResourceDictionary(),
+            AppLanguage.English,
+            _ =>
+            {
+                var dictionary = new ResourceDictionary();
+                foreach (var key in LocalizationKeys.All)
+                {
+                    dictionary[key] = key;
+                }
+
+                dictionary["Excel.Legend"] =
+                    "Color legend: light green = real samples; light gray = interpolated values; blank = unavailable";
+                dictionary["Excel.Time"] = "Time";
+                dictionary["Excel.MessageName"] = "Message Name";
+                dictionary["Excel.FrameFormat"] = "Frame Format";
+                dictionary["Excel.SignalName"] = "Signal Name";
+                dictionary["Excel.Unit"] = "Unit";
+                dictionary["Excel.Sheet.Data"] = "Curve Data";
+                dictionary["Excel.Sheet.Info"] = "Signal Info";
+                return dictionary;
+            });
+        var exporter = new ExcelDataExporter(localization: localization);
+        var path = TemporaryXlsxPath();
+        try
+        {
+            exporter.Export(
+                path,
+                new[]
+                {
+                    Source(
+                        "Voltage",
+                        "V",
+                        new[] { 0d },
+                        new[] { 10d })
+                });
+
+            using var archive = ZipFile.OpenRead(path);
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    ReadEntry(archive, "xl/workbook.xml"),
+                    Does.Contain("Curve Data").And.Contain("Signal Info"));
+                Assert.That(
+                    ReadEntry(archive, "xl/worksheets/sheet1.xml"),
+                    Does.Contain("Color legend:").And.Contain("Time"));
+                Assert.That(
+                    ReadEntry(archive, "xl/worksheets/sheet2.xml"),
+                    Does.Contain("Message Name").And.Contain("Signal Name"));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static ChartSeriesSource Source(

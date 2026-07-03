@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
 
@@ -12,11 +13,16 @@ public sealed class ExcelDataExporter
     public const int ExcelSingleSheetRowLimit = 1_048_576;
     private const double MaximumHoldSeconds = 2d;
     private readonly int _maxSheetRows;
+    private readonly ILocalizationService? _localization;
 
-    public ExcelDataExporter(int maxSheetRows = ExcelSingleSheetRowLimit)
+    public ExcelDataExporter(
+        int maxSheetRows = ExcelSingleSheetRowLimit,
+        ILocalizationService? localization = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxSheetRows);
         _maxSheetRows = maxSheetRows;
+        _localization = localization ??
+            (LocalizationRuntime.IsInitialized ? LocalizationRuntime.Current : null);
     }
 
     public void Export(string path, IEnumerable<ChartSeriesSource> sources)
@@ -31,19 +37,23 @@ public sealed class ExcelDataExporter
             .ToArray();
         if (exportSources.Length == 0)
         {
-            throw new InvalidOperationException("没有可导出的曲线数据。");
+            throw new InvalidOperationException(
+                T("Excel.NoData", "没有可导出的曲线数据。"));
         }
 
         var timeline = BuildTimeline(exportSources);
         if (timeline.Count == 0)
         {
-            throw new InvalidOperationException("没有可导出的曲线数据。");
+            throw new InvalidOperationException(
+                T("Excel.NoData", "没有可导出的曲线数据。"));
         }
 
         if (timeline.Count + 2 > _maxSheetRows)
         {
             throw new InvalidOperationException(
-                "导出行数超过 Excel 单 Sheet 行数上限，请减少信号数量或时间点后重试。");
+                T(
+                    "Excel.RowLimit",
+                    "导出行数超过 Excel 单 Sheet 行数上限，请减少信号数量或时间点后重试。"));
         }
 
         var directory = Path.GetDirectoryName(path);
@@ -84,7 +94,7 @@ public sealed class ExcelDataExporter
         return timeline.ToArray();
     }
 
-    private static string DataSheetXml(
+    private string DataSheetXml(
         IReadOnlyList<ChartSeriesSource> sources,
         IReadOnlyList<double> timeline)
     {
@@ -95,10 +105,12 @@ public sealed class ExcelDataExporter
         AppendInlineStringCell(
             builder,
             "A1",
-            "颜色说明：浅绿色=真实采样点；浅灰色=插值点；空白=无可用值");
+            T(
+                "Excel.Legend",
+                "颜色说明：浅绿色=真实采样点；浅灰色=插值点；空白=无可用值"));
         builder.Append("</row>");
         builder.Append("<row r=\"2\">");
-        AppendInlineStringCell(builder, "A2", "时间");
+        AppendInlineStringCell(builder, "A2", T("Excel.Time", "时间"));
         for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
         {
             AppendInlineStringCell(
@@ -142,17 +154,17 @@ public sealed class ExcelDataExporter
         return builder.ToString();
     }
 
-    private static string DescriptionSheetXml(IReadOnlyList<ChartSeriesSource> sources)
+    private string DescriptionSheetXml(IReadOnlyList<ChartSeriesSource> sources)
     {
         var builder = new StringBuilder();
         builder.Append(XmlHeader());
         builder.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
         builder.Append("<row r=\"1\">");
-        AppendInlineStringCell(builder, "A1", "报文名");
+        AppendInlineStringCell(builder, "A1", T("Excel.MessageName", "报文名"));
         AppendInlineStringCell(builder, "B1", "CAN ID");
-        AppendInlineStringCell(builder, "C1", "帧格式");
-        AppendInlineStringCell(builder, "D1", "信号名");
-        AppendInlineStringCell(builder, "E1", "单位");
+        AppendInlineStringCell(builder, "C1", T("Excel.FrameFormat", "帧格式"));
+        AppendInlineStringCell(builder, "D1", T("Excel.SignalName", "信号名"));
+        AppendInlineStringCell(builder, "E1", T("Excel.Unit", "单位"));
         builder.Append("</row>");
 
         for (var index = 0; index < sources.Count; index++)
@@ -299,14 +311,17 @@ public sealed class ExcelDataExporter
         "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>" +
         "</Relationships>";
 
-    private static string WorkbookXml() =>
+    private string WorkbookXml() =>
         XmlHeader() +
         "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
         "<sheets>" +
-        "<sheet name=\"曲线数据\" sheetId=\"1\" r:id=\"rId1\"/>" +
-        "<sheet name=\"信号说明\" sheetId=\"2\" r:id=\"rId2\"/>" +
+        $"<sheet name=\"{EscapeXml(T("Excel.Sheet.Data", "曲线数据"))}\" sheetId=\"1\" r:id=\"rId1\"/>" +
+        $"<sheet name=\"{EscapeXml(T("Excel.Sheet.Info", "信号说明"))}\" sheetId=\"2\" r:id=\"rId2\"/>" +
         "</sheets>" +
         "</workbook>";
+
+    private string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback, _localization);
 
     private static string WorkbookRelationshipsXml() =>
         XmlHeader() +

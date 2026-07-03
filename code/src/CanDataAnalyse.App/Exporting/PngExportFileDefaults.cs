@@ -1,4 +1,5 @@
 using System.IO;
+using CanDataAnalyse.App.Localization;
 
 namespace CanDataAnalyse.App.Exporting;
 
@@ -24,7 +25,11 @@ public sealed record PngExportFileDefaults(
         }
 
         return new PngExportFileDefaults(
-            $"{stem}_曲线_{timestamp:yyyyMMdd_HHmmss}.png",
+            F(
+                "Export.PngFileNameFormat",
+                "{0}_曲线_{1}.png",
+                stem,
+                timestamp.ToString("yyyyMMdd_HHmmss")),
             directory);
     }
 
@@ -32,7 +37,7 @@ public sealed record PngExportFileDefaults(
     {
         if (string.IsNullOrWhiteSpace(stem))
         {
-            return "CAN日志";
+            return T("Export.DefaultLogName", "CAN日志");
         }
 
         var invalidCharacters = Path.GetInvalidFileNameChars();
@@ -40,7 +45,13 @@ public sealed record PngExportFileDefaults(
             stem.Where(character => !invalidCharacters.Contains(character))
                 .ToArray());
         return string.IsNullOrWhiteSpace(sanitized)
-            ? "CAN日志"
+            ? T("Export.DefaultLogName", "CAN日志")
             : sanitized;
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
+
+    private static string F(string key, string fallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(key, fallback, arguments);
 }

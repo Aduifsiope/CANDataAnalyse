@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Exporting;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.App.Workspace;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.CsvTemplates;
@@ -50,11 +51,14 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private bool _isFollowing;
     private bool _isFollowLatestActive = true;
     private GridLength _expandedSignalPanelWidth = new(280);
+    private readonly ILocalizationService? _localization;
 
     public MainWindow()
     {
         InitializeComponent();
-        StartFollowButton.Content = "实时跟随";
+        _localization = LocalizationRuntime.IsInitialized
+            ? LocalizationRuntime.Current
+            : null;
         _importCoordinator = new WorkspaceImportCoordinator(
             _controller,
             _dbcParser,
@@ -70,11 +74,22 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         ChartWorkspace.UserViewportChanged += ChartWorkspace_UserViewportChanged;
         Closing += (_, _) =>
         {
+            if (_localization is not null)
+            {
+                _localization.CultureChanged -= Localization_CultureChanged;
+            }
+
             _generationCancellation?.Cancel();
             _followTimer?.Stop();
             _followController?.Stop();
             _csvTemplateMatchService.Dispose();
         };
+        if (_localization is not null)
+        {
+            _localization.CultureChanged += Localization_CultureChanged;
+        }
+
+        UpdateLanguageMenuChecks();
         RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
         RefreshExportAvailability();
         RefreshFollowAvailability();
@@ -84,8 +99,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择 DBC 文件",
-            Filter = "DBC 文件 (*.dbc)|*.dbc",
+            Title = T("Dialog.OpenDbc.Title", "选择 DBC 文件"),
+            Filter = T("Dialog.OpenDbc.Filter", "DBC 文件 (*.dbc)|*.dbc"),
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) == true)
@@ -98,8 +113,10 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择 CAN 日志",
-            Filter = "CAN 日志 (*.asc;*.csv)|*.asc;*.csv|ASC 日志 (*.asc)|*.asc|CSV 日志 (*.csv)|*.csv",
+            Title = T("Dialog.OpenLog.Title", "选择 CAN 日志"),
+            Filter = T(
+                "Dialog.OpenLog.Filter",
+                "CAN 日志 (*.asc;*.csv)|*.asc;*.csv|ASC 日志 (*.asc)|*.asc|CSV 日志 (*.csv)|*.csv"),
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) == true)
@@ -135,14 +152,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 StartCsvTemplateValidation();
             }
 
-            DiagnosticSummaryText.Text =
-                $"当前 CSV 模板：{Path.GetFileName(editor.LastSavedTemplatePath)}";
+            DiagnosticSummaryText.Text = F(
+                "Status.CurrentTemplateFormat",
+                "当前 CSV 模板：{0}",
+                Path.GetFileName(editor.LastSavedTemplatePath));
             RefreshFileStatus();
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            ShowBlockingError("CSV 模板加载失败", exception.Message);
+            ShowBlockingError(T("Error.TemplateLoad", "CSV 模板加载失败"), exception.Message);
         }
     }
 
@@ -150,7 +169,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     {
         if (_isFollowing)
         {
-            ShowBlockingError("无法生成曲线", "请先停止实时跟随。");
+            ShowBlockingError(
+                T("Error.CannotGenerate", "无法生成曲线"),
+                T("Error.StopFollowFirst", "请先停止实时跟随。"));
             return;
         }
 
@@ -162,7 +183,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         _generationCancellation = new CancellationTokenSource();
         SetGeneratingState(true);
         GenerationProgressBar.Value = 0;
-        DiagnosticSummaryText.Text = "正在解析日志并解码信号...";
+        DiagnosticSummaryText.Text = T("Status.Parsing", "正在解析日志并解码信号...");
         var progress = new Progress<LogParseProgress>(UpdateProgress);
 
         try
@@ -180,21 +201,24 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             if (result.ParseSummary.Status == LogParseStatus.Canceled)
             {
                 ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
-                DiagnosticSummaryText.Text = "已取消。";
+                DiagnosticSummaryText.Text = T("Status.Canceled", "已取消。");
                 GenerationProgressBar.Value = 0;
                 return;
             }
 
-            ProgressDetailText.Text = "生成曲线";
+            ProgressDetailText.Text = T("Status.Generating", "生成曲线");
             ChartWorkspace.SetSources(result.Sources);
             GenerationProgressBar.Value = 100;
             ProgressDetailText.Text =
-                $"100%    {result.ParseSummary.TotalLines:N0} 行";
+                F(
+                    "Status.CompletedProgressFormat",
+                    "100%    {0:N0} 行",
+                    result.ParseSummary.TotalLines);
             ShowGenerationSummary(result);
         }
         catch (InvalidOperationException exception)
         {
-            ShowBlockingError("无法生成曲线", exception.Message);
+            ShowBlockingError(T("Error.CannotGenerate", "无法生成曲线"), exception.Message);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
@@ -204,8 +228,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             _controller.ClearGeneratedResult();
             ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
             GenerationProgressBar.Value = 0;
-            DiagnosticSummaryText.Text = "曲线生成失败。";
-            ShowBlockingError("曲线生成失败", exception.Message);
+            DiagnosticSummaryText.Text =
+                T("Status.GenerationFailed", "曲线生成失败。");
+            ShowBlockingError(T("Error.GenerationFailed", "曲线生成失败"), exception.Message);
         }
         finally
         {
@@ -218,7 +243,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private void CancelGeneration_Click(object sender, RoutedEventArgs e)
     {
         CancelGenerationButton.IsEnabled = false;
-        DiagnosticSummaryText.Text = "正在取消...";
+        DiagnosticSummaryText.Text = T("Status.Canceling", "正在取消...");
         _generationCancellation?.Cancel();
     }
 
@@ -226,7 +251,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     {
         if (!ChartWorkspace.HasVisibleSeries)
         {
-            ShowBlockingError("无法导出 PNG", "当前没有可导出的可见曲线。");
+            ShowBlockingError(
+                T("Error.CannotExportPng", "无法导出 PNG"),
+                T("Error.NoVisibleCurves", "当前没有可导出的可见曲线。"));
             RefreshExportAvailability();
             return;
         }
@@ -246,8 +273,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             DateTimeOffset.Now);
         var dialog = new SaveFileDialog
         {
-            Title = "导出曲线 PNG",
-            Filter = "PNG 图片 (*.png)|*.png",
+            Title = T("Dialog.ExportPng.Title", "导出曲线 PNG"),
+            Filter = T("Dialog.ExportPng.Filter", "PNG 图片 (*.png)|*.png"),
             DefaultExt = ".png",
             AddExtension = true,
             OverwritePrompt = true,
@@ -273,14 +300,14 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             }
 
             DiagnosticSummaryText.Text =
-                $"PNG 已导出：{dialog.FileName}";
+                F("Status.PngExportedFormat", "PNG 已导出：{0}", dialog.FileName);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
             ArgumentException or InvalidOperationException or
             NotSupportedException)
         {
-            ShowBlockingError("PNG 导出失败", exception.Message);
+            ShowBlockingError(T("Error.PngExportFailed", "PNG 导出失败"), exception.Message);
         }
     }
 
@@ -288,7 +315,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     {
         if (_isFollowing)
         {
-            ShowBlockingError("无法导出 Excel", "请先停止实时跟随后再导出 Excel。");
+            ShowBlockingError(
+                T("Error.CannotExportExcel", "无法导出 Excel"),
+                T("Error.StopFollowBeforeExcel", "请先停止实时跟随后再导出 Excel。"));
             RefreshExportAvailability();
             return;
         }
@@ -296,7 +325,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         if (!_controller.HasGeneratedResult ||
             _controller.GeneratedSources.Count == 0)
         {
-            ShowBlockingError("无法导出 Excel", "当前没有可导出的解析数据。");
+            ShowBlockingError(
+                T("Error.CannotExportExcel", "无法导出 Excel"),
+                T("Error.NoParsedData", "当前没有可导出的解析数据。"));
             RefreshExportAvailability();
             return;
         }
@@ -306,8 +337,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             DateTimeOffset.Now);
         var dialog = new SaveFileDialog
         {
-            Title = "导出解析数据 Excel",
-            Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
+            Title = T("Dialog.ExportExcel.Title", "导出解析数据 Excel"),
+            Filter = T("Dialog.ExportExcel.Filter", "Excel 工作簿 (*.xlsx)|*.xlsx"),
             DefaultExt = ".xlsx",
             AddExtension = true,
             OverwritePrompt = true,
@@ -328,14 +359,15 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             new ExcelDataExporter().Export(
                 dialog.FileName,
                 _controller.GeneratedSources);
-            DiagnosticSummaryText.Text = $"Excel 已导出：{dialog.FileName}";
+            DiagnosticSummaryText.Text =
+                F("Status.ExcelExportedFormat", "Excel 已导出：{0}", dialog.FileName);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
             ArgumentException or InvalidOperationException or
             NotSupportedException)
         {
-            ShowBlockingError("Excel 导出失败", exception.Message);
+            ShowBlockingError(T("Error.ExcelExportFailed", "Excel 导出失败"), exception.Message);
         }
     }
 
@@ -391,16 +423,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             FollowWindowBox,
             new (string Text, string Tag)[]
             {
-                ("10 秒", "10"),
-                ("30 秒", "30"),
-                ("60 秒", "60"),
-                ("5 分钟", "300"),
-                ("全量", "0")
+                (T("Follow.Window.10Seconds", "10 秒"), "10"),
+                (T("Follow.Window.30Seconds", "30 秒"), "30"),
+                (T("Follow.Window.60Seconds", "60 秒"), "60"),
+                (T("Follow.Window.5Minutes", "5 分钟"), "300"),
+                (T("Follow.Window.All", "全量"), "0")
             });
 
         var startButton = new Button
         {
-            Content = "开始跟随",
+            Content = T("Follow.Start", "开始跟随"),
             Padding = new Thickness(10, 4, 10, 4),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
@@ -431,12 +463,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                     {
                         new TextBlock
                         {
-                            Text = "实时跟随",
+                            Text = T("Follow.Title", "实时跟随"),
                             FontWeight = FontWeights.SemiBold,
                             Margin = new Thickness(0, 0, 0, 8)
                         },
-                        CreateLabeledFollowCombo("刷新", _followPopupPollIntervalBox),
-                        CreateLabeledFollowCombo("窗口", _followPopupWindowBox),
+                        CreateLabeledFollowCombo(
+                            T("Follow.Refresh", "刷新"),
+                            _followPopupPollIntervalBox),
+                        CreateLabeledFollowCombo(
+                            T("Follow.Window", "窗口"),
+                            _followPopupWindowBox),
                         startButton
                     }
                 }
@@ -515,7 +551,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             var startupCancellation = _followStartupCancellation!;
             _isFollowing = true;
             _isFollowLatestActive = true;
-            FollowStatusText.Text = "实时跟随：正在加载现有日志";
+            FollowStatusText.Text =
+                T("Follow.Status.Loading", "实时跟随：正在加载现有日志");
             RefreshFollowAvailability();
 
             var selectedSignals = _controller.SelectedSignals.ToArray();
@@ -552,7 +589,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             _followController = new LogFollowController(_ =>
                 tailReader.ReadNewLinesAsync());
             ConfigureFollowTimer();
-            FollowStatusText.Text = "实时跟随：等待新数据";
+            FollowStatusText.Text =
+                T("Follow.Status.Waiting", "实时跟随：等待新数据");
             _followTimer!.Start();
         }
         catch (OperationCanceledException)
@@ -568,7 +606,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             DecoderFallbackException)
         {
             StopFollowSession(updateStatus: false);
-            ShowBlockingError("无法开始实时跟随", exception.Message);
+            ShowBlockingError(
+                T("Follow.StartFailed", "无法开始实时跟随"),
+                exception.Message);
         }
         finally
         {
@@ -588,7 +628,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         RenderCurrentFollowLatestWindow();
         ConfigureFollowTimer();
         _followTimer?.Start();
-        FollowStatusText.Text = "实时跟随：等待新数据";
+        FollowStatusText.Text =
+            T("Follow.Status.Waiting", "实时跟随：等待新数据");
         RefreshFollowAvailability();
     }
 
@@ -605,7 +646,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         RenderCurrentFollowLatestWindow();
         ConfigureFollowTimer();
         _followTimer?.Start();
-        FollowStatusText.Text = "实时跟随：等待新数据";
+        FollowStatusText.Text =
+            T("Follow.Status.Waiting", "实时跟随：等待新数据");
         RefreshFollowAvailability();
     }
 
@@ -659,13 +701,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             {
                 HandleTruncatedFollowRead(
                     poll.ReadResult.Message ??
-                    "日志文件可能已被替换或覆盖，需要重新开始跟随。");
+                    T(
+                        "Follow.FileReplaced",
+                        "日志文件可能已被替换或覆盖，需要重新开始跟随。"));
                 return;
             }
 
             if (poll.ReadResult.Lines.Count == 0)
             {
-                FollowStatusText.Text = "实时跟随：等待新数据";
+                FollowStatusText.Text =
+                    T("Follow.Status.Waiting", "实时跟随：等待新数据");
                 RefreshFollowAvailability();
                 return;
             }
@@ -681,10 +726,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
             QueueFollowRender(result, session, followWindow, _isFollowLatestActive);
 
-            FollowStatusText.Text =
-                _isFollowLatestActive
-                    ? $"实时跟随：新增 {poll.ReadResult.Lines.Count:N0} 行，累计 {result.ParseSummary.TotalLines:N0} 行"
-                    : $"实时跟随：新增 {poll.ReadResult.Lines.Count:N0} 行，自动跟随最新已暂停";
+            FollowStatusText.Text = _isFollowLatestActive
+                ? F(
+                    "Follow.Status.AddedFormat",
+                    "实时跟随：新增 {0:N0} 行，累计 {1:N0} 行",
+                    poll.ReadResult.Lines.Count,
+                    result.ParseSummary.TotalLines)
+                : F(
+                    "Follow.Status.AddedPausedFormat",
+                    "实时跟随：新增 {0:N0} 行，自动跟随最新已暂停",
+                    poll.ReadResult.Lines.Count);
             RefreshFollowAvailability();
         }
         finally
@@ -796,14 +847,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         _isFollowLatestActive = true;
         if (updateStatus)
         {
-            FollowStatusText.Text = "实时跟随：已停止";
+            FollowStatusText.Text =
+                T("Follow.Status.Stopped", "实时跟随：已停止");
         }
     }
 
     private void HandleTruncatedFollowRead(string message)
     {
         StopFollowSession(updateStatus: false);
-        FollowStatusText.Text = $"实时跟随：{message}";
+        FollowStatusText.Text =
+            F("Follow.Status.MessageFormat", "实时跟随：{0}", message);
         RefreshFollowAvailability();
     }
 
@@ -829,7 +882,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         _isFollowLatestActive = false;
         DeferPendingFollowRender();
         RenderCurrentFollowFullRange();
-        FollowStatusText.Text = "实时跟随：已暂停";
+        FollowStatusText.Text =
+            T("Follow.Status.Paused", "实时跟随：已暂停");
         RefreshFollowAvailability();
     }
 
@@ -838,7 +892,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         _isFollowLatestActive = false;
         DeferPendingFollowRender();
         RenderCurrentFollowFullRange();
-        FollowStatusText.Text = "实时跟随：自动跟随最新已暂停";
+        FollowStatusText.Text =
+            T("Follow.Status.LatestPaused", "实时跟随：自动跟随最新已暂停");
         RefreshFollowAvailability();
     }
 
@@ -962,6 +1017,86 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         RefreshFollowAvailability();
     }
 
+    private void LanguageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (LanguageButton.ContextMenu is null)
+        {
+            return;
+        }
+
+        LanguageButton.ContextMenu.PlacementTarget = LanguageButton;
+        LanguageButton.ContextMenu.IsOpen = true;
+    }
+
+    private void LanguageMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string cultureName } ||
+            !AppLanguageExtensions.TryParse(cultureName, out var language))
+        {
+            return;
+        }
+
+        try
+        {
+            LocalizationRuntime.ChangeLanguage(language);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            MessageBox.Show(
+                this,
+                exception.Message,
+                _localization?.GetString(LocalizationKeys.DialogWarningTitle) ?? "Warning",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
+        UpdateLanguageMenuChecks();
+    }
+
+    private void Localization_CultureChanged(object? sender, EventArgs e)
+    {
+        UpdateLanguageMenuChecks();
+        RefreshLocalizedText();
+    }
+
+    private void UpdateLanguageMenuChecks()
+    {
+        if (_localization is null)
+        {
+            return;
+        }
+
+        ChineseLanguageMenuItem.IsChecked =
+            _localization.CurrentLanguage == AppLanguage.SimplifiedChinese;
+        EnglishLanguageMenuItem.IsChecked =
+            _localization.CurrentLanguage == AppLanguage.English;
+    }
+
+    private void RefreshLocalizedText()
+    {
+        if (_followSettingsPopup is not null)
+        {
+            _followSettingsPopup.IsOpen = false;
+            _followSettingsPopup = null;
+            _followPopupPollIntervalBox = null;
+            _followPopupWindowBox = null;
+        }
+        ChartWorkspace.RefreshLocalizedText();
+        foreach (var message in _controller.Messages)
+        {
+            message.RefreshLocalizedText();
+            foreach (var signal in message.Signals)
+            {
+                signal.RefreshLocalizedText();
+            }
+        }
+        RefreshSelectionCount();
+        RefreshFileStatus();
+        RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
+        RefreshFollowAvailability();
+    }
+
     private void OnlySelectedSignals_Changed(object sender, RoutedEventArgs e)
     {
         _controller.SetShowOnlySelectedSignals(OnlySelectedSignalsCheckBox.IsChecked == true);
@@ -1035,35 +1170,50 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         if (_isGenerating || _isFollowing)
         {
             DiagnosticSummaryText.Text = _isFollowing
-                ? "正在实时跟随，请先停止跟随后再导入文件。"
-                : "正在生成曲线，暂不能导入文件。";
+                ? T(
+                    "Import.BlockedFollowing",
+                    "正在实时跟随，请先停止跟随后再导入文件。")
+                : T(
+                    "Import.BlockedGenerating",
+                    "正在生成曲线，暂不能导入文件。");
             return;
         }
 
         var result = await _importCoordinator.ImportAsync(filePaths);
         if (result.IsCanceled)
         {
-            DiagnosticSummaryText.Text = result.ErrorMessage ?? "已取消。";
+            DiagnosticSummaryText.Text =
+                result.ErrorMessage ?? T("Status.Canceled", "已取消。");
             return;
         }
 
         if (!result.IsSuccess)
         {
-            ShowBlockingError("导入失败", result.ErrorMessage ?? "文件导入失败。");
+            ShowBlockingError(
+                T("Import.FailedTitle", "导入失败"),
+                result.ErrorMessage ?? T("Import.Failed", "文件导入失败。"));
             return;
         }
 
         RefreshSignalTree();
         DatabaseSummaryText.Text = _controller.Database is null
-            ? "DBC 尚未加载"
-            : $"{_controller.Messages.Count} 个报文 · " +
-                $"{_controller.Messages.Sum(message => message.Signals.Count)} 个信号";
+            ? T("Import.DbcNotLoaded", "DBC 尚未加载")
+            : F(
+                "Import.DbcSummaryFormat",
+                "{0} 个报文 · {1} 个信号",
+                _controller.Messages.Count,
+                _controller.Messages.Sum(message => message.Signals.Count));
         ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
         GenerationProgressBar.Value = 0;
-        ProgressDetailText.Text = "0%    0 行    0 B / 0 B";
+        ProgressDetailText.Text = T(
+            "Main.Progress.Initial",
+            "0%    0 行    0 B / 0 B");
         DiagnosticSummaryText.Text = result.WarningCount == 0
-            ? "文件导入完成，等待生成曲线。"
-            : $"文件导入完成，DBC 包含 {result.WarningCount} 个警告。";
+            ? T("Import.Completed", "文件导入完成，等待生成曲线。")
+            : F(
+                "Import.CompletedWithWarningsFormat",
+                "文件导入完成，DBC 包含 {0} 个警告。",
+                result.WarningCount);
         RefreshFileStatus();
         StartCsvTemplateValidation();
     }
@@ -1099,8 +1249,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         {
             e.Effects = DragDropEffects.None;
             DragImportStatusText.Text = _isFollowing
-                ? "正在实时跟随，请先停止跟随后再导入文件"
-                : "正在生成曲线，暂不能导入文件";
+                ? T(
+                    "Import.BlockedFollowing",
+                    "正在实时跟随，请先停止跟随后再导入文件。")
+                : T(
+                    "Import.BlockedGenerating",
+                    "正在生成曲线，暂不能导入文件。");
             DragImportFileListText.Text = string.Empty;
             DragImportOverlay.Visibility = Visibility.Visible;
             e.Handled = true;
@@ -1117,8 +1271,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
         var preflight = WorkspaceImportPreflight.Analyze(files);
         DragImportStatusText.Text = preflight.IsAccepted
-            ? "释放以导入文件"
-            : "无法导入这些文件";
+            ? T("Import.DropReady", "释放以导入文件")
+            : T("Import.DropRejected", "无法导入这些文件");
         DragImportFileListText.Text = preflight.IsAccepted
             ? FormatDragImportFileList(preflight)
             : string.Join(Environment.NewLine, preflight.Errors);
@@ -1164,15 +1318,15 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     public bool ConfirmReplacement(IReadOnlyList<string> replacementItems)
     {
-        var message = "将替换当前已加载的文件：" +
-            Environment.NewLine +
-            string.Join(Environment.NewLine, replacementItems) +
-            Environment.NewLine +
-            "是否继续？";
+        var message = F(
+            "Import.ConfirmFormat",
+            "将替换当前已加载的文件：{0}{1}{0}是否继续？",
+            Environment.NewLine,
+            string.Join(Environment.NewLine, replacementItems));
         return MessageBox.Show(
             this,
             message,
-            "确认替换",
+            T("Import.ConfirmTitle", "确认替换"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Question) == MessageBoxResult.Yes;
     }
@@ -1198,20 +1352,25 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         CsvMatchStatusText.Text = result.Status switch
         {
             CsvTemplateMatchStatus.NotValidated => _controller.RequiresCsvTemplateMatch
-                ? "CSV 模板匹配：未验证"
-                : "CSV 模板匹配：不适用",
-            CsvTemplateMatchStatus.Validating => "CSV 模板匹配：验证中...",
+                ? T("CsvMatch.NotValidated", "CSV 模板匹配：未验证")
+                : T("CsvMatch.NotApplicable", "CSV 模板匹配：不适用"),
+            CsvTemplateMatchStatus.Validating =>
+                T("CsvMatch.Validating", "CSV 模板匹配：验证中..."),
             CsvTemplateMatchStatus.Passed =>
-                $"CSV 模板匹配：通过（{result.SuccessRate:P1}，{result.CandidateRows:N0} 行）",
+                F("CsvMatch.PassedFormat", "CSV 模板匹配：通过（{0:P1}，{1:N0} 行）",
+                    result.SuccessRate, result.CandidateRows),
             CsvTemplateMatchStatus.Failed =>
-                $"CSV 模板匹配：失败（{result.SuccessRate:P1}，{FirstIssue(result)}）",
-            CsvTemplateMatchStatus.Canceled => "CSV 模板匹配：已取消",
-            _ => "CSV 模板匹配：未知"
+                F("CsvMatch.FailedFormat", "CSV 模板匹配：失败（{0:P1}，{1}）",
+                    result.SuccessRate, FirstIssue(result)),
+            CsvTemplateMatchStatus.Canceled =>
+                T("CsvMatch.Canceled", "CSV 模板匹配：已取消"),
+            _ => T("CsvMatch.Unknown", "CSV 模板匹配：未知")
         };
 
         if (result.Status == CsvTemplateMatchStatus.Validating)
         {
-            CsvMatchStatusText.Text = "CSV 模板匹配：验证中... 0 / 1,000 行";
+            CsvMatchStatusText.Text =
+                T("CsvMatch.ValidatingProgress", "CSV 模板匹配：验证中... 0 / 1,000 行");
         }
 
         var requiresCsv = _controller.RequiresCsvTemplateMatch;
@@ -1225,9 +1384,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         RefreshFollowAvailability();
     }
 
-    private static string FirstIssue(CsvTemplateMatchResult result) =>
+    private string FirstIssue(CsvTemplateMatchResult result) =>
         result.Issues.Count == 0
-            ? "没有错误摘要"
+            ? T("CsvMatch.NoIssue", "没有错误摘要")
             : $"{result.Issues[0].FieldName}: {result.Issues[0].Message}";
 
     private static string FormatDragImportFileList(WorkspaceImportPreflightResult result) =>
@@ -1240,8 +1399,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         fileType switch
         {
             WorkspaceImportFileType.Database => "DBC",
-            WorkspaceImportFileType.Log => "日志",
-            _ => "不支持"
+            WorkspaceImportFileType.Log => LocalizationRuntime.GetStringOrFallback(
+                "Import.FileType.Log",
+                "日志"),
+            _ => LocalizationRuntime.GetStringOrFallback(
+                "Import.FileType.Unsupported",
+                "不支持")
         };
 
     private void RefreshSignalTree()
@@ -1252,44 +1415,59 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     }
 
     private void RefreshSelectionCount() =>
-        SelectedSignalCountText.Text = $"已选 {_controller.SelectedSignals.Count}";
+        SelectedSignalCountText.Text = F(
+            "SignalPanel.SelectedFormat",
+            "已选 {0}",
+            _controller.SelectedSignals.Count);
 
     private void RefreshFileStatus()
     {
         var database = _controller.DatabasePath is null
-            ? "尚未选择"
+            ? T("Common.NotSelected", "尚未选择")
             : Path.GetFileName(_controller.DatabasePath);
         var log = _controller.LogPath is null
-            ? "尚未选择"
+            ? T("Common.NotSelected", "尚未选择")
             : Path.GetFileName(_controller.LogPath);
         var template = _controller.CsvTemplatePath is null
-            ? "不适用"
+            ? T("Common.NotApplicable", "不适用")
             : Path.GetFileName(_controller.CsvTemplatePath);
-        FileStatusText.Text =
-            $"DBC: {database}    日志: {log}    模板: {template}";
+        FileStatusText.Text = F(
+            "Main.Status.FileFormat",
+            "DBC: {0}    日志: {1}    模板: {2}",
+            database,
+            log,
+            template);
     }
 
     private void UpdateProgress(LogParseProgress progress)
     {
         GenerationProgressBar.Value = progress.Percent;
         DiagnosticSummaryText.Text = progress.Stage;
-        ProgressDetailText.Text =
-            $"{progress.Percent:F1}%    {progress.ProcessedLines:N0} 行    " +
-            $"{FormatBytes(progress.ProcessedBytes)} / {FormatBytes(progress.TotalBytes)}";
+        ProgressDetailText.Text = F(
+            "Progress.DetailFormat",
+            "{0:F1}%    {1:N0} 行    {2} / {3}",
+            progress.Percent,
+            progress.ProcessedLines,
+            FormatBytes(progress.ProcessedBytes),
+            FormatBytes(progress.TotalBytes));
     }
 
     private void ShowGenerationSummary(WorkspaceGenerationResult result)
     {
         var parse = result.ParseSummary;
         var decoding = result.DecodingSummary;
-        DiagnosticSummaryText.Text =
-            $"数据帧 {parse.DataFrames:N0}    错误行 {parse.ErrorLines:N0}    " +
-            $"跳过 {parse.IgnoredLines + parse.RemoteFrames:N0}    " +
-            $"远程帧 {parse.RemoteFrames:N0}    错误帧 {parse.ErrorFrames:N0}    " +
-            $"时间警告 {parse.TimestampRegressions:N0}    " +
-            $"未知 ID {decoding.UnknownFrameCount:N0}    " +
-            $"解码失败 {decoding.DecodeFailureCount:N0}    " +
-            $"未出现信号 {decoding.MissingSignals.Count:N0}";
+        DiagnosticSummaryText.Text = F(
+            "Generation.SummaryFormat",
+            "数据帧 {0:N0}    错误行 {1:N0}    跳过 {2:N0}    远程帧 {3:N0}    错误帧 {4:N0}    时间警告 {5:N0}    未知 ID {6:N0}    解码失败 {7:N0}    未出现信号 {8:N0}",
+            parse.DataFrames,
+            parse.ErrorLines,
+            parse.IgnoredLines + parse.RemoteFrames,
+            parse.RemoteFrames,
+            parse.ErrorFrames,
+            parse.TimestampRegressions,
+            decoding.UnknownFrameCount,
+            decoding.DecodeFailureCount,
+            decoding.MissingSignals.Count);
     }
 
     private void SetGeneratingState(bool isGenerating)
@@ -1355,8 +1533,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     {
         if (!_isFollowing)
         {
-            FollowStateBadgeText.Text = "未跟随";
-            FollowCompactStateBadgeText.Text = "未跟随";
+            FollowStateBadgeText.Text = T("Follow.Badge.Stopped", "未跟随");
+            FollowCompactStateBadgeText.Text = T("Follow.Badge.Stopped", "未跟随");
             ApplyFollowStateBadgeColors(
                 Color.FromRgb(226, 232, 240),
                 Color.FromRgb(203, 213, 225),
@@ -1366,8 +1544,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
         if (isPaused || !_isFollowLatestActive)
         {
-            FollowStateBadgeText.Text = "已暂停";
-            FollowCompactStateBadgeText.Text = "已暂停";
+            FollowStateBadgeText.Text = T("Follow.Badge.Paused", "已暂停");
+            FollowCompactStateBadgeText.Text = T("Follow.Badge.Paused", "已暂停");
             ApplyFollowStateBadgeColors(
                 Color.FromRgb(254, 243, 199),
                 Color.FromRgb(245, 158, 11),
@@ -1375,8 +1553,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             return;
         }
 
-        FollowStateBadgeText.Text = "跟随中";
-        FollowCompactStateBadgeText.Text = "跟随中";
+        FollowStateBadgeText.Text = T("Follow.Badge.Active", "跟随中");
+        FollowCompactStateBadgeText.Text = T("Follow.Badge.Active", "跟随中");
         ApplyFollowStateBadgeColors(
             Color.FromRgb(220, 252, 231),
             Color.FromRgb(34, 197, 94),
@@ -1425,6 +1603,19 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             title,
             MessageBoxButton.OK,
             MessageBoxImage.Error);
+
+    private string T(string key, string chineseFallback) =>
+        LocalizationRuntime.GetStringOrFallback(
+            key,
+            chineseFallback,
+            _localization);
+
+    private string F(string key, string chineseFallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(
+            key,
+            chineseFallback,
+            arguments,
+            _localization);
 
     private static string FormatBytes(long bytes)
     {

@@ -1,4 +1,5 @@
 using CanDataAnalyse.Core.Charting;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.Domain;
 using ScottPlot;
 using ScottPlot.Plottables;
@@ -32,6 +33,22 @@ public sealed class ScottPlotChartAdapter
 
     public IReadOnlyList<Plot> Plots => _seriesByPlot.Keys.ToArray();
 
+    public void RefreshLocalizedText()
+    {
+        foreach (var (plot, series) in _seriesByPlot)
+        {
+            if (series is null)
+            {
+                plot.Title(
+                    LocalizationRuntime.GetStringOrFallback(
+                        "Chart.Empty",
+                        "没有可显示的曲线"));
+            }
+        }
+
+        _plotControl.Refresh();
+    }
+
     public void Render(
         ChartRenderSnapshot snapshot,
         ChartWorkspaceViewport viewport,
@@ -52,7 +69,10 @@ public sealed class ScottPlotChartAdapter
         if (snapshot.Series.Count == 0)
         {
             var emptyPlot = new Plot();
-            emptyPlot.Title("没有可显示的曲线");
+            emptyPlot.Title(
+                LocalizationRuntime.GetStringOrFallback(
+                    "Chart.Empty",
+                    "没有可显示的曲线"));
             ConfigurePlot(emptyPlot);
             _plotControl.Reset(emptyPlot);
             _seriesByPlot.Add(emptyPlot, null);

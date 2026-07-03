@@ -1,4 +1,5 @@
 using CanDataAnalyse.Core.CsvTemplates;
+using CanDataAnalyse.App.Localization;
 
 namespace CanDataAnalyse.App.Workspace;
 
@@ -62,7 +63,15 @@ public sealed class CsvTemplateMatchService : IDisposable
                     0,
                     0,
                     0,
-                    new[] { new CsvTemplateMatchIssue("CSV 模板匹配", exception.Message, 1) }));
+                    new[]
+                    {
+                        new CsvTemplateMatchIssue(
+                            LocalizationRuntime.GetStringOrFallback(
+                                "CsvMatch.Category",
+                                "CSV 模板匹配"),
+                            exception.Message,
+                            1)
+                    }));
             }
         }, CancellationToken.None);
     }

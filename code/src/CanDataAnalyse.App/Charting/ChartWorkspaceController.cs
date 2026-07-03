@@ -1,5 +1,6 @@
 using System.Globalization;
 using CanDataAnalyse.Core.Charting;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.Domain;
 using ScottPlot;
 
@@ -136,7 +137,10 @@ public sealed class ChartWorkspaceController
 
         if (_visibleYAxisKeys.Count >= MaxVisibleYAxes)
         {
-            LastYAxisToggleError = $"最多显示 {MaxVisibleYAxes} 根 Y 轴，请先关闭部分 Y 轴。";
+            LastYAxisToggleError = F(
+                "Chart.YAxis.LimitFormat",
+                "最多显示 {0} 根 Y 轴，请先关闭部分 Y 轴。",
+                MaxVisibleYAxes);
             return false;
         }
 
@@ -222,11 +226,19 @@ public sealed class ChartWorkspaceController
             lineWidth < 0.5d ||
             lineWidth > 6d)
         {
-            throw new ArgumentException("线宽必须在 0.5 到 6 之间。", nameof(lineWidth));
+            throw new ArgumentException(
+                T("Chart.LineWidthRange", "线宽必须在 0.5 到 6 之间。"),
+                nameof(lineWidth));
         }
 
         _lineWidthsByKey[key] = lineWidth;
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
+
+    private static string F(string key, string fallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(key, fallback, arguments);
 
     public void ResetLineWidthsForSources()
     {
@@ -618,13 +630,16 @@ public sealed class ChartWorkspaceController
     {
         if (statistics.Count == 0)
         {
-            return "点数: 0";
+            return T("Chart.Statistics.Empty", "点数: 0");
         }
 
-        return $"点数: {statistics.Count:N0}\n" +
-            $"最小值: {statistics.Minimum:0.###}\n" +
-            $"最大值: {statistics.Maximum:0.###}\n" +
-            $"平均值: {statistics.Average:0.###}";
+        return F(
+            "Chart.Statistics.Format",
+            "点数: {0:N0}\n最小值: {1:0.###}\n最大值: {2:0.###}\n平均值: {3:0.###}",
+            statistics.Count,
+            statistics.Minimum,
+            statistics.Maximum,
+            statistics.Average);
     }
 
     private static bool ApproximatelyEquals(double left, double right)

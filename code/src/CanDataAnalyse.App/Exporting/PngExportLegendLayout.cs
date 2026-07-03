@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using CanDataAnalyse.App.Localization;
 
 namespace CanDataAnalyse.App.Exporting;
 
@@ -43,7 +44,9 @@ public sealed record PngExportLegendLayout
         if (requiredWidth > width)
         {
             throw new InvalidOperationException(
-                "导出图例无法完整放下，请隐藏部分曲线后重试。");
+                LocalizationRuntime.GetStringOrFallback(
+                    "Export.LegendTooWide",
+                    "导出图例无法完整放下，请隐藏部分曲线后重试。"));
         }
 
         return new PngExportLegendLayout(itemArray, 44);

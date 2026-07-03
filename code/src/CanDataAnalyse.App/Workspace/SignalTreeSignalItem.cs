@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.App.Localization;
 
 namespace CanDataAnalyse.App.Workspace;
 
@@ -109,9 +110,19 @@ public sealed class SignalTreeSignalItem : INotifyPropertyChanged
     internal void SetMissingInLatestLog(bool isMissing)
     {
         IsMissingInLatestLog = isMissing;
-        CoverageText = isMissing ? "日志中未出现" : string.Empty;
+        CoverageText = isMissing ? MissingText() : string.Empty;
         CoverageOpacity = isMissing ? 0.45 : 1;
     }
+
+    internal void RefreshLocalizedText()
+    {
+        CoverageText = IsMissingInLatestLog ? MissingText() : string.Empty;
+    }
+
+    private static string MissingText() =>
+        LocalizationRuntime.GetStringOrFallback(
+            "Coverage.Missing",
+            "日志中未出现");
 
     private bool SetField<T>(
         ref T field,

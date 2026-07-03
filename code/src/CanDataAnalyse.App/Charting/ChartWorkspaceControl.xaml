@@ -36,23 +36,23 @@
 
                 <StackPanel Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <TextBlock Text="视图"
+                <TextBlock Text="{DynamicResource Chart.View}"
                                Foreground="#64748B"
                                VerticalAlignment="Center"
                                Margin="0,0,6,0" />
                     <RadioButton x:Name="OverlayModeButton"
                                  GroupName="ChartDisplayMode"
-                                 Content="单图叠加"
+                             Content="{DynamicResource Chart.Overlay}"
                                  IsChecked="True"
                                  Checked="OverlayMode_Checked"
                                  Margin="0,0,10,0" />
                     <RadioButton x:Name="StackedModeButton"
                                  GroupName="ChartDisplayMode"
-                                 Content="每信号子图"
+                             Content="{DynamicResource Chart.Stacked}"
                                  Checked="StackedMode_Checked"
                                  Margin="0,0,18,0" />
                     <CheckBox x:Name="MeasurementCursorToggleButton"
-                              Content="测量游标"
+                          Content="{DynamicResource Chart.Measurement}"
                               Checked="MeasurementCursorToggle_Changed"
                               Unchecked="MeasurementCursorToggle_Changed" />
                 </StackPanel>
@@ -60,18 +60,18 @@
                 <StackPanel Grid.Column="1"
                             HorizontalAlignment="Center">
                     <TextBlock x:Name="UnitWarningText"
-                               Text="单位不一致，叠加曲线需结合 Y 轴按钮查看"
+                           Text="{DynamicResource Chart.MixedUnits}"
                                Foreground="#B45309"
                                HorizontalAlignment="Center"
                                Visibility="Collapsed" />
                     <TextBlock x:Name="MeasurementCursorStatusText"
-                               Text="A: --   B: --   ΔT: --"
+                           Text="{DynamicResource Chart.Measurement.Empty}"
                                Foreground="#334155"
                                FontWeight="SemiBold"
                                HorizontalAlignment="Center"
                                Visibility="Collapsed" />
                     <TextBlock x:Name="MeasurementCursorHelpText"
-                               Text="启用后点击图表依次放置 A、B；放满后再次点击从 A 重新开始"
+                           Text="{DynamicResource Chart.Measurement.Help}"
                                Foreground="#64748B"
                                FontSize="11"
                                HorizontalAlignment="Center"
@@ -82,17 +82,17 @@
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
                     <Button x:Name="FitXAxisButton"
-                            Content="仅适配 X 轴"
+                        Content="{DynamicResource Chart.FitX}"
                             Padding="10,3"
                             Margin="0,0,6,0"
                             Click="FitXAxis_Click" />
                     <Button x:Name="FitYAxisButton"
-                            Content="仅适配 Y 轴"
+                        Content="{DynamicResource Chart.FitY}"
                             Padding="10,3"
                             Margin="0,0,6,0"
                             Click="FitYAxis_Click" />
                     <Button x:Name="ResetViewButton"
-                            Content="恢复全局"
+                        Content="{DynamicResource Chart.Reset}"
                             Padding="10,3"
                             Click="ResetView_Click" />
                 </StackPanel>
@@ -106,12 +106,12 @@
                 Padding="7">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top"
-                           Text="信号 / 当前值"
+                           Text="{DynamicResource Chart.LegendTitle}"
                            FontWeight="SemiBold"
                            Margin="0,0,0,4" />
                 <TextBlock x:Name="YAxisHintText"
                            DockPanel.Dock="Top"
-                           Text="点击信号行隐藏/显示曲线；Y 按钮最多同时显示 4 根物理刻度"
+                           Text="{DynamicResource Chart.LegendHelp}"
                            Foreground="#64748B"
                            FontSize="11"
                            TextWrapping="Wrap"
@@ -169,7 +169,7 @@
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Padding="0"
-                                        ToolTip="隐藏/显示曲线">
+                                        ToolTip="{DynamicResource Chart.ToggleVisibility}">
                                     <Ellipse Width="9"
                                              Height="9"
                                              Fill="{Binding Color}"
@@ -181,7 +181,7 @@
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Padding="2,3"
-                                        ToolTip="点击隐藏/显示曲线">
+                                                ToolTip="{DynamicResource Chart.ToggleVisibility}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -294,7 +294,7 @@
                                                    Margin="0,0,5,0" />
                                         <TextBlock FontSize="11"
                                                    VerticalAlignment="Center">
-                                            <Run Text="线宽 " />
+                                                        <Run Text="{DynamicResource Chart.LineWidth}" />
                                             <Run Text="{Binding LineWidthText, Mode=OneWay}" />
                                         </TextBlock>
                                     </StackPanel>

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.CsvTemplates;
 
 namespace CanDataAnalyse.App.CsvTemplates;
@@ -9,11 +10,14 @@ namespace CanDataAnalyse.App.CsvTemplates;
 public partial class CsvTemplateSelectionWindow : Window
 {
     private readonly CsvTemplateLibrary _library;
+    private readonly LocalizationSubscription _localizationSubscription;
 
     public CsvTemplateSelectionWindow(CsvTemplateLibrary? library = null)
     {
         InitializeComponent();
         _library = library ?? new CsvTemplateLibrary();
+        _localizationSubscription = new LocalizationSubscription(RefreshTemplates);
+        Closed += (_, _) => _localizationSubscription.Dispose();
         DirectoryText.Text = _library.DirectoryPath;
         Loaded += (_, _) => RefreshTemplates();
     }
@@ -50,11 +54,23 @@ public partial class CsvTemplateSelectionWindow : Window
     {
         try
         {
+            var selectedPath =
+                (TemplateList.SelectedItem as CsvTemplateLibraryEntry)?.FilePath;
             var entries = _library.Discover();
             TemplateList.ItemsSource = entries;
+            if (selectedPath is not null)
+            {
+                TemplateList.SelectedItem = entries.FirstOrDefault(entry =>
+                    string.Equals(
+                        entry.FilePath,
+                        selectedPath,
+                        StringComparison.OrdinalIgnoreCase));
+            }
             SummaryText.Text = entries.Count == 0
-                ? "模板目录为空，请先在 CSV 模板编辑器中保存模板。"
-                : $"共 {entries.Count} 个模板";
+                ? T(
+                    "CsvSelection.Empty",
+                    "模板目录为空，请先在 CSV 模板编辑器中保存模板。")
+                : F("CsvSelection.CountFormat", "共 {0} 个模板", entries.Count);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
@@ -65,7 +81,7 @@ public partial class CsvTemplateSelectionWindow : Window
             MessageBox.Show(
                 this,
                 exception.Message,
-                "模板目录不可用",
+                T("CsvSelection.DirectoryUnavailable", "模板目录不可用"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
@@ -86,4 +102,10 @@ public partial class CsvTemplateSelectionWindow : Window
         SelectedTemplatePath = entry.FilePath;
         DialogResult = true;
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
+
+    private static string F(string key, string fallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(key, fallback, arguments);
 }

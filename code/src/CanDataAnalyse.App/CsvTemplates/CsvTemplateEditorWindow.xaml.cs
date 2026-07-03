@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.CsvTemplates;
 using Microsoft.Win32;
 
@@ -18,23 +19,31 @@ public partial class CsvTemplateEditorWindow : Window
     private TextBox[] _dataColumnTextBoxes = Array.Empty<TextBox>();
     private CsvTimestampFormat _selectedTimestampFormat;
     private CsvDataFormat _selectedDataFormat;
+    private readonly ILocalizationService? _localization;
+    private readonly LocalizationSubscription _localizationSubscription;
+    private string _statusKey = "CsvEditor.Status.Loaded";
+    private string _statusFallback = "已加载当前 CSV 内置模板。";
+    private object?[] _statusArguments = Array.Empty<object?>();
 
     public CsvTemplateEditorWindow(CsvTemplateLibrary? templateLibrary = null)
     {
         InitializeComponent();
+        _localization = LocalizationRuntime.IsInitialized
+            ? LocalizationRuntime.Current
+            : null;
+        _localizationSubscription = new LocalizationSubscription(RefreshLocalizedText);
+        Closed += (_, _) => _localizationSubscription.Dispose();
         _templateLibrary = templateLibrary ?? new CsvTemplateLibrary();
         EncodingComboBox.ItemsSource = Choices(
             ("UTF-8", CsvFileEncoding.Utf8),
             ("GBK", CsvFileEncoding.Gbk));
         EncodingComboBox.DisplayMemberPath = nameof(Choice<CsvFileEncoding>.Label);
         EncodingComboBox.SelectedValuePath = nameof(Choice<CsvFileEncoding>.Value);
-        TimeUnitComboBox.ItemsSource = Choices(
-            ("秒，例如 1.5 表示 1.5 秒", CsvTimeUnit.Seconds),
-            ("毫秒，例如 1500 表示 1.5 秒", CsvTimeUnit.Milliseconds),
-            ("微秒，例如 1500000 表示 1.5 秒", CsvTimeUnit.Microseconds));
-        CanIdFormatComboBox.ItemsSource = Choices(
-            ("十六进制", CsvCanIdFormat.Hexadecimal),
-            ("十进制", CsvCanIdFormat.Decimal));
+        TimeUnitComboBox.DisplayMemberPath = nameof(Choice<CsvTimeUnit>.Label);
+        TimeUnitComboBox.SelectedValuePath = nameof(Choice<CsvTimeUnit>.Value);
+        CanIdFormatComboBox.DisplayMemberPath = nameof(Choice<CsvCanIdFormat>.Label);
+        CanIdFormatComboBox.SelectedValuePath = nameof(Choice<CsvCanIdFormat>.Value);
+        RefreshLocalizedChoices();
         _dataColumnTextBoxes =
         [
             Data0ColumnTextBox,
@@ -51,7 +60,7 @@ public partial class CsvTemplateEditorWindow : Window
         PreviewDataGrid.ItemsSource = _previewRows;
         FailureDataGrid.ItemsSource = _failures;
         LoadTemplate(CsvTemplate.CreateCurrentSampleTemplate(), null);
-        StatusText.Text = "已加载当前 CSV 内置模板。";
+        SetStatus("CsvEditor.Status.Loaded", "已加载当前 CSV 内置模板。");
     }
 
     public string? LastSavedTemplatePath { get; private set; }
@@ -60,19 +69,21 @@ public partial class CsvTemplateEditorWindow : Window
     {
         var template = CsvTemplate.CreateCurrentSampleTemplate() with
         {
-            Name = "新建 CSV 模板",
+            Name = T("CsvEditor.NewTemplateName", "新建 CSV 模板"),
             Encoding = CsvFileEncoding.Utf8
         };
         LoadTemplate(template, null);
         ClearPreview();
-        StatusText.Text = "已新建模板。";
+        SetStatus("CsvEditor.Status.New", "已新建模板。");
     }
 
     private void CopyBuiltInTemplate_Click(object sender, RoutedEventArgs e)
     {
         LoadTemplate(CsvTemplate.CreateCurrentSampleTemplate(), null);
         ClearPreview();
-        StatusText.Text = "已复制当前 CSV 内置模板，请另存为自定义模板。";
+        SetStatus(
+            "CsvEditor.Status.Copied",
+            "已复制当前 CSV 内置模板，请另存为自定义模板。");
     }
 
     private void OpenTemplate_Click(object sender, RoutedEventArgs e)
@@ -90,7 +101,10 @@ public partial class CsvTemplateEditorWindow : Window
 
         LoadTemplate(dialog.SelectedTemplate, dialog.SelectedTemplatePath);
         ClearPreview();
-        StatusText.Text = $"已打开模板：{dialog.SelectedTemplatePath}";
+        SetStatus(
+            "CsvEditor.Status.OpenedFormat",
+            "已打开模板：{0}",
+            dialog.SelectedTemplatePath);
     }
 
     private void SaveTemplate_Click(object sender, RoutedEventArgs e)
@@ -113,7 +127,9 @@ public partial class CsvTemplateEditorWindow : Window
         }
         catch (Exception exception)
         {
-            ShowBlockingError("模板配置无效", exception);
+            ShowBlockingError(
+                T("CsvEditor.InvalidTemplateTitle", "模板配置无效"),
+                exception);
             return;
         }
 
@@ -131,7 +147,9 @@ public partial class CsvTemplateEditorWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "CSV 文件 (*.csv)|*.csv|所有文件 (*.*)|*.*",
+            Filter = T(
+                "CsvEditor.OpenCsvFilter",
+                "CSV 文件 (*.csv)|*.csv|所有文件 (*.*)|*.*"),
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) != true)
@@ -142,14 +160,21 @@ public partial class CsvTemplateEditorWindow : Window
         _csvPath = dialog.FileName;
         CsvPathText.Text = dialog.FileName;
         ClearPreview();
-        StatusText.Text = "已选择 CSV，点击“测试解析”开始预览。";
+        SetStatus(
+            "CsvEditor.Status.CsvSelected",
+            "已选择 CSV，点击“测试解析”开始预览。");
     }
 
     private void Preview_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_csvPath))
         {
-            MessageBox.Show(this, "请先选择 CSV 文件。", "缺少 CSV", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(
+                this,
+                T("CsvEditor.RequireCsv", "请先选择 CSV 文件。"),
+                T("CsvEditor.RequireCsvTitle", "缺少 CSV"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
             return;
         }
 
@@ -171,14 +196,25 @@ public partial class CsvTemplateEditorWindow : Window
                 _failures.Add(failure);
             }
 
-            SuccessCountText.Text = $"成功 {result.SuccessCount} 行";
-            FailureCountText.Text = $"失败 {result.FailureCount} 行";
-            StatusText.Text = $"预览完成，共处理 {result.AttemptedRowCount} 行。";
+            SuccessCountText.Text = F(
+                "CsvEditor.SuccessCountFormat",
+                "成功 {0} 行",
+                result.SuccessCount);
+            FailureCountText.Text = F(
+                "CsvEditor.FailureCountFormat",
+                "失败 {0} 行",
+                result.FailureCount);
+            SetStatus(
+                "CsvEditor.Status.PreviewCompleteFormat",
+                "预览完成，共处理 {0} 行。",
+                result.AttemptedRowCount);
         }
         catch (Exception exception)
         {
             ClearPreview();
-            ShowBlockingError("CSV 预览失败", exception);
+            ShowBlockingError(
+                T("CsvEditor.PreviewFailedTitle", "CSV 预览失败"),
+                exception);
         }
     }
 
@@ -191,11 +227,16 @@ public partial class CsvTemplateEditorWindow : Window
                 CreateTemplateFromEditor());
             _currentTemplatePath = filePath;
             LastSavedTemplatePath = filePath;
-            StatusText.Text = $"模板已保存：{filePath}";
+            SetStatus(
+                "CsvEditor.Status.SavedFormat",
+                "模板已保存：{0}",
+                filePath);
         }
         catch (Exception exception)
         {
-            ShowBlockingError("保存模板失败", exception);
+            ShowBlockingError(
+                T("CsvEditor.SaveFailedTitle", "保存模板失败"),
+                exception);
         }
     }
 
@@ -205,21 +246,40 @@ public partial class CsvTemplateEditorWindow : Window
             TemplateNameTextBox.Text,
             SelectedValue(EncodingComboBox, CsvFileEncoding.Utf8),
             DelimiterTextBox.Text,
-            ParseRequiredInt(HeaderRowsTextBox.Text, "表头行数", allowZero: true),
+            ParseRequiredInt(
+                HeaderRowsTextBox.Text,
+                T("CsvEditor.Field.HeaderRows", "表头行数"),
+                allowZero: true),
             new CsvColumnMappings(
-                Timestamp: ParseRequiredInt(TimestampColumnTextBox.Text, "时间戳列"),
-                CanId: ParseRequiredInt(CanIdColumnTextBox.Text, "CAN ID 列"),
-                Dlc: ParseRequiredInt(DlcColumnTextBox.Text, "DLC 列"),
+                Timestamp: ParseRequiredInt(
+                    TimestampColumnTextBox.Text,
+                    T("CsvEditor.Field.TimestampColumn", "时间戳列")),
+                CanId: ParseRequiredInt(
+                    CanIdColumnTextBox.Text,
+                    T("CsvEditor.Field.CanIdColumn", "CAN ID 列")),
+                Dlc: ParseRequiredInt(
+                    DlcColumnTextBox.Text,
+                    T("CsvEditor.Field.DlcColumn", "DLC 列")),
                 Data: _selectedDataFormat == CsvDataFormat.SingleColumnHexBytes
-                    ? ParseOptionalInt(DataColumnTextBox.Text, "Data 列")
+                    ? ParseOptionalInt(
+                        DataColumnTextBox.Text,
+                        T("CsvEditor.Field.DataColumn", "Data 列"))
                     : null,
                 DataColumns: _selectedDataFormat == CsvDataFormat.MultipleColumnsHexBytes
                     ? ParseDataColumns()
                     : Array.Empty<int>(),
-                Channel: ParseOptionalInt(ChannelColumnTextBox.Text, "通道列"),
-                Direction: ParseOptionalInt(DirectionColumnTextBox.Text, "传输方向列"),
-                FrameFormat: ParseOptionalInt(FrameFormatColumnTextBox.Text, "帧格式列"),
-                FrameKind: ParseOptionalInt(FrameKindColumnTextBox.Text, "帧类型列")),
+                Channel: ParseOptionalInt(
+                    ChannelColumnTextBox.Text,
+                    T("CsvEditor.Field.ChannelColumn", "通道列")),
+                Direction: ParseOptionalInt(
+                    DirectionColumnTextBox.Text,
+                    T("CsvEditor.Field.DirectionColumn", "传输方向列")),
+                FrameFormat: ParseOptionalInt(
+                    FrameFormatColumnTextBox.Text,
+                    T("CsvEditor.Field.FrameFormatColumn", "帧格式列")),
+                FrameKind: ParseOptionalInt(
+                    FrameKindColumnTextBox.Text,
+                    T("CsvEditor.Field.FrameKindColumn", "帧类型列"))),
             _selectedTimestampFormat,
             SelectedValue(CanIdFormatComboBox, CsvCanIdFormat.Hexadecimal),
             CsvDlcFormat.DecimalOrHexadecimal,
@@ -263,32 +323,50 @@ public partial class CsvTemplateEditorWindow : Window
     {
         _previewRows.Clear();
         _failures.Clear();
-        SuccessCountText.Text = "成功 0 行";
-        FailureCountText.Text = "失败 0 行";
+        SuccessCountText.Text = T(
+            "CsvEditor.SuccessCountInitial",
+            "成功 0 行");
+        FailureCountText.Text = T(
+            "CsvEditor.FailureCountInitial",
+            "失败 0 行");
     }
 
-    private static int ParseRequiredInt(string text, string fieldName, bool allowZero = false)
+    private int ParseRequiredInt(string text, string fieldName, bool allowZero = false)
     {
         if (!int.TryParse(text, out var value) || value < (allowZero ? 0 : 1))
         {
-            throw new CsvTemplateValidationException($"{fieldName}必须是{(allowZero ? "非负" : "大于 0 的")}整数。");
+            throw new CsvTemplateValidationException(F(
+                "CsvEditor.ValidationIntegerFormat",
+                "{0}必须是{1}整数。",
+                fieldName,
+                allowZero
+                    ? T("CsvEditor.Validation.NonNegative", "非负")
+                    : T("CsvEditor.Validation.Positive", "大于 0 的")));
         }
 
         return value;
     }
 
-    private static int? ParseOptionalInt(string text, string fieldName) =>
+    private int? ParseOptionalInt(string text, string fieldName) =>
         string.IsNullOrWhiteSpace(text) ? null : ParseRequiredInt(text, fieldName);
 
     private int[] ParseDataColumns()
     {
         var values = _dataColumnTextBoxes
-            .Select((textBox, index) => ParseOptionalInt(textBox.Text, $"Data{index} 列"))
+            .Select((textBox, index) => ParseOptionalInt(
+                textBox.Text,
+                F(
+                    "CsvEditor.Field.DataIndexedColumnFormat",
+                    "Data{0} 列",
+                    index)))
             .ToArray();
         var firstGap = Array.FindIndex(values, value => value is null);
         if (firstGap >= 0 && values.Skip(firstGap + 1).Any(value => value is not null))
         {
-            throw new CsvTemplateValidationException($"多列 Data 映射必须从 Data0 开始连续填写，Data{firstGap} 不能为空。");
+            throw new CsvTemplateValidationException(F(
+                "CsvEditor.ValidationDataGapFormat",
+                "多列 Data 映射必须从 Data0 开始连续填写，Data{0} 不能为空。",
+                firstGap));
         }
 
         return values
@@ -392,8 +470,12 @@ public partial class CsvTemplateEditorWindow : Window
             : Visibility.Collapsed;
         TimestampPatternHintText.Text =
             _selectedTimestampFormat == CsvTimestampFormat.DateTimeText
-                ? "可选。示例：yyyy/MM/dd HH:mm:ss.fff；通常留空即可。"
-                : "可选。示例：hh\\:mm\\:ss\\.fff；通常留空即可。";
+                ? T(
+                    "CsvEditor.DateTimePatternHint",
+                    "可选。示例：yyyy/MM/dd HH:mm:ss.fff；通常留空即可。")
+                : T(
+                    "CsvEditor.TimePatternHint",
+                    "可选。示例：hh\\:mm\\:ss\\.fff；通常留空即可。");
     }
 
     private void UpdateDataColumnInputState()
@@ -425,6 +507,57 @@ public partial class CsvTemplateEditorWindow : Window
                 : character).ToArray());
         return $"{safeName}.cantemplate";
     }
+
+    private void RefreshLocalizedText()
+    {
+        RefreshLocalizedChoices();
+        UpdateTimestampInputState();
+        foreach (var row in _previewRows)
+        {
+            row.RefreshLocalizedText();
+        }
+        StatusText.Text = F(_statusKey, _statusFallback, _statusArguments);
+    }
+
+    private void RefreshLocalizedChoices()
+    {
+        var selectedTimeUnit = SelectedValue(
+            TimeUnitComboBox,
+            CsvTimeUnit.Seconds);
+        var selectedCanIdFormat = SelectedValue(
+            CanIdFormatComboBox,
+            CsvCanIdFormat.Hexadecimal);
+        TimeUnitComboBox.ItemsSource = Choices(
+            (T("CsvEditor.TimeUnit.Seconds", "秒，例如 1.5 表示 1.5 秒"), CsvTimeUnit.Seconds),
+            (T("CsvEditor.TimeUnit.Milliseconds", "毫秒，例如 1500 表示 1.5 秒"), CsvTimeUnit.Milliseconds),
+            (T("CsvEditor.TimeUnit.Microseconds", "微秒，例如 1500000 表示 1.5 秒"), CsvTimeUnit.Microseconds));
+        TimeUnitComboBox.SelectedValue = selectedTimeUnit;
+        CanIdFormatComboBox.ItemsSource = Choices(
+            (T("CsvEditor.Id.Hex", "十六进制"), CsvCanIdFormat.Hexadecimal),
+            (T("CsvEditor.Id.Decimal", "十进制"), CsvCanIdFormat.Decimal));
+        CanIdFormatComboBox.SelectedValue = selectedCanIdFormat;
+    }
+
+    private void SetStatus(string key, string chineseFallback, params object?[] arguments)
+    {
+        _statusKey = key;
+        _statusFallback = chineseFallback;
+        _statusArguments = arguments;
+        StatusText.Text = F(key, chineseFallback, arguments);
+    }
+
+    private string T(string key, string chineseFallback) =>
+        LocalizationRuntime.GetStringOrFallback(
+            key,
+            chineseFallback,
+            _localization);
+
+    private string F(string key, string chineseFallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(
+            key,
+            chineseFallback,
+            arguments,
+            _localization);
 
     private void ShowBlockingError(string title, Exception exception)
     {

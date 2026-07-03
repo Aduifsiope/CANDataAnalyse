@@ -1,4 +1,5 @@
 using System.IO;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.CsvTemplates;
 
 namespace CanDataAnalyse.App.CsvTemplates;
@@ -53,7 +54,9 @@ public sealed class CsvTemplateLibrary
             trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
             throw new ArgumentException(
-                "模板文件名只能包含一个扩展名分隔点，且不能包含路径或无效字符。",
+                T(
+                    "CsvTemplate.InvalidFileName",
+                    "模板文件名只能包含一个扩展名分隔点，且不能包含路径或无效字符。"),
                 nameof(fileName));
         }
 
@@ -98,6 +101,9 @@ public sealed class CsvTemplateLibrary
                 null);
         }
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
 }
 
 public sealed record CsvTemplateLibraryEntry(
@@ -108,5 +114,18 @@ public sealed record CsvTemplateLibraryEntry(
     string? ErrorMessage,
     CsvTemplate? Template)
 {
-    public string Status => IsValid ? "有效" : $"无效：{ErrorMessage}";
+    public string Status
+    {
+        get
+        {
+            return IsValid
+                ? LocalizationRuntime.GetStringOrFallback(
+                    "CsvTemplate.Valid",
+                    "有效")
+                : LocalizationRuntime.FormatOrFallback(
+                    "CsvTemplate.InvalidFormat",
+                    "无效：{0}",
+                    [ErrorMessage]);
+        }
+    }
 }

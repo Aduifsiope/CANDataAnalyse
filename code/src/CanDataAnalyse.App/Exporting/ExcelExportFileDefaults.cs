@@ -1,4 +1,5 @@
 using System.IO;
+using CanDataAnalyse.App.Localization;
 
 namespace CanDataAnalyse.App.Exporting;
 
@@ -24,7 +25,11 @@ public sealed record ExcelExportFileDefaults(
         }
 
         return new ExcelExportFileDefaults(
-            $"{stem}_解析数据_{timestamp:yyyyMMdd_HHmmss}.xlsx",
+            F(
+                "Export.ExcelFileNameFormat",
+                "{0}_解析数据_{1}.xlsx",
+                stem,
+                timestamp.ToString("yyyyMMdd_HHmmss")),
             directory);
     }
 
@@ -32,7 +37,7 @@ public sealed record ExcelExportFileDefaults(
     {
         if (string.IsNullOrWhiteSpace(stem))
         {
-            return "CAN日志";
+            return T("Export.DefaultLogName", "CAN日志");
         }
 
         var invalidCharacters = Path.GetInvalidFileNameChars();
@@ -40,7 +45,13 @@ public sealed record ExcelExportFileDefaults(
             stem.Where(character => !invalidCharacters.Contains(character))
                 .ToArray());
         return string.IsNullOrWhiteSpace(sanitized)
-            ? "CAN日志"
+            ? T("Export.DefaultLogName", "CAN日志")
             : sanitized;
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
+
+    private static string F(string key, string fallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(key, fallback, arguments);
 }

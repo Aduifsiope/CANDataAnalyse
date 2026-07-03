@@ -1,4 +1,5 @@
 using System.IO;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Dbc;
 
@@ -39,7 +40,8 @@ public sealed class WorkspaceImportCoordinator
         if (replacements.Count > 0 &&
             !_replacementPrompt.ConfirmReplacement(replacements))
         {
-            return Task.FromResult(WorkspaceOperationResult.Canceled("已取消替换。"));
+            return Task.FromResult(WorkspaceOperationResult.Canceled(
+                T("Import.ReplacementCanceled", "已取消替换。")));
         }
 
         CsvTemplate? csvTemplate = null;
@@ -53,7 +55,10 @@ public sealed class WorkspaceImportCoordinator
             {
                 if (!_templateSelector.TrySelectTemplate(out csvTemplate, out csvTemplatePath))
                 {
-                    return Task.FromResult(WorkspaceOperationResult.Canceled("已取消选择 CSV 模板。"));
+                    return Task.FromResult(WorkspaceOperationResult.Canceled(
+                        T(
+                            "Import.TemplateSelectionCanceled",
+                            "已取消选择 CSV 模板。")));
                 }
             }
         }
@@ -94,14 +99,26 @@ public sealed class WorkspaceImportCoordinator
         var replacements = new List<string>();
         if (preflight.DatabasePath is not null && _controller.DatabasePath is not null)
         {
-            replacements.Add($"DBC：{Path.GetFileName(_controller.DatabasePath)}");
+            replacements.Add(F(
+                "Import.ReplacementDbcFormat",
+                "DBC：{0}",
+                Path.GetFileName(_controller.DatabasePath)));
         }
 
         if (preflight.LogPath is not null && _controller.LogPath is not null)
         {
-            replacements.Add($"日志：{Path.GetFileName(_controller.LogPath)}");
+            replacements.Add(F(
+                "Import.ReplacementLogFormat",
+                "日志：{0}",
+                Path.GetFileName(_controller.LogPath)));
         }
 
         return replacements;
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
+
+    private static string F(string key, string fallback, params object?[] arguments) =>
+        LocalizationRuntime.FormatOrFallback(key, fallback, arguments);
 }

@@ -1,3 +1,5 @@
+using CanDataAnalyse.App.Localization;
+
 namespace CanDataAnalyse.App.Charting;
 
 public sealed record ChartYAxisRange
@@ -31,14 +33,21 @@ public sealed record ChartYAxisRange
     {
         if (!double.IsFinite(minimum) || !double.IsFinite(maximum))
         {
-            throw new ArgumentException("Y 轴范围必须是有限数值。");
+            throw new ArgumentException(T(
+                "Chart.YAxisFinite",
+                "Y 轴范围必须是有限数值。"));
         }
 
         if (minimum >= maximum)
         {
-            throw new ArgumentException("Y 轴最小值必须小于最大值。");
+            throw new ArgumentException(T(
+                "Chart.YAxisOrder",
+                "Y 轴最小值必须小于最大值。"));
         }
 
         return new ChartYAxisRange(mode, minimum, maximum);
     }
+
+    private static string T(string key, string fallback) =>
+        LocalizationRuntime.GetStringOrFallback(key, fallback);
 }
