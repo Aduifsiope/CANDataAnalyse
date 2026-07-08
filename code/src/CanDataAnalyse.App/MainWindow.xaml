@@ -273,7 +273,13 @@
                                 Content="{DynamicResource CsvMatch.EditTemplate}"
                                 Padding="8,1"
                                 Margin="6,0,0,0"
-                                Click="CsvTemplate_Click" />
+                                Click="EditCsvTemplate_Click" />
+                        <Button x:Name="CsvTemplateMatchDetailsButton"
+                                Content="{DynamicResource CsvDiscovery.Details}"
+                                Padding="8,1"
+                                Margin="6,0,0,0"
+                                IsEnabled="False"
+                                Click="CsvTemplateMatchDetails_Click" />
                         <TextBlock x:Name="FollowStatusText"
                                    Text="{DynamicResource Follow.Status.NotStarted}"
                                    Foreground="#64748B"

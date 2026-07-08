@@ -12,6 +12,7 @@ public sealed class ScottPlotChartAdapter
 {
     private const int MarkerSpacingPixels = 12;
     private const int MaximumMarkerCount = 150;
+    private const float MarkerLineClearancePixels = 4;
 
     private readonly WpfPlot _plotControl;
     private readonly Dictionary<Plot, ChartDisplaySeries?> _seriesByPlot = new();
@@ -861,7 +862,9 @@ public sealed class ScottPlotChartAdapter
             markerValues,
             color);
         marker.Axes.YAxis = yAxis;
-        marker.MarkerSize = 4;
+        marker.MarkerSize = Math.Max(
+            MarkerLineClearancePixels,
+            (float)lineWidth + MarkerLineClearancePixels);
         marker.LineWidth = 0;
         marker.IsVisible = false;
 

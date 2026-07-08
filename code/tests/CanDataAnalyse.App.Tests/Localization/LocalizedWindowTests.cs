@@ -7,6 +7,7 @@ using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.App.Workspace;
+using CanDataAnalyse.Core.CsvTemplates;
 
 namespace CanDataAnalyse.App.Tests.Localization;
 
@@ -107,9 +108,15 @@ public sealed class LocalizedWindowTests
         var delimiter = GetNamedField<TextBox>(window, "DelimiterTextBox");
         var multipleData =
             GetNamedField<RadioButton>(window, "MultipleDataFormatRadioButton");
+        var timestampSample =
+            GetNamedField<TextBox>(window, "TimestampSampleTextBox");
+        var extendedAliases =
+            GetNamedField<TextBox>(window, "ExtendedFrameAliasesTextBox");
         name.Text = "unsaved-template";
         delimiter.Text = ";";
         multipleData.IsChecked = true;
+        timestampSample.Text = "[2026-07-03 09:10:11.123]";
+        extendedAliases.Text = "extended, extend, ext, vendor_ext";
 
         LocalizationRuntime.ChangeLanguage(AppLanguage.English);
 
@@ -125,6 +132,163 @@ public sealed class LocalizedWindowTests
             Assert.That(name.Text, Is.EqualTo("unsaved-template"));
             Assert.That(delimiter.Text, Is.EqualTo(";"));
             Assert.That(multipleData.IsChecked, Is.True);
+            Assert.That(
+                timestampSample.Text,
+                Is.EqualTo("[2026-07-03 09:10:11.123]"));
+            Assert.That(
+                extendedAliases.Text,
+                Is.EqualTo("extended, extend, ext, vendor_ext"));
+        });
+
+        window.Close();
+    }
+
+    [Test]
+    public void CsvTemplateEditorShowsLocalizedCurrentTemplateStatus()
+    {
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Name = "Workspace template"
+        };
+        var window = new CsvTemplateEditorWindow(initialTemplate: template);
+        var status = GetNamedField<TextBlock>(window, "StatusText");
+
+        Assert.That(status.Text, Is.EqualTo("当前模板：Workspace template"));
+
+        LocalizationRuntime.ChangeLanguage(AppLanguage.English);
+
+        Assert.That(status.Text, Is.EqualTo("Current template: Workspace template"));
+
+        window.Close();
+    }
+
+    [Test]
+    public void CsvTemplateEditorWithoutInitialTemplateKeepsBuiltInStatus()
+    {
+        var window = new CsvTemplateEditorWindow();
+        var status = GetNamedField<TextBlock>(window, "StatusText");
+
+        Assert.That(status.Text, Is.EqualTo("已加载当前 CSV 内置模板。"));
+
+        LocalizationRuntime.ChangeLanguage(AppLanguage.English);
+
+        Assert.That(
+            status.Text,
+            Is.EqualTo("Loaded the current built-in CSV template."));
+
+        window.Close();
+    }
+
+    [Test]
+    public void CsvTemplateMatchDetailsDoesNotLeakChineseCoreReasonInEnglish()
+    {
+        LocalizationRuntime.ChangeLanguage(AppLanguage.English);
+        var candidate = new CsvTemplateCandidateResult(
+            @"D:\Templates\broken.cantemplate",
+            "broken",
+            null,
+            false,
+            null,
+            "CSV 模板 JSON 格式无效。",
+            CsvTemplateCandidateFailureKind.InvalidTemplate);
+        var window = new CsvTemplateMatchDetailsWindow([candidate]);
+        var list = GetNamedField<ListView>(window, "CandidateDetailsList");
+        var row = list.Items[0];
+        var reason = (string)row.GetType()
+            .GetProperty("FailureReasonText")!
+            .GetValue(row)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reason, Does.Contain("invalid").IgnoreCase);
+            Assert.That(reason, Does.Not.Contain("模板"));
+            Assert.That(reason, Does.Not.Contain("格式无效"));
+        });
+
+        window.Close();
+    }
+
+    [Test]
+    public void MainWindowRendersNoMatchStateInEnglish()
+    {
+        LocalizationRuntime.ChangeLanguage(AppLanguage.English);
+        var window = new MainWindow();
+        var controller = GetPrivateField<MainWorkspaceController>(
+            window,
+            "_controller");
+        controller.SetLog("sample.csv", null, null);
+        var revision = controller.WorkspaceRevision;
+        controller.BeginCsvTemplateDiscovery();
+        var candidate = new CsvTemplateCandidateResult(
+            @"D:\Templates\broken.cantemplate",
+            "broken",
+            null,
+            false,
+            null,
+            "CSV 模板 JSON 格式无效。",
+            CsvTemplateCandidateFailureKind.InvalidTemplate);
+        controller.ApplyCsvTemplateDiscoveryResult(
+            new CsvTemplateDiscoveryResult(
+                CsvTemplateDiscoveryStatus.NoMatch,
+                null,
+                Array.Empty<CsvTemplateCandidateResult>(),
+                [candidate]),
+            revision);
+
+        typeof(MainWindow)
+            .GetMethod(
+                "RefreshCsvMatchStatus",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, [controller.CsvTemplateMatch]);
+
+        var status = GetNamedField<TextBlock>(
+            window,
+            "CsvMatchStatusText").Text;
+        Assert.Multiple(() =>
+        {
+            Assert.That(status, Does.Contain("No matching template"));
+            Assert.That(status, Does.Not.Contain("模板"));
+        });
+
+        window.Close();
+    }
+
+    [Test]
+    public void CsvTemplateIssueDetailsRenderFieldAndDescriptionInEnglish()
+    {
+        LocalizationRuntime.ChangeLanguage(AppLanguage.English);
+        var match = CsvTemplateMatchResult.Failed(
+            1,
+            0,
+            1,
+            [new CsvTemplateMatchIssue(
+                "帧类型",
+                "无法识别帧类型。",
+                3,
+                "vendor_kind")]);
+        var candidate = new CsvTemplateCandidateResult(
+            "sample.cantemplate",
+            "sample",
+            CsvTemplate.CreateCurrentSampleTemplate(),
+            true,
+            match,
+            "无法识别帧类型。",
+            CsvTemplateCandidateFailureKind.MatchBelowThreshold);
+        var window = new CsvTemplateMatchDetailsWindow([candidate]);
+        var issues = GetNamedField<ListView>(window, "IssueDetailsList");
+        var row = issues.Items[0];
+        var field = (string)row.GetType()
+            .GetProperty("FieldNameText")!
+            .GetValue(row)!;
+        var description = (string)row.GetType()
+            .GetProperty("DescriptionText")!
+            .GetValue(row)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(field, Is.EqualTo("Frame Type"));
+            Assert.That(description, Does.Contain("not recognized"));
+            Assert.That(description, Does.Not.Contain("无法识别"));
         });
 
         window.Close();

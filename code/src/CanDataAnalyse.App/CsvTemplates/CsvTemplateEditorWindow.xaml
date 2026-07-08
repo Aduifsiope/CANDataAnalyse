@@ -486,6 +486,7 @@
                                             <TextBlock Text="{DynamicResource CsvEditor.ExactFormat}" Style="{StaticResource FieldLabel}" />
                                             <TextBox x:Name="TimestampPatternTextBox"
                                                      Grid.Column="1"
+                                                     TextChanged="TimestampValidationInput_Changed"
                                                      ToolTip="{DynamicResource CsvEditor.ExactFormatTooltip}" />
                                         </Grid>
                                         <TextBlock x:Name="TimestampPatternHintText"
@@ -493,6 +494,22 @@
                                                    Foreground="#64748B"
                                                    FontSize="11"
                                                    Margin="118,5,0,0"
+                                                   TextWrapping="Wrap" />
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="118" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource CsvEditor.TimestampSample}"
+                                                       Style="{StaticResource FieldLabel}" />
+                                            <TextBox x:Name="TimestampSampleTextBox"
+                                                     Grid.Column="1"
+                                                     TextChanged="TimestampValidationInput_Changed"
+                                                     ToolTip="{DynamicResource CsvEditor.TimestampSampleTooltip}" />
+                                        </Grid>
+                                        <TextBlock x:Name="TimestampValidationText"
+                                                   Margin="118,5,0,0"
+                                                   FontSize="11"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
 
@@ -540,6 +557,77 @@
                                                        Foreground="#475569" />
                                         </Border>
                                     </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource RuleCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource CsvEditor.FrameAliasesSection}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource CsvEditor.FrameAliasesHint}"
+                                               Foreground="#64748B"
+                                               FontSize="11"
+                                               Margin="0,0,0,10"
+                                               TextWrapping="Wrap" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="118" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{DynamicResource CsvEditor.Alias.Standard}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="StandardFrameAliasesTextBox"
+                                                 Grid.Column="1"
+                                                 TextChanged="FrameAliasesTextBox_TextChanged" />
+                                        <TextBlock Grid.Row="1"
+                                                   Text="{DynamicResource CsvEditor.Alias.Extended}"
+                                                   Style="{StaticResource FieldLabel}"
+                                                   Margin="0,8,0,0" />
+                                        <TextBox x:Name="ExtendedFrameAliasesTextBox"
+                                                 Grid.Row="1"
+                                                 Grid.Column="1"
+                                                 Margin="0,8,0,0"
+                                                 TextChanged="FrameAliasesTextBox_TextChanged" />
+                                        <TextBlock Grid.Row="2"
+                                                   Text="{DynamicResource CsvEditor.Alias.Data}"
+                                                   Style="{StaticResource FieldLabel}"
+                                                   Margin="0,8,0,0" />
+                                        <TextBox x:Name="DataFrameAliasesTextBox"
+                                                 Grid.Row="2"
+                                                 Grid.Column="1"
+                                                 Margin="0,8,0,0"
+                                                 TextChanged="FrameAliasesTextBox_TextChanged" />
+                                        <TextBlock Grid.Row="3"
+                                                   Text="{DynamicResource CsvEditor.Alias.Remote}"
+                                                   Style="{StaticResource FieldLabel}"
+                                                   Margin="0,8,0,0" />
+                                        <TextBox x:Name="RemoteFrameAliasesTextBox"
+                                                 Grid.Row="3"
+                                                 Grid.Column="1"
+                                                 Margin="0,8,0,0"
+                                                 TextChanged="FrameAliasesTextBox_TextChanged" />
+                                        <TextBlock Grid.Row="4"
+                                                   Text="{DynamicResource CsvEditor.Alias.Error}"
+                                                   Style="{StaticResource FieldLabel}"
+                                                   Margin="0,8,0,0" />
+                                        <TextBox x:Name="ErrorFrameAliasesTextBox"
+                                                 Grid.Row="4"
+                                                 Grid.Column="1"
+                                                 Margin="0,8,0,0"
+                                                 TextChanged="FrameAliasesTextBox_TextChanged" />
+                                    </Grid>
+                                    <TextBlock x:Name="FrameAliasesValidationText"
+                                               Margin="118,5,0,0"
+                                               Foreground="#DC2626"
+                                               FontSize="11"
+                                               TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 

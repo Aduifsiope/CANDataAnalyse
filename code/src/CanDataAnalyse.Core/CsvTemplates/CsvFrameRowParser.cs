@@ -20,8 +20,11 @@ internal static class CsvFrameRowParser
         var timestamp = ParseTimestamp(GetField(fields, template.Columns.Timestamp, "时间戳"), template);
         var id = ParseCanId(GetField(fields, template.Columns.CanId, "CAN ID"), template.CanIdFormat);
         var formatText = GetOptionalField(fields, template.Columns.FrameFormat);
-        var format = ParseFrameFormat(formatText, id);
-        var kind = ParseFrameKind(GetOptionalField(fields, template.Columns.FrameKind));
+        var mappings = template.EffectiveFrameTextMappings;
+        var format = ParseFrameFormat(formatText, id, mappings);
+        var kind = ParseFrameKind(
+            GetOptionalField(fields, template.Columns.FrameKind),
+            mappings);
         var dlc = ParseDlc(GetField(fields, template.Columns.Dlc, "DLC"));
         var data = kind == CanFrameKind.Data
             ? ParseData(fields, template, dlc)
@@ -66,12 +69,23 @@ internal static class CsvFrameRowParser
         oneBasedIndex is null ? null : GetField(fields, oneBasedIndex.Value, fieldName);
 
     private static double ParseTimestamp(string value, CsvTemplate template) =>
-        template.TimestampFormat switch
+        ParseTimestamp(
+            value,
+            template.TimestampFormat,
+            template.TimeUnit,
+            template.TimestampPattern);
+
+    internal static double ParseTimestamp(
+        string value,
+        CsvTimestampFormat format,
+        CsvTimeUnit timeUnit,
+        string? pattern) =>
+        format switch
         {
-            CsvTimestampFormat.RelativeNumber => ParseNumericTimestamp(value, template.TimeUnit),
-            CsvTimestampFormat.UnixTimestamp => ParseNumericTimestamp(value, template.TimeUnit),
-            CsvTimestampFormat.DateTimeText => ParseDateTimeTimestamp(value, template.TimestampPattern),
-            CsvTimestampFormat.TimeOfDayText => ParseTimeOfDayTimestamp(value, template.TimestampPattern),
+            CsvTimestampFormat.RelativeNumber => ParseNumericTimestamp(value, timeUnit),
+            CsvTimestampFormat.UnixTimestamp => ParseNumericTimestamp(value, timeUnit),
+            CsvTimestampFormat.DateTimeText => ParseDateTimeTimestamp(value, pattern),
+            CsvTimestampFormat.TimeOfDayText => ParseTimeOfDayTimestamp(value, pattern),
             CsvTimestampFormat.TimeOfDayIgnoreTrailingSegment => ParseTimeOfDayWithTrailingSegment(value),
             _ => throw new CsvRowParseException("时间戳", value, "模板包含不支持的时间格式。")
         };
@@ -178,7 +192,10 @@ internal static class CsvFrameRowParser
         return id;
     }
 
-    private static CanFrameFormat ParseFrameFormat(string? value, uint id)
+    private static CanFrameFormat ParseFrameFormat(
+        string? value,
+        uint id,
+        CsvFrameTextMappings mappings)
     {
         var inferred = id <= 0x7FF ? CanFrameFormat.Standard : CanFrameFormat.Extended;
         if (string.IsNullOrWhiteSpace(value))
@@ -186,12 +203,10 @@ internal static class CsvFrameRowParser
             return inferred;
         }
 
-        var declared = value.Trim() switch
+        if (!mappings.TryParseFormat(value, out var declared))
         {
-            "标准帧" or "Standard" => CanFrameFormat.Standard,
-            "扩展帧" or "Extended" => CanFrameFormat.Extended,
-            _ => throw new CsvRowParseException("帧格式", value, "无法识别帧格式。")
-        };
+            throw new CsvRowParseException("帧格式", value, "无法识别帧格式。");
+        }
 
         if (declared == CanFrameFormat.Standard && id > 0x7FF)
         {
@@ -201,20 +216,21 @@ internal static class CsvFrameRowParser
         return declared;
     }
 
-    private static CanFrameKind ParseFrameKind(string? value)
+    private static CanFrameKind ParseFrameKind(
+        string? value,
+        CsvFrameTextMappings mappings)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
             return CanFrameKind.Data;
         }
 
-        return value.Trim() switch
+        if (mappings.TryParseKind(value, out var kind))
         {
-            "数据帧" or "Data" => CanFrameKind.Data,
-            "远程帧" or "Remote" => CanFrameKind.Remote,
-            "错误帧" or "Error" => CanFrameKind.Error,
-            _ => throw new CsvRowParseException("帧类型", value, "无法识别帧类型。")
-        };
+            return kind;
+        }
+
+        throw new CsvRowParseException("帧类型", value, "无法识别帧类型。");
     }
 
     private static int ParseDlc(string value)

@@ -217,6 +217,68 @@ public sealed class CsvPreviewParserTests
     }
 
     [Test]
+    public void ParseFileUsesConfiguredFrameTextAliasesIgnoringCaseAndWhitespace()
+    {
+        var path = WriteUtf8Csv(
+            """
+            Time,ID,Format,Kind,DLC,Data
+            0,0x18FF00AA, X-FRAME , PAYLOAD ,1,11
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(
+                Timestamp: 1,
+                CanId: 2,
+                Dlc: 5,
+                Data: 6,
+                FrameFormat: 3,
+                FrameKind: 4),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            FrameTextMappings = CsvFrameTextMappings.Default with
+            {
+                ExtendedFrameAliases = ["x-frame"],
+                DataFrameAliases = ["payload"]
+            }
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Failures, Is.Empty);
+            Assert.That(
+                result.Rows.Single().Frame.Format,
+                Is.EqualTo(CanFrameFormat.Extended));
+        });
+    }
+
+    [Test]
+    public void ConfiguredTimestampPatternDoesNotFallBackToFuzzyParsing()
+    {
+        var path = WriteUtf8Csv(
+            """
+            Time,ID,DLC,Data
+            2026/07/03 10:20:30.123,123,1,11
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(
+                Timestamp: 1,
+                CanId: 2,
+                Dlc: 3,
+                Data: 4),
+            TimestampFormat = CsvTimestampFormat.DateTimeText,
+            TimestampPattern = "yyyy-MM-dd HH:mm:ss.fff"
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.That(result.Failures.Single().FieldName, Is.EqualTo("时间戳"));
+    }
+
+    [Test]
     public void ParseFileReadsFirstHundredRowsFromGbkSample()
     {
         var template = CsvTemplate.CreateCurrentSampleTemplate();

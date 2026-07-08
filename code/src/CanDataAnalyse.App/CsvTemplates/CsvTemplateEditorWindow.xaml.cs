@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.CsvTemplates;
 using Microsoft.Win32;
@@ -19,13 +20,17 @@ public partial class CsvTemplateEditorWindow : Window
     private TextBox[] _dataColumnTextBoxes = Array.Empty<TextBox>();
     private CsvTimestampFormat _selectedTimestampFormat;
     private CsvDataFormat _selectedDataFormat;
+    private bool _isLoadingTemplate;
     private readonly ILocalizationService? _localization;
     private readonly LocalizationSubscription _localizationSubscription;
     private string _statusKey = "CsvEditor.Status.Loaded";
     private string _statusFallback = "已加载当前 CSV 内置模板。";
     private object?[] _statusArguments = Array.Empty<object?>();
 
-    public CsvTemplateEditorWindow(CsvTemplateLibrary? templateLibrary = null)
+    public CsvTemplateEditorWindow(
+        CsvTemplateLibrary? templateLibrary = null,
+        CsvTemplate? initialTemplate = null,
+        string? initialTemplatePath = null)
     {
         InitializeComponent();
         _localization = LocalizationRuntime.IsInitialized
@@ -59,8 +64,20 @@ public partial class CsvTemplateEditorWindow : Window
         PreviewLimitComboBox.SelectedItem = 100;
         PreviewDataGrid.ItemsSource = _previewRows;
         FailureDataGrid.ItemsSource = _failures;
-        LoadTemplate(CsvTemplate.CreateCurrentSampleTemplate(), null);
-        SetStatus("CsvEditor.Status.Loaded", "已加载当前 CSV 内置模板。");
+        LoadTemplate(
+            initialTemplate ?? CsvTemplate.CreateCurrentSampleTemplate(),
+            initialTemplate is null ? null : initialTemplatePath);
+        if (initialTemplate is null)
+        {
+            SetStatus("CsvEditor.Status.Loaded", "已加载当前 CSV 内置模板。");
+        }
+        else
+        {
+            SetStatus(
+                "CsvEditor.Status.CurrentTemplateFormat",
+                "当前模板：{0}",
+                initialTemplate.Name);
+        }
     }
 
     public string? LastSavedTemplatePath { get; private set; }
@@ -285,13 +302,16 @@ public partial class CsvTemplateEditorWindow : Window
             CsvDlcFormat.DecimalOrHexadecimal,
             _selectedDataFormat,
             SelectedValue(TimeUnitComboBox, CsvTimeUnit.Seconds),
-            GetTimestampPattern());
+            GetTimestampPattern(),
+            CreateFrameTextMappings());
+        ValidateTimestampPatternForSave();
         template.Validate();
         return template;
     }
 
     private void LoadTemplate(CsvTemplate template, string? filePath)
     {
+        _isLoadingTemplate = true;
         TemplateNameTextBox.Text = template.Name;
         EncodingComboBox.SelectedValue = template.Encoding;
         DelimiterTextBox.Text = template.Delimiter;
@@ -313,10 +333,20 @@ public partial class CsvTemplateEditorWindow : Window
         }
         TimeUnitComboBox.SelectedValue = template.TimeUnit;
         TimestampPatternTextBox.Text = template.TimestampPattern ?? string.Empty;
+        TimestampSampleTextBox.Text = string.Empty;
+        var mappings = template.EffectiveFrameTextMappings;
+        StandardFrameAliasesTextBox.Text = JoinAliases(mappings.StandardFrameAliases);
+        ExtendedFrameAliasesTextBox.Text = JoinAliases(mappings.ExtendedFrameAliases);
+        DataFrameAliasesTextBox.Text = JoinAliases(mappings.DataFrameAliases);
+        RemoteFrameAliasesTextBox.Text = JoinAliases(mappings.RemoteFrameAliases);
+        ErrorFrameAliasesTextBox.Text = JoinAliases(mappings.ErrorFrameAliases);
         CanIdFormatComboBox.SelectedValue = template.CanIdFormat;
         SetTimestampFormat(template.TimestampFormat);
         SetDataFormat(template.DataFormat);
         _currentTemplatePath = filePath;
+        _isLoadingTemplate = false;
+        UpdateTimestampValidation();
+        UpdateFrameAliasesValidation();
     }
 
     private void ClearPreview()
@@ -403,6 +433,7 @@ public partial class CsvTemplateEditorWindow : Window
             _ => CsvTimestampFormat.TimeOfDayIgnoreTrailingSegment
         };
         UpdateTimestampInputState();
+        UpdateTimestampValidation();
     }
 
     private void DataFormatRadioButton_Checked(object sender, RoutedEventArgs e)
@@ -478,6 +509,121 @@ public partial class CsvTemplateEditorWindow : Window
                     "可选。示例：hh\\:mm\\:ss\\.fff；通常留空即可。");
     }
 
+    private void TimestampValidationInput_Changed(
+        object sender,
+        TextChangedEventArgs e) =>
+        UpdateTimestampValidation();
+
+    private void UpdateTimestampValidation()
+    {
+        if (_isLoadingTemplate ||
+            TimestampValidationText is null ||
+            TimestampPatternTextBox is null ||
+            TimestampSampleTextBox is null)
+        {
+            return;
+        }
+
+        if (_selectedTimestampFormat is not
+            (CsvTimestampFormat.DateTimeText or CsvTimestampFormat.TimeOfDayText))
+        {
+            TimestampValidationText.Text = string.Empty;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(TimestampPatternTextBox.Text) &&
+            string.IsNullOrWhiteSpace(TimestampSampleTextBox.Text))
+        {
+            TimestampValidationText.Foreground =
+                new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+            TimestampValidationText.Text = T(
+                "CsvEditor.TimestampValidation.Auto",
+                "留空时使用内置格式自动识别。");
+            return;
+        }
+
+        var result = CsvTimestampPatternValidator.Validate(
+            _selectedTimestampFormat,
+            TimestampPatternTextBox.Text,
+            TimestampSampleTextBox.Text);
+        TimestampValidationText.Foreground = result.IsValid
+            ? new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A))
+            : new SolidColorBrush(Color.FromRgb(0xDC, 0x26, 0x26));
+        TimestampValidationText.Text = result.IsValid
+            ? T("CsvEditor.TimestampValidation.Valid", "样例验证通过。")
+            : T(
+                "CsvEditor.TimestampValidation.Invalid",
+                "样例与格式不匹配。");
+    }
+
+    private void ValidateTimestampPatternForSave()
+    {
+        var pattern = GetTimestampPattern();
+        if (pattern is null)
+        {
+            if (!string.IsNullOrWhiteSpace(TimestampSampleTextBox.Text))
+            {
+                throw new CsvTemplateValidationException(T(
+                    "CsvEditor.TimestampValidation.PatternRequired",
+                    "填写时间样例时必须同时填写精确格式。"));
+            }
+
+            return;
+        }
+
+        var result = CsvTimestampPatternValidator.Validate(
+            _selectedTimestampFormat,
+            pattern,
+            TimestampSampleTextBox.Text);
+        if (!result.IsValid)
+        {
+            throw new CsvTemplateValidationException(T(
+                "CsvEditor.TimestampValidation.SaveBlocked",
+                "时间样例与精确格式不匹配，无法保存模板。"));
+        }
+    }
+
+    private CsvFrameTextMappings CreateFrameTextMappings() =>
+        new(
+            ParseAliases(StandardFrameAliasesTextBox.Text),
+            ParseAliases(ExtendedFrameAliasesTextBox.Text),
+            ParseAliases(DataFrameAliasesTextBox.Text),
+            ParseAliases(RemoteFrameAliasesTextBox.Text),
+            ParseAliases(ErrorFrameAliasesTextBox.Text));
+
+    private void FrameAliasesTextBox_TextChanged(
+        object sender,
+        TextChangedEventArgs e) =>
+        UpdateFrameAliasesValidation();
+
+    private void UpdateFrameAliasesValidation()
+    {
+        if (_isLoadingTemplate || FrameAliasesValidationText is null)
+        {
+            return;
+        }
+
+        try
+        {
+            CreateFrameTextMappings().Validate();
+            FrameAliasesValidationText.Text = string.Empty;
+        }
+        catch (CsvTemplateValidationException)
+        {
+            FrameAliasesValidationText.Text = T(
+                "CsvEditor.FrameAliasesConflict",
+                "别名不能为空，也不能同时属于多个帧类别。");
+        }
+    }
+
+    private static string[] ParseAliases(string text) =>
+        text.Split([',', '，'], StringSplitOptions.TrimEntries)
+            .Where(alias => alias.Length > 0)
+            .ToArray();
+
+    private static string JoinAliases(IReadOnlyList<string> aliases) =>
+        string.Join(", ", aliases);
+
     private void UpdateDataColumnInputState()
     {
         var isMultipleColumns =
@@ -512,6 +658,8 @@ public partial class CsvTemplateEditorWindow : Window
     {
         RefreshLocalizedChoices();
         UpdateTimestampInputState();
+        UpdateTimestampValidation();
+        UpdateFrameAliasesValidation();
         foreach (var row in _previewRows)
         {
             row.RefreshLocalizedText();

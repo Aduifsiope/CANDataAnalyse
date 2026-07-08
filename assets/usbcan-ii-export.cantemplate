@@ -1,0 +1,44 @@
+{
+  "Name": "USBCAN-II 21列导出",
+  "Encoding": "Utf8",
+  "Delimiter": ",",
+  "HeaderRowCount": 1,
+  "Columns": {
+    "Timestamp": 1,
+    "CanId": 14,
+    "Dlc": 17,
+    "Data": 21,
+    "DataColumns": [],
+    "Channel": 5,
+    "Direction": 8,
+    "FrameFormat": 15,
+    "FrameKind": 16
+  },
+  "TimestampFormat": "DateTimeText",
+  "CanIdFormat": "Hexadecimal",
+  "DlcFormat": "DecimalOrHexadecimal",
+  "DataFormat": "SingleColumnHexBytes",
+  "TimeUnit": "Seconds",
+  "TimestampPattern": "'['yyyy-MM-dd HH:mm:ss.fff']'",
+  "FrameTextMappings": {
+    "StandardFrameAliases": [
+      "standard",
+      "std"
+    ],
+    "ExtendedFrameAliases": [
+      "extended",
+      "extend",
+      "ext"
+    ],
+    "DataFrameAliases": [
+      "data"
+    ],
+    "RemoteFrameAliases": [
+      "remote",
+      "rtr"
+    ],
+    "ErrorFrameAliases": [
+      "error"
+    ]
+  }
+}

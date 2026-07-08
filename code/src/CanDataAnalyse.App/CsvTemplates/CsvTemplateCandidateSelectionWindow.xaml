@@ -1,0 +1,73 @@
+<Window x:Class="CanDataAnalyse.App.CsvTemplates.CsvTemplateCandidateSelectionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource CsvDiscovery.ChoiceTitle}"
+        Icon="/CanDataAnalyse.App;component/Assets/can-analyzer.ico"
+        Width="720"
+        Height="430"
+        MinWidth="620"
+        MinHeight="340"
+        WindowStartupLocation="CenterOwner"
+        Background="#F4F6F8">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="{DynamicResource CsvDiscovery.ChoiceHeading}"
+                       FontSize="18"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="{DynamicResource CsvDiscovery.ChoiceHint}"
+                       Margin="0,4,0,0"
+                       Foreground="#64748B"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <ListView x:Name="CandidateList"
+                  Grid.Row="1"
+                  SelectionChanged="CandidateList_SelectionChanged"
+                  MouseDoubleClick="CandidateList_MouseDoubleClick">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="{DynamicResource CsvDiscovery.TemplateName}"
+                                    DisplayMemberBinding="{Binding TemplateName}"
+                                    Width="230" />
+                    <GridViewColumn Header="{DynamicResource CsvDiscovery.FileName}"
+                                    DisplayMemberBinding="{Binding FileName}"
+                                    Width="210" />
+                    <GridViewColumn Header="{DynamicResource CsvDiscovery.SuccessRate}"
+                                    DisplayMemberBinding="{Binding SuccessRateText}"
+                                    Width="110" />
+                    <GridViewColumn Header="{DynamicResource CsvDiscovery.SampleRows}"
+                                    DisplayMemberBinding="{Binding SampleRowsText}"
+                                    Width="110" />
+                </GridView>
+            </ListView.View>
+        </ListView>
+
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="1"
+                    Content="{DynamicResource Common.Cancel}"
+                    MinWidth="82"
+                    Padding="12,4"
+                    Margin="0,0,8,0"
+                    IsCancel="True" />
+            <Button x:Name="ConfirmButton"
+                    Grid.Column="2"
+                    Content="{DynamicResource CsvDiscovery.UseTemplate}"
+                    MinWidth="96"
+                    Padding="12,4"
+                    IsDefault="True"
+                    IsEnabled="False"
+                    Click="Confirm_Click" />
+        </Grid>
+    </Grid>
+</Window>

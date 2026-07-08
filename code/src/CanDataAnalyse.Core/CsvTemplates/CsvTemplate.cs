@@ -11,8 +11,12 @@ public sealed record CsvTemplate(
     CsvDlcFormat DlcFormat,
     CsvDataFormat DataFormat,
     CsvTimeUnit TimeUnit = CsvTimeUnit.Seconds,
-    string? TimestampPattern = null)
+    string? TimestampPattern = null,
+    CsvFrameTextMappings? FrameTextMappings = null)
 {
+    public CsvFrameTextMappings EffectiveFrameTextMappings =>
+        FrameTextMappings ?? CsvFrameTextMappings.Default;
+
     public static CsvTemplate CreateCurrentSampleTemplate() =>
         new(
             "当前 GBK 单列 Data",
@@ -60,6 +64,7 @@ public sealed record CsvTemplate(
         ValidateEnum(CanIdFormat, "CAN ID 格式");
         ValidateEnum(DlcFormat, "DLC 格式");
         ValidateEnum(DataFormat, "Data 格式");
+        EffectiveFrameTextMappings.Validate();
 
         ArgumentNullException.ThrowIfNull(Columns);
 

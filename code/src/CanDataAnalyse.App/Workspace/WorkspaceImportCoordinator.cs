@@ -9,7 +9,6 @@ public sealed class WorkspaceImportCoordinator
 {
     private readonly MainWorkspaceController _controller;
     private readonly IDbcParser _dbcParser;
-    private readonly IWorkspaceTemplateSelector _templateSelector;
     private readonly IWorkspaceReplacementPrompt _replacementPrompt;
 
     public WorkspaceImportCoordinator(
@@ -20,7 +19,7 @@ public sealed class WorkspaceImportCoordinator
     {
         _controller = controller;
         _dbcParser = dbcParser;
-        _templateSelector = templateSelector;
+        ArgumentNullException.ThrowIfNull(templateSelector);
         _replacementPrompt = replacementPrompt;
     }
 
@@ -42,25 +41,6 @@ public sealed class WorkspaceImportCoordinator
         {
             return Task.FromResult(WorkspaceOperationResult.Canceled(
                 T("Import.ReplacementCanceled", "已取消替换。")));
-        }
-
-        CsvTemplate? csvTemplate = null;
-        string? csvTemplatePath = null;
-        if (preflight.LogPath is not null &&
-            Path.GetExtension(preflight.LogPath).Equals(".csv", StringComparison.OrdinalIgnoreCase))
-        {
-            csvTemplate = _controller.CsvTemplate;
-            csvTemplatePath = _controller.CsvTemplatePath;
-            if (csvTemplate is null || csvTemplatePath is null)
-            {
-                if (!_templateSelector.TrySelectTemplate(out csvTemplate, out csvTemplatePath))
-                {
-                    return Task.FromResult(WorkspaceOperationResult.Canceled(
-                        T(
-                            "Import.TemplateSelectionCanceled",
-                            "已取消选择 CSV 模板。")));
-                }
-            }
         }
 
         DbcParseResult? parseResult = null;
@@ -88,7 +68,7 @@ public sealed class WorkspaceImportCoordinator
 
         if (preflight.LogPath is not null)
         {
-            _controller.SetLog(preflight.LogPath, csvTemplate, csvTemplatePath);
+            _controller.SetLog(preflight.LogPath, null, null);
         }
 
         return Task.FromResult(result);

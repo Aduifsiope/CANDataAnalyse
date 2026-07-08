@@ -28,7 +28,7 @@ public sealed class WorkspaceImportCoordinatorTests
     }
 
     [Test]
-    public async Task CsvImportWithoutExistingTemplateUsesTemplateSelector()
+    public async Task CsvImportWithoutExistingTemplateLeavesResolutionToDiscovery()
     {
         var csv = WriteFile("sample.csv");
         var template = CsvTemplate.CreateCurrentSampleTemplate();
@@ -44,15 +44,15 @@ public sealed class WorkspaceImportCoordinatorTests
         Assert.Multiple(() =>
         {
             Assert.That(result.IsSuccess, Is.True);
-            Assert.That(selector.CallCount, Is.EqualTo(1));
+            Assert.That(selector.CallCount, Is.Zero);
             Assert.That(controller.LogPath, Is.EqualTo(Path.GetFullPath(csv)));
-            Assert.That(controller.CsvTemplate, Is.SameAs(template));
-            Assert.That(controller.CsvTemplatePath, Is.EqualTo("selected.cantemplate"));
+            Assert.That(controller.CsvTemplate, Is.Null);
+            Assert.That(controller.CsvTemplatePath, Is.Null);
         });
     }
 
     [Test]
-    public async Task CsvImportWithExistingTemplateReusesIt()
+    public async Task NewCsvInvalidatesExistingTemplate()
     {
         var first = WriteFile("first.csv");
         var second = WriteFile("second.csv");
@@ -73,8 +73,8 @@ public sealed class WorkspaceImportCoordinatorTests
             Assert.That(result.IsSuccess, Is.True);
             Assert.That(selector.CallCount, Is.Zero);
             Assert.That(controller.LogPath, Is.EqualTo(Path.GetFullPath(second)));
-            Assert.That(controller.CsvTemplate, Is.SameAs(template));
-            Assert.That(controller.CsvTemplatePath, Is.EqualTo("existing.cantemplate"));
+            Assert.That(controller.CsvTemplate, Is.Null);
+            Assert.That(controller.CsvTemplatePath, Is.Null);
         });
     }
 

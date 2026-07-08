@@ -32,52 +32,79 @@ public sealed class CsvTemplateMatchValidator
                 new[] { new CsvTemplateMatchIssue("模板", exception.Message, 1) });
         }
 
-        var issues = new Dictionary<(string FieldName, string Message), int>();
+        var issues = new Dictionary<
+            (string FieldName, string Message, string? RawValue),
+            int>();
         var candidateRows = 0;
         var successfulRows = 0;
-        var encoding = CsvFrameRowParser.ResolveEncoding(template.Encoding);
 
-        using var reader = new StreamReader(filePath, encoding, detectEncodingFromByteOrderMarks: true);
-        for (var headerRow = 0; headerRow < template.HeaderRowCount && !reader.EndOfStream; headerRow++)
+        StreamReader reader;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            reader.ReadLine();
+            reader = CsvTemplateFileReader.Open(filePath, template.Encoding);
+        }
+        catch (CsvTemplateEncodingMismatchException exception)
+        {
+            return CsvTemplateMatchResult.Failed(
+                0,
+                0,
+                0,
+                new[]
+                {
+                    new CsvTemplateMatchIssue(
+                        "文件编码",
+                        exception.Message,
+                        1)
+                });
         }
 
-        while (!reader.EndOfStream && candidateRows < candidateRowLimit)
+        using (reader)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var line = reader.ReadLine();
-            if (string.IsNullOrWhiteSpace(line))
+            for (var headerRow = 0;
+                 headerRow < template.HeaderRowCount && !reader.EndOfStream;
+                 headerRow++)
             {
-                continue;
+                cancellationToken.ThrowIfCancellationRequested();
+                reader.ReadLine();
             }
 
-            candidateRows++;
-            try
+            while (!reader.EndOfStream && candidateRows < candidateRowLimit)
             {
-                var row = CsvFrameRowParser.Parse(line, template);
-                if (row.Kind != CanFrameKind.Data)
+                cancellationToken.ThrowIfCancellationRequested();
+                var line = reader.ReadLine();
+                if (string.IsNullOrWhiteSpace(line))
                 {
-                    AddIssue(issues, "帧类型", "自动匹配只接受数据帧。");
                     continue;
                 }
 
-                successfulRows++;
-            }
-            catch (CsvRowParseException exception)
-            {
-                AddIssue(issues, exception.FieldName, exception.Message);
-            }
-            catch (FormatException exception)
-            {
-                AddIssue(issues, "CSV 行", exception.Message);
+                candidateRows++;
+                try
+                {
+                    _ = CsvFrameRowParser.Parse(line, template);
+                    successfulRows++;
+                }
+                catch (CsvRowParseException exception)
+                {
+                    AddIssue(
+                        issues,
+                        exception.FieldName,
+                        exception.Message,
+                        exception.RawValue);
+                }
+                catch (FormatException exception)
+                {
+                    AddIssue(issues, "CSV 行", exception.Message, null);
+                }
             }
         }
 
         var failedRows = candidateRows - successfulRows;
         var orderedIssues = issues
-            .Select(issue => new CsvTemplateMatchIssue(issue.Key.FieldName, issue.Key.Message, issue.Value))
+            .Select(issue => new CsvTemplateMatchIssue(
+                issue.Key.FieldName,
+                issue.Key.Message,
+                issue.Value,
+                issue.Key.RawValue))
             .OrderByDescending(issue => issue.Count)
             .ThenBy(issue => issue.FieldName, StringComparer.Ordinal)
             .ThenBy(issue => issue.Message, StringComparer.Ordinal)
@@ -99,11 +126,12 @@ public sealed class CsvTemplateMatchValidator
     }
 
     private static void AddIssue(
-        IDictionary<(string FieldName, string Message), int> issues,
+        IDictionary<(string FieldName, string Message, string? RawValue), int> issues,
         string fieldName,
-        string message)
+        string message,
+        string? rawValue)
     {
-        var key = (fieldName, message);
+        var key = (fieldName, message, rawValue);
         issues[key] = issues.TryGetValue(key, out var count) ? count + 1 : 1;
     }
 }

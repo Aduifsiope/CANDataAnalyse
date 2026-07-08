@@ -27,6 +27,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private readonly IDbcParser _dbcParser = new DbcParserLibAdapter();
     private readonly WorkspaceImportCoordinator _importCoordinator;
     private readonly CsvTemplateMatchService _csvTemplateMatchService;
+    private readonly CsvTemplateDiscoveryService _csvTemplateDiscoveryService;
+    private int _csvTemplateDiscoveryRunId;
     private CancellationTokenSource? _generationCancellation;
     private LogFollowController? _followController;
     private LiveChartLogSeriesSession? _liveSession;
@@ -65,6 +67,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             this,
             this);
         _csvTemplateMatchService = new CsvTemplateMatchService(_controller);
+        _csvTemplateDiscoveryService = new CsvTemplateDiscoveryService(
+            _templateLibrary);
         _csvTemplateMatchService.MatchChanged += (_, result) =>
             Dispatcher.Invoke(() => RefreshCsvMatchStatus(result));
 
@@ -83,6 +87,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             _followTimer?.Stop();
             _followController?.Stop();
             _csvTemplateMatchService.Dispose();
+            _csvTemplateDiscoveryService.Dispose();
         };
         if (_localization is not null)
         {
@@ -105,7 +110,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         };
         if (dialog.ShowDialog(this) == true)
         {
-            await ImportFilesAsync(new[] { dialog.FileName });
+            await ImportFromFileButtonAsync(new[] { dialog.FileName });
         }
     }
 
@@ -121,16 +126,31 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         };
         if (dialog.ShowDialog(this) == true)
         {
-            await ImportFilesAsync(new[] { dialog.FileName });
+            await ImportFromFileButtonAsync(new[] { dialog.FileName });
         }
     }
 
     private void CsvTemplate_Click(object sender, RoutedEventArgs e)
     {
-        var editor = new CsvTemplateEditorWindow(_templateLibrary)
-        {
-            Owner = this
-        };
+        OpenCsvTemplateEditor(useCurrentTemplate: false);
+    }
+
+    private void EditCsvTemplate_Click(object sender, RoutedEventArgs e)
+    {
+        OpenCsvTemplateEditor(useCurrentTemplate: true);
+    }
+
+    private CsvTemplateEditorWindow CreateCsvTemplateEditor(
+        bool useCurrentTemplate) =>
+        new(
+            _templateLibrary,
+            useCurrentTemplate ? _controller.CsvTemplate : null,
+            useCurrentTemplate ? _controller.CsvTemplatePath : null);
+
+    private void OpenCsvTemplateEditor(bool useCurrentTemplate)
+    {
+        var editor = CreateCsvTemplateEditor(useCurrentTemplate);
+        editor.Owner = this;
         editor.ShowDialog();
         if (editor.LastSavedTemplatePath is null)
         {
@@ -144,12 +164,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 Path.GetExtension(_controller.LogPath)
                     .Equals(".csv", StringComparison.OrdinalIgnoreCase))
             {
-                _controller.SetLog(
-                    _controller.LogPath,
-                    template,
-                    editor.LastSavedTemplatePath);
                 ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
-                StartCsvTemplateValidation();
+                StartCsvTemplateDiscovery();
             }
 
             DiagnosticSummaryText.Text = F(
@@ -1141,10 +1157,19 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     }
 
     private void ValidateCsvTemplate_Click(object sender, RoutedEventArgs e) =>
-        StartCsvTemplateValidation();
+        StartCsvTemplateResolution();
 
-    private void CancelCsvTemplateValidation_Click(object sender, RoutedEventArgs e) =>
+    private void CancelCsvTemplateValidation_Click(object sender, RoutedEventArgs e)
+    {
+        _csvTemplateDiscoveryRunId++;
+        _csvTemplateDiscoveryService.Cancel();
         _csvTemplateMatchService.Cancel();
+        if (_controller.IsCsvTemplateResolutionBusy)
+        {
+            _controller.CancelCsvTemplateDiscovery();
+            RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
+        }
+    }
 
     private void ChangeCsvTemplate_Click(object sender, RoutedEventArgs e)
     {
@@ -1154,15 +1179,35 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             return;
         }
 
-        if (!TrySelectTemplate(out var template, out var templatePath))
+        if (!TrySelectTemplate(out var template, out var templatePath) ||
+            template is null ||
+            templatePath is null)
         {
             return;
         }
 
-        _controller.SetLog(_controller.LogPath, template, templatePath);
+        _csvTemplateDiscoveryRunId++;
+        _csvTemplateDiscoveryService.Cancel();
+        _controller.ApplyManualCsvTemplate(template, templatePath);
         ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
         RefreshFileStatus();
         StartCsvTemplateValidation();
+    }
+
+    private void CsvTemplateMatchDetails_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        var candidates = _controller.CsvTemplateDiscovery.Candidates;
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        new CsvTemplateMatchDetailsWindow(candidates)
+        {
+            Owner = this
+        }.ShowDialog();
     }
 
     private async Task ImportFilesAsync(IEnumerable<string> filePaths)
@@ -1215,7 +1260,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 "文件导入完成，DBC 包含 {0} 个警告。",
                 result.WarningCount);
         RefreshFileStatus();
-        StartCsvTemplateValidation();
+        StartCsvTemplateResolution();
     }
 
     private void MainWindow_PreviewDragEnter(object sender, DragEventArgs e) =>
@@ -1240,8 +1285,14 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             return;
         }
 
-        await ImportFilesAsync(files);
+        await ImportFromDropAsync(files);
     }
+
+    private Task ImportFromFileButtonAsync(IEnumerable<string> filePaths) =>
+        ImportFilesAsync(filePaths);
+
+    private Task ImportFromDropAsync(IEnumerable<string> filePaths) =>
+        ImportFilesAsync(filePaths);
 
     private void UpdateDragOverlay(DragEventArgs e)
     {
@@ -1344,8 +1395,145 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         _csvTemplateMatchService.StartIfNeeded();
     }
 
+    private void StartCsvTemplateResolution()
+    {
+        if (!_controller.RequiresCsvTemplateMatch)
+        {
+            _csvTemplateDiscoveryRunId++;
+            _csvTemplateDiscoveryService.Cancel();
+            StartCsvTemplateValidation();
+            return;
+        }
+
+        if (_controller.CsvTemplate is null)
+        {
+            StartCsvTemplateDiscovery();
+        }
+        else
+        {
+            StartCsvTemplateValidation();
+        }
+    }
+
+    private async void StartCsvTemplateDiscovery()
+    {
+        if (!_controller.RequiresCsvTemplateMatch ||
+            _controller.LogPath is null)
+        {
+            return;
+        }
+
+        _csvTemplateMatchService.Cancel();
+        var runId = ++_csvTemplateDiscoveryRunId;
+        var workspaceRevision = _controller.WorkspaceRevision;
+        var csvPath = _controller.LogPath;
+        _controller.BeginCsvTemplateDiscovery();
+        RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
+
+        var progress = new Progress<CsvTemplateDiscoveryProgress>(value =>
+        {
+            if (runId != _csvTemplateDiscoveryRunId ||
+                workspaceRevision != _controller.WorkspaceRevision)
+            {
+                return;
+            }
+
+            CsvMatchStatusText.Text = F(
+                "CsvDiscovery.SearchingProgressFormat",
+                "正在寻找匹配模板：{0}（{1}/{2}）",
+                value.CurrentTemplateName ??
+                    T("CsvDiscovery.Preparing", "准备模板列表"),
+                value.CompletedCandidates,
+                value.TotalCandidates);
+        });
+        var result = await _csvTemplateDiscoveryService.DiscoverAsync(
+            csvPath,
+            progress);
+        if (runId != _csvTemplateDiscoveryRunId ||
+            workspaceRevision != _controller.WorkspaceRevision)
+        {
+            return;
+        }
+
+        if (!_controller.ApplyCsvTemplateDiscoveryResult(
+                result,
+                workspaceRevision))
+        {
+            return;
+        }
+
+        if (result.Status == CsvTemplateDiscoveryStatus.ChoiceRequired)
+        {
+            var dialog = new CsvTemplateCandidateSelectionWindow(
+                result.TiedCandidates)
+            {
+                Owner = this
+            };
+            if (dialog.ShowDialog() == true &&
+                dialog.SelectedCandidate is not null)
+            {
+                var selectedResult = new CsvTemplateDiscoveryResult(
+                    CsvTemplateDiscoveryStatus.Matched,
+                    dialog.SelectedCandidate,
+                    Array.Empty<CsvTemplateCandidateResult>(),
+                    result.Candidates);
+                _controller.ApplyCsvTemplateDiscoveryResult(
+                    selectedResult,
+                    workspaceRevision);
+            }
+            else
+            {
+                _controller.CancelCsvTemplateDiscovery();
+            }
+        }
+        else if (result.Status == CsvTemplateDiscoveryStatus.NoMatch)
+        {
+            var firstFailure = result.Candidates.FirstOrDefault();
+            DiagnosticSummaryText.Text = firstFailure is null
+                ? T(
+                    "CsvDiscovery.NoMatch",
+                    "未找到匹配模板，请更换或编辑模板。")
+                : F(
+                    "CsvDiscovery.NoMatchReasonFormat",
+                    "未找到匹配模板：{0}",
+                    CsvTemplateCandidateText.FormatFailure(firstFailure));
+        }
+
+        RefreshFileStatus();
+        RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
+    }
+
     private void RefreshCsvMatchStatus(CsvTemplateMatchResult result)
     {
+        var discovery = _controller.CsvTemplateDiscovery;
+        if (_controller.RequiresCsvTemplateMatch &&
+            discovery.Status != CsvTemplateDiscoveryStatus.Idle &&
+            discovery.Status != CsvTemplateDiscoveryStatus.Matched)
+        {
+            RefreshCsvDiscoveryStatus(discovery);
+            return;
+        }
+
+        if (discovery.Status == CsvTemplateDiscoveryStatus.Matched &&
+            discovery.SelectedCandidate is not null &&
+            result.Status == CsvTemplateMatchStatus.Passed)
+        {
+            CsvMatchStatusText.Foreground =
+                new SolidColorBrush(Color.FromRgb(22, 163, 74));
+            CsvMatchStatusText.Text = F(
+                "CsvDiscovery.MatchedFormat",
+                "已自动匹配：{0}（{1:P1}，{2:N0} 行）",
+                discovery.SelectedCandidate.TemplateName,
+                result.SuccessRate,
+                result.CandidateRows);
+            RefreshCsvMatchButtons(
+                canValidate: true,
+                canCancel: false,
+                canChange: true,
+                canEdit: true);
+            return;
+        }
+
         CsvMatchStatusText.Foreground = result.Status == CsvTemplateMatchStatus.Failed
             ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
             : new SolidColorBrush(Color.FromRgb(100, 116, 139));
@@ -1374,11 +1562,55 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         }
 
         var requiresCsv = _controller.RequiresCsvTemplateMatch;
-        ValidateCsvTemplateButton.IsEnabled = !_isGenerating && !_isFollowing && requiresCsv;
-        CancelCsvTemplateValidationButton.IsEnabled =
-            !_isGenerating && !_isFollowing && result.Status == CsvTemplateMatchStatus.Validating;
-        ChangeCsvTemplateButton.IsEnabled = !_isGenerating && !_isFollowing && requiresCsv;
-        EditCsvTemplateButton.IsEnabled = !_isGenerating && !_isFollowing && requiresCsv;
+        RefreshCsvMatchButtons(
+            canValidate: requiresCsv,
+            canCancel: result.Status == CsvTemplateMatchStatus.Validating,
+            canChange: requiresCsv,
+            canEdit: requiresCsv);
+    }
+
+    private void RefreshCsvDiscoveryStatus(CsvTemplateDiscoveryResult result)
+    {
+        CsvMatchStatusText.Foreground =
+            result.Status == CsvTemplateDiscoveryStatus.NoMatch
+                ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
+                : new SolidColorBrush(Color.FromRgb(100, 116, 139));
+        CsvMatchStatusText.Text = result.Status switch
+        {
+            CsvTemplateDiscoveryStatus.Searching =>
+                T("CsvDiscovery.Searching", "正在寻找匹配模板..."),
+            CsvTemplateDiscoveryStatus.ChoiceRequired =>
+                T("CsvDiscovery.ChoiceRequired", "发现多个同分模板，请选择。"),
+            CsvTemplateDiscoveryStatus.NoMatch =>
+                T("CsvDiscovery.NoMatch", "未找到匹配模板，请更换或编辑模板。"),
+            CsvTemplateDiscoveryStatus.Canceled =>
+                T("CsvDiscovery.Canceled", "模板自动匹配已取消。"),
+            _ => T("CsvMatch.NotValidated", "CSV 模板匹配：未验证")
+        };
+
+        var isSearching =
+            result.Status == CsvTemplateDiscoveryStatus.Searching;
+        RefreshCsvMatchButtons(
+            canValidate: !isSearching,
+            canCancel: isSearching,
+            canChange: !isSearching,
+            canEdit: !isSearching);
+    }
+
+    private void RefreshCsvMatchButtons(
+        bool canValidate,
+        bool canCancel,
+        bool canChange,
+        bool canEdit)
+    {
+        var canInteract = !_isGenerating && !_isFollowing;
+        ValidateCsvTemplateButton.IsEnabled = canInteract && canValidate;
+        CancelCsvTemplateValidationButton.IsEnabled = canInteract && canCancel;
+        ChangeCsvTemplateButton.IsEnabled = canInteract && canChange;
+        EditCsvTemplateButton.IsEnabled = canInteract && canEdit;
+        CsvTemplateMatchDetailsButton.IsEnabled =
+            canInteract &&
+            _controller.CsvTemplateDiscovery.Candidates.Count > 0;
         CsvTemplateButton.IsEnabled = !_isGenerating && !_isFollowing;
         RefreshGenerateAvailability();
         RefreshFollowAvailability();

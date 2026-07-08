@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.IO;
 using System.Threading;
+using System.Xml.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,6 +22,33 @@ namespace CanDataAnalyse.App.Tests.Workspace;
 [Apartment(ApartmentState.STA)]
 public sealed class MainWindowLayoutTests
 {
+    [Test]
+    public void CsvTemplateButtonsUseTheirDedicatedClickHandlers()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var document = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(),
+            "code",
+            "src",
+            "CanDataAnalyse.App",
+            "MainWindow.xaml"));
+        var buttons = document
+            .Descendants()
+            .Where(element => element.Name.LocalName == "Button")
+            .ToDictionary(
+                element => (string?)element.Attribute(x + "Name") ?? string.Empty);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                (string?)buttons["CsvTemplateButton"].Attribute("Click"),
+                Is.EqualTo("CsvTemplate_Click"));
+            Assert.That(
+                (string?)buttons["EditCsvTemplateButton"].Attribute("Click"),
+                Is.EqualTo("EditCsvTemplate_Click"));
+        });
+    }
+
     [Test]
     public void MainWindowUsesV2WorkspaceStructure()
     {
@@ -814,6 +842,118 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void BottomCsvTemplateEditorLoadsAutomaticallyMatchedTemplate()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        controller.SetLog("sample.csv", null, null);
+        var revision = controller.WorkspaceRevision;
+        controller.BeginCsvTemplateDiscovery();
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Name = "Automatically matched"
+        };
+        var candidate = new CsvTemplateCandidateResult(
+            "auto.cantemplate",
+            template.Name,
+            template,
+            true,
+            CsvTemplateMatchResult.Passed(
+                10,
+                10,
+                Array.Empty<CsvTemplateMatchIssue>()),
+            null);
+        controller.ApplyCsvTemplateDiscoveryResult(
+            new CsvTemplateDiscoveryResult(
+                CsvTemplateDiscoveryStatus.Matched,
+                candidate,
+                Array.Empty<CsvTemplateCandidateResult>(),
+                [candidate]),
+            revision);
+
+        var editor = CreateCsvTemplateEditor(window, useCurrentTemplate: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                GetField<TextBox>(editor, "TemplateNameTextBox").Text,
+                Is.EqualTo(template.Name));
+            Assert.That(
+                GetValue<string?>(editor, "_currentTemplatePath"),
+                Is.EqualTo(candidate.TemplatePath));
+        });
+    }
+
+    [Test]
+    public void BottomCsvTemplateEditorLoadsManuallySelectedTemplate()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        controller.SetLog("sample.csv", null, null);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Name = "Manually selected"
+        };
+        controller.ApplyManualCsvTemplate(template, "manual.cantemplate");
+
+        var editor = CreateCsvTemplateEditor(window, useCurrentTemplate: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                GetField<TextBox>(editor, "TemplateNameTextBox").Text,
+                Is.EqualTo(template.Name));
+            Assert.That(
+                GetValue<string?>(editor, "_currentTemplatePath"),
+                Is.EqualTo("manual.cantemplate"));
+        });
+    }
+
+    [Test]
+    public void ToolbarCsvTemplateEditorKeepsBuiltInTemplateDefault()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        controller.SetLog("sample.csv", null, null);
+        controller.ApplyManualCsvTemplate(
+            CsvTemplate.CreateCurrentSampleTemplate() with
+            {
+                Name = "Current workspace template"
+            },
+            "current.cantemplate");
+
+        var editor = CreateCsvTemplateEditor(window, useCurrentTemplate: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                GetField<TextBox>(editor, "TemplateNameTextBox").Text,
+                Is.EqualTo(CsvTemplate.CreateCurrentSampleTemplate().Name));
+            Assert.That(
+                GetValue<string?>(editor, "_currentTemplatePath"),
+                Is.Null);
+        });
+    }
+
+    [Test]
+    public void BottomCsvTemplateEditorWithoutCurrentTemplateUsesBuiltInDefault()
+    {
+        var window = new MainWindow();
+
+        var editor = CreateCsvTemplateEditor(window, useCurrentTemplate: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                GetField<TextBox>(editor, "TemplateNameTextBox").Text,
+                Is.EqualTo(CsvTemplate.CreateCurrentSampleTemplate().Name));
+            Assert.That(
+                GetValue<string?>(editor, "_currentTemplatePath"),
+                Is.Null);
+        });
+    }
+
+    [Test]
     public void CsvTemplateEditorShowsOnlyRelevantTimestampOptions()
     {
         var window = new CsvTemplateEditorWindow();
@@ -935,6 +1075,8 @@ public sealed class MainWindowLayoutTests
         GetField<RadioButton>(window, "DateTimeRadioButton").IsChecked = true;
         GetField<TextBox>(window, "TimestampPatternTextBox").Text =
             "yyyy/MM/dd HH:mm:ss.fff";
+        GetField<TextBox>(window, "TimestampSampleTextBox").Text =
+            "2026/07/03 09:10:11.123";
         GetField<RadioButton>(window, "MultipleDataFormatRadioButton").IsChecked = true;
         for (var index = 0; index < 8; index++)
         {
@@ -963,6 +1105,218 @@ public sealed class MainWindowLayoutTests
                 multipleTemplate.Columns.DataColumns,
                 Is.EqualTo(Enumerable.Range(20, 8)));
         });
+    }
+
+    [Test]
+    public void CsvTemplateEditorValidatesTimestampSampleAndSavesFrameAliases()
+    {
+        var window = new CsvTemplateEditorWindow();
+        GetField<RadioButton>(window, "DateTimeRadioButton").IsChecked = true;
+        var pattern = GetField<TextBox>(window, "TimestampPatternTextBox");
+        var sample = GetField<TextBox>(window, "TimestampSampleTextBox");
+        var validation = GetField<TextBlock>(window, "TimestampValidationText");
+
+        pattern.Text = "'['yyyy-MM-dd HH:mm:ss.fff']'";
+        sample.Text = "[2026-07-03 09:10:11.123]";
+
+        GetField<TextBox>(window, "StandardFrameAliasesTextBox").Text =
+            "standard, std";
+        GetField<TextBox>(window, "ExtendedFrameAliasesTextBox").Text =
+            "extended, extend, ext";
+        GetField<TextBox>(window, "DataFrameAliasesTextBox").Text =
+            "data";
+        GetField<TextBox>(window, "RemoteFrameAliasesTextBox").Text =
+            "remote, rtr";
+        GetField<TextBox>(window, "ErrorFrameAliasesTextBox").Text =
+            "error";
+
+        var template = (CsvTemplate)typeof(CsvTemplateEditorWindow)
+            .GetMethod(
+                "CreateTemplateFromEditor",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, null)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(validation.Text, Does.Contain("通过"));
+            Assert.That(template.TimestampPattern, Is.EqualTo(pattern.Text));
+            Assert.That(
+                template.EffectiveFrameTextMappings.ExtendedFrameAliases,
+                Is.EqualTo(new[] { "extended", "extend", "ext" }));
+            Assert.That(
+                template.EffectiveFrameTextMappings.RemoteFrameAliases,
+                Is.EqualTo(new[] { "remote", "rtr" }));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorShowsInvalidTimestampSampleImmediately()
+    {
+        var window = new CsvTemplateEditorWindow();
+        GetField<RadioButton>(window, "TimeOfDayRadioButton").IsChecked = true;
+        GetField<TextBox>(window, "TimestampPatternTextBox").Text =
+            "HH:mm:ss.fff";
+        GetField<TextBox>(window, "TimestampSampleTextBox").Text =
+            "not-a-time";
+
+        Assert.That(
+            GetField<TextBlock>(window, "TimestampValidationText").Text,
+            Does.Contain("不匹配"));
+    }
+
+    [Test]
+    public void CsvTemplateCandidateSelectionShowsRankedMatchDetails()
+    {
+        var match = CsvTemplateMatchResult.Passed(
+            candidateRows: 1000,
+            successfulRows: 990,
+            Array.Empty<CsvTemplateMatchIssue>());
+        var candidate = new CsvTemplateCandidateResult(
+            @"D:\Templates\sample.cantemplate",
+            "Sample",
+            CsvTemplate.CreateCurrentSampleTemplate(),
+            true,
+            match,
+            null);
+        var window = new CsvTemplateCandidateSelectionWindow([candidate]);
+        var list = (ListView)window.FindName("CandidateList");
+
+        list.SelectedIndex = 0;
+        var columns = ((GridView)list.View).Columns;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(list.Items.Count, Is.EqualTo(1));
+            Assert.That(((Button)window.FindName("ConfirmButton")).IsEnabled, Is.True);
+            Assert.That(columns.Count, Is.EqualTo(4));
+            Assert.That(columns[2].Width, Is.GreaterThan(0));
+            Assert.That(columns[3].Width, Is.GreaterThan(0));
+        });
+    }
+
+    [Test]
+    public void MainWindowExposesCompleteCsvTemplateMatchDetails()
+    {
+        var mainWindow = new MainWindow();
+        var detailsButton = GetField<Button>(
+            mainWindow,
+            "CsvTemplateMatchDetailsButton");
+        var candidates = new[]
+        {
+            new CsvTemplateCandidateResult(
+                @"D:\Templates\broken.cantemplate",
+                "broken",
+                null,
+                false,
+                null,
+                "CSV 模板 JSON 格式无效。",
+                CsvTemplateCandidateFailureKind.InvalidTemplate),
+            new CsvTemplateCandidateResult(
+                @"D:\Templates\columns.cantemplate",
+                "columns",
+                CsvTemplate.CreateCurrentSampleTemplate(),
+                false,
+                null,
+                "CSV 数据行只有 4 列，模板需要第 21 列。",
+                CsvTemplateCandidateFailureKind.StructureMismatch)
+        };
+        var detailsWindow = new CsvTemplateMatchDetailsWindow(candidates);
+        var list = (ListView)detailsWindow.FindName("CandidateDetailsList");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(detailsButton, Is.Not.Null);
+            Assert.That(list.Items.Count, Is.EqualTo(2));
+            Assert.That(((GridView)list.View).Columns.Count, Is.GreaterThanOrEqualTo(5));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateMatchDetailsShowsUnknownRawFrameDescription()
+    {
+        var match = CsvTemplateMatchResult.Failed(
+            candidateRows: 10,
+            successfulRows: 9,
+            failedRows: 1,
+            new[]
+            {
+                new CsvTemplateMatchIssue(
+                    "帧类型",
+                    "无法识别帧类型。",
+                    1,
+                    "vendor_frame")
+            });
+        var candidate = new CsvTemplateCandidateResult(
+            @"D:\Templates\sample.cantemplate",
+            "sample",
+            CsvTemplate.CreateCurrentSampleTemplate(),
+            true,
+            match,
+            "无法识别帧类型。",
+            CsvTemplateCandidateFailureKind.MatchBelowThreshold);
+        var window = new CsvTemplateMatchDetailsWindow([candidate]);
+        var list = (ListView)window.FindName("CandidateDetailsList");
+        list.SelectedIndex = 0;
+        var issues = (ListView)window.FindName("IssueDetailsList");
+        var issue = issues.Items[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                issue.GetType().GetProperty("FieldNameText")!.GetValue(issue),
+                Is.EqualTo("帧类型"));
+            Assert.That(
+                issue.GetType().GetProperty("RawValueText")!.GetValue(issue),
+                Is.EqualTo("vendor_frame"));
+            Assert.That(
+                issue.GetType().GetProperty("CountText")!.GetValue(issue),
+                Is.EqualTo("1"));
+            Assert.That(
+                ((GridView)issues.View).Columns.Count,
+                Is.EqualTo(4));
+        });
+    }
+
+    [Test]
+    public async Task FileButtonAndDropCsvImportsUseSameResolutionFlow()
+    {
+        var csv = Path.Combine(
+            TestContext.CurrentContext.WorkDirectory,
+            $"{Guid.NewGuid():N}.csv");
+        File.WriteAllText(
+            csv,
+            "time,id,dlc,data\n0,123,1,11\n");
+        var fileWindow = new MainWindow();
+        var dropWindow = new MainWindow();
+
+        await (Task)InvokePrivate(
+            fileWindow,
+            "ImportFromFileButtonAsync",
+            (object)new[] { csv })!;
+        await (Task)InvokePrivate(
+            dropWindow,
+            "ImportFromDropAsync",
+            (object)new[] { csv })!;
+
+        var fileController = GetField<MainWorkspaceController>(
+            fileWindow,
+            "_controller");
+        var dropController = GetField<MainWorkspaceController>(
+            dropWindow,
+            "_controller");
+        Assert.Multiple(() =>
+        {
+            Assert.That(fileController.LogPath, Is.EqualTo(Path.GetFullPath(csv)));
+            Assert.That(dropController.LogPath, Is.EqualTo(fileController.LogPath));
+            Assert.That(
+                dropController.CsvTemplateDiscovery.Status,
+                Is.EqualTo(fileController.CsvTemplateDiscovery.Status));
+            Assert.That(fileController.RequiresCsvTemplateMatch, Is.True);
+            Assert.That(dropController.RequiresCsvTemplateMatch, Is.True);
+        });
+
+        fileWindow.Close();
+        dropWindow.Close();
     }
 
     private static ChartSeriesSource Source()
@@ -1076,6 +1430,27 @@ public sealed class MainWindowLayoutTests
             .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(window)!;
 
+    private static T GetValue<T>(CsvTemplateEditorWindow window, string name) =>
+        (T)typeof(CsvTemplateEditorWindow)
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(window)!;
+
+    private static CsvTemplateEditorWindow CreateCsvTemplateEditor(
+        MainWindow window,
+        bool useCurrentTemplate)
+    {
+        var method = typeof(MainWindow).GetMethod(
+            "CreateCsvTemplateEditor",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(
+            method,
+            Is.Not.Null,
+            "MainWindow should distinguish the toolbar and bottom CSV template editor entry points.");
+        return (CsvTemplateEditorWindow)method!.Invoke(
+            window,
+            [useCurrentTemplate])!;
+    }
+
     private static object? InvokePrivate(MainWindow window, string name, params object?[] parameters) =>
         typeof(MainWindow)
             .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -1106,5 +1481,23 @@ public sealed class MainWindowLayoutTests
             $"{Guid.NewGuid():N}-{fileName}");
         File.WriteAllText(path, string.Empty);
         return path;
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(
+            TestContext.CurrentContext.TestDirectory);
+        while (directory is not null)
+        {
+            if (Directory.Exists(Path.Combine(directory.FullName, ".git")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "code")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Repository root was not found.");
     }
 }

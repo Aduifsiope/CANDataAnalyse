@@ -44,6 +44,12 @@ public sealed class MainWorkspaceController
     public CsvTemplateMatchResult CsvTemplateMatch { get; private set; } =
         CsvTemplateMatchResult.NotValidated;
 
+    public CsvTemplateDiscoveryResult CsvTemplateDiscovery { get; private set; } =
+        CsvTemplateDiscoveryResult.Idle;
+
+    public bool IsCsvTemplateResolutionBusy =>
+        CsvTemplateDiscovery.Status == CsvTemplateDiscoveryStatus.Searching;
+
     public bool RequiresCsvTemplateMatch =>
         LogPath is not null &&
         Path.GetExtension(LogPath).Equals(".csv", StringComparison.OrdinalIgnoreCase);
@@ -213,7 +219,81 @@ public sealed class MainWorkspaceController
         CsvTemplatePath = csvTemplatePath;
         AdvanceWorkspaceRevision();
         ResetCsvTemplateMatch();
+        CsvTemplateDiscovery = CsvTemplateDiscoveryResult.Idle;
         ClearCoverageState();
+        ClearGeneratedResult();
+    }
+
+    public void BeginCsvTemplateDiscovery()
+    {
+        CsvTemplate = null;
+        CsvTemplatePath = null;
+        ResetCsvTemplateMatch();
+        CsvTemplateDiscovery = new CsvTemplateDiscoveryResult(
+            CsvTemplateDiscoveryStatus.Searching,
+            null,
+            Array.Empty<CsvTemplateCandidateResult>(),
+            Array.Empty<CsvTemplateCandidateResult>());
+        ClearCoverageState();
+        ClearGeneratedResult();
+    }
+
+    public bool ApplyCsvTemplateDiscoveryResult(
+        CsvTemplateDiscoveryResult result,
+        long expectedWorkspaceRevision)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (expectedWorkspaceRevision != _workspaceRevision)
+        {
+            return false;
+        }
+
+        CsvTemplateDiscovery = result;
+        if (result.Status == CsvTemplateDiscoveryStatus.Matched &&
+            result.SelectedCandidate is
+            {
+                Template: not null,
+                Match: { Status: CsvTemplateMatchStatus.Passed } match
+            } selected)
+        {
+            CsvTemplate = selected.Template;
+            CsvTemplatePath = selected.TemplatePath;
+            CsvTemplateMatch = match;
+            AdvanceWorkspaceRevision();
+        }
+        else
+        {
+            CsvTemplate = null;
+            CsvTemplatePath = null;
+            ResetCsvTemplateMatch();
+        }
+
+        ClearGeneratedResult();
+        return true;
+    }
+
+    public void ApplyManualCsvTemplate(
+        CsvTemplate template,
+        string templatePath)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentException.ThrowIfNullOrWhiteSpace(templatePath);
+        CsvTemplate = template;
+        CsvTemplatePath = templatePath;
+        CsvTemplateDiscovery = CsvTemplateDiscoveryResult.Idle;
+        ResetCsvTemplateMatch();
+        AdvanceWorkspaceRevision();
+        ClearCoverageState();
+        ClearGeneratedResult();
+    }
+
+    public void CancelCsvTemplateDiscovery()
+    {
+        CsvTemplateDiscovery = CsvTemplateDiscoveryResult.Canceled(
+            CsvTemplateDiscovery.Candidates);
+        CsvTemplate = null;
+        CsvTemplatePath = null;
+        ResetCsvTemplateMatch();
         ClearGeneratedResult();
     }
 

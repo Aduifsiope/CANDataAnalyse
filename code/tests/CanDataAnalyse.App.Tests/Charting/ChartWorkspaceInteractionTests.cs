@@ -322,6 +322,37 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
+    public void RealPointMarkerRemainsVisibleAboveThickSeriesLine()
+    {
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var controller = new ChartWorkspaceController();
+        var source = Source(
+            0x100,
+            "Message",
+            "Signal",
+            new[] { 1d, 2d, 3d });
+        controller.SetSources(new[] { source });
+        controller.SetLineWidth(source.Key, 6d);
+        var viewport = new ChartWorkspaceViewport(0, 2, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        adapter.UpdateMarkerVisibility(viewport);
+        var plot = adapter.Plots.Single();
+        var line = plot.GetPlottables<SignalXY>().Single();
+        var marker = plot.GetPlottables<Scatter>()
+            .Single(plottable => plottable.MarkerSize > 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(marker.IsVisible, Is.True);
+            Assert.That(marker.MarkerSize, Is.GreaterThan(line.LineWidth));
+            Assert.That(
+                marker.MarkerSize - line.LineWidth,
+                Is.GreaterThanOrEqualTo(4f));
+        });
+    }
+
+    [Test]
     public void SignalValueItemExposesLineWidthTextAndPreviewHeight()
     {
         var item = new ChartSignalValueItem(new ChartLegendItem(
