@@ -15,7 +15,8 @@ public sealed record ChartRenderSnapshot
         IReadOnlyDictionary<ChartSeriesKey, ChartYAxisRange>? yAxisRanges = null,
         IEnumerable<ChartSeriesKey>? visibleYAxisKeys = null,
         IReadOnlyDictionary<ChartSeriesKey, double>? lineWidths = null,
-        IReadOnlyDictionary<ChartSeriesKey, bool>? seriesVisibility = null)
+        IReadOnlyDictionary<ChartSeriesKey, bool>? seriesVisibility = null,
+        IReadOnlyDictionary<ChartSeriesKey, ChartYAxisTickAlignment>? yAxisTickAlignments = null)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -36,6 +37,9 @@ public sealed record ChartRenderSnapshot
         SeriesVisibility = seriesVisibility is null
             ? Series.ToDictionary(series => series.Source.Key, _ => true)
             : new Dictionary<ChartSeriesKey, bool>(seriesVisibility);
+        YAxisTickAlignments = yAxisTickAlignments is null
+            ? new Dictionary<ChartSeriesKey, ChartYAxisTickAlignment>()
+            : new Dictionary<ChartSeriesKey, ChartYAxisTickAlignment>(yAxisTickAlignments);
     }
 
     public ChartDisplayMode Mode { get; }
@@ -57,4 +61,6 @@ public sealed record ChartRenderSnapshot
     public IReadOnlyDictionary<ChartSeriesKey, double> LineWidths { get; }
 
     public IReadOnlyDictionary<ChartSeriesKey, bool> SeriesVisibility { get; }
+
+    public IReadOnlyDictionary<ChartSeriesKey, ChartYAxisTickAlignment> YAxisTickAlignments { get; }
 }

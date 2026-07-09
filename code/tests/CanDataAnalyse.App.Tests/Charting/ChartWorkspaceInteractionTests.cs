@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Collections.ObjectModel;
 using System.Threading;
 using System.IO;
 using System.Windows;
@@ -371,6 +372,148 @@ public sealed class ChartWorkspaceInteractionTests
             Assert.That(item.LineWidth, Is.EqualTo(3d));
             Assert.That(item.LineWidthText, Is.EqualTo("3"));
             Assert.That(item.LineWidthPreviewHeight, Is.EqualTo(3d));
+        });
+    }
+
+    [Test]
+    public void SignalValueItemExposesYAxisTickAlignmentFields()
+    {
+        var source = Source(0x100, "Message", "Voltage", new[] { 12.5d });
+        var item = new ChartSignalValueItem(new ChartLegendItem(
+            source.Key,
+            "Voltage",
+            "Voltage",
+            "V",
+            "#2563EB",
+            true,
+            "1 point",
+            new ChartYAxisTickAlignment(source.Key, 12.5d, 0.5d, true, true)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.IsYAxisAlignmentReference, Is.True);
+            Assert.That(item.IsYAxisAlignmentParticipant, Is.True);
+            Assert.That(item.YAxisAlignmentValueText, Is.EqualTo("12.5"));
+            Assert.That(item.YAxisAlignmentStepText, Is.EqualTo("0.5"));
+            Assert.That(item.YAxisAlignmentStatusText, Does.Contain("12.5"));
+        });
+    }
+
+    [Test]
+    public void ChartWorkspaceLayoutContainsTickAlignmentPopupControls()
+    {
+        var control = new ChartWorkspaceControl();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<Button>(control, "YAxisTickAlignmentButton"), Is.Not.Null);
+            Assert.That(GetField<Popup>(control, "YAxisTickAlignmentPopup"), Is.Not.Null);
+            Assert.That(GetField<Border>(control, "YAxisTickAlignmentPopupBorder").Width, Is.LessThanOrEqualTo(330));
+            Assert.That(GetField<ComboBox>(control, "YAxisTickReferenceComboBox").ItemTemplate, Is.Not.Null);
+            Assert.That(GetField<Button>(control, "ApplyYAxisTickAlignmentButton"), Is.Not.Null);
+            Assert.That(GetField<Button>(control, "ClearYAxisTickAlignmentButton"), Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public void TickAlignmentPopupListsOnlyVisibleSignals()
+    {
+        var visible = Source(0x100, "Message", "Visible", new[] { 1d, 2d });
+        var hidden = Source(0x101, "Message", "Hidden", new[] { 1d, 2d });
+        var control = new ChartWorkspaceControl();
+        control.SetSources(new[] { visible, hidden });
+        var controller = GetField<ChartWorkspaceController>(control, "_controller");
+
+        controller.ToggleVisibility(hidden.Key);
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "RefreshSignalItems",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { false });
+
+        var items = ((IEnumerable<object>)GetField<ListBox>(
+                control,
+                "YAxisTickAlignmentItemsControl").ItemsSource)
+            .Cast<ChartSignalValueItem>()
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(items.Select(item => item.Key), Does.Contain(visible.Key));
+            Assert.That(items.Select(item => item.Key), Does.Not.Contain(hidden.Key));
+        });
+    }
+
+    [Test]
+    public void TickAlignmentApplyDoesNotPartiallyCommitWhenLaterParticipantIsInvalid()
+    {
+        var first = Source(0x100, "Message", "First", new[] { 1d, 2d });
+        var second = Source(0x101, "Message", "Second", new[] { 3d, 4d });
+        var control = new ChartWorkspaceControl();
+        control.SetSources(new[] { first, second });
+        var controller = GetField<ChartWorkspaceController>(control, "_controller");
+        controller.SetYAxisTickAlignment(first.Key, 1d, 1d, true);
+        controller.SetYAxisTickAlignment(second.Key, 3d, 1d, true);
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "RefreshSignalItems",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { false });
+        var items = GetTickAlignmentItems(control);
+        items.Single(item => item.Key.Equals(first.Key)).YAxisAlignmentValueText = "2";
+        items.Single(item => item.Key.Equals(second.Key)).YAxisAlignmentValueText = "bad";
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ApplyYAxisTickAlignmentFromSignalItems",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, Array.Empty<object>());
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 1, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.YAxisTickAlignments[first.Key].Value, Is.EqualTo(1d));
+            Assert.That(snapshot.YAxisTickAlignments[second.Key].Value, Is.EqualTo(3d));
+            Assert.That(GetField<TextBlock>(control, "DiagnosticText").Text, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void TickAlignmentApplyIgnoresInvalidValuesForNonParticipants()
+    {
+        var active = Source(0x100, "Message", "Active", new[] { 1d, 2d });
+        var inactive = Source(0x101, "Message", "Inactive", new[] { 3d, 4d });
+        var control = new ChartWorkspaceControl();
+        control.SetSources(new[] { active, inactive });
+        var controller = GetField<ChartWorkspaceController>(control, "_controller");
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "RefreshSignalItems",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { false });
+        var items = GetTickAlignmentItems(control);
+        var activeItem = items.Single(item => item.Key.Equals(active.Key));
+        activeItem.IsYAxisAlignmentParticipant = true;
+        activeItem.YAxisAlignmentValueText = "2";
+        activeItem.YAxisAlignmentStepText = "0.5";
+        var inactiveItem = items.Single(item => item.Key.Equals(inactive.Key));
+        inactiveItem.IsYAxisAlignmentParticipant = false;
+        inactiveItem.YAxisAlignmentValueText = "bad";
+        inactiveItem.YAxisAlignmentStepText = "";
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ApplyYAxisTickAlignmentFromSignalItems",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, Array.Empty<object>());
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 1, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.YAxisTickAlignments[active.Key].Value, Is.EqualTo(2d));
+            Assert.That(snapshot.YAxisTickAlignments[active.Key].Step, Is.EqualTo(0.5d));
+            Assert.That(snapshot.YAxisTickAlignments[inactive.Key].IsParticipant, Is.False);
+            Assert.That(GetField<TextBlock>(control, "DiagnosticText").Text, Is.Empty);
         });
     }
 
@@ -1010,6 +1153,129 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
+    public void OverlayAlignedYAxesPlaceAlignmentValueAtSameRelativePosition()
+    {
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var controller = new ChartWorkspaceController();
+        var first = Source(0x100, "Vehicle", "VoltageA", new[] { 10d, 12.5d, 15d });
+        var second = Source(0x101, "Vehicle", "VoltageB", new[] { 0d, 12.5d, 50d });
+        controller.SetSources(new[] { first, second });
+        controller.ToggleDedicatedYAxis(first.Key);
+        controller.ToggleDedicatedYAxis(second.Key);
+        controller.SetYAxisTickReference(first.Key);
+        controller.SetYAxisTickAlignment(first.Key, 12.5d, 0.5d, true);
+        controller.SetYAxisTickAlignment(second.Key, 12.5d, 0.5d, true);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+
+        var ranges = adapter.CaptureYRanges();
+        var firstRange = ranges[ChartPlotKey.ForSeries(first.Key)];
+        var secondRange = ranges[ChartPlotKey.ForSeries(second.Key)];
+        var firstFraction = (12.5d - firstRange.Min) / firstRange.Span;
+        var secondFraction = (12.5d - secondRange.Min) / secondRange.Span;
+
+        Assert.That(secondFraction, Is.EqualTo(firstFraction).Within(0.0001d));
+    }
+
+    [Test]
+    public void OverlayAlignedYAxesGenerateMajorTicksAtAlignmentValues()
+    {
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var controller = new ChartWorkspaceController();
+        var first = Source(0x100, "Vehicle", "VoltageA", new[] { 10d, 12.5d, 15d });
+        var second = Source(0x101, "Vehicle", "Current", new[] { -10d, 0d, 10d });
+        controller.SetSources(new[] { first, second });
+        controller.ToggleDedicatedYAxis(first.Key);
+        controller.ToggleDedicatedYAxis(second.Key);
+        controller.SetYAxisTickReference(first.Key);
+        controller.SetYAxisTickAlignment(first.Key, 12.5d, 0.5d, true);
+        controller.SetYAxisTickAlignment(second.Key, 0d, 10d, true);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetMajorTickPositions(GetOverlayAxis(adapter, first.Key)), Does.Contain(12.5d));
+            Assert.That(GetMajorTickPositions(GetOverlayAxis(adapter, second.Key)), Does.Contain(0d));
+        });
+    }
+
+    [Test]
+    public void FastVisibilityToggleHidesDedicatedOverlayYAxis()
+    {
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var controller = new ChartWorkspaceController();
+        var first = Source(0x100, "Vehicle", "VoltageA", new[] { 10d, 12.5d, 15d });
+        var second = Source(0x101, "Vehicle", "VoltageB", new[] { 0d, 12.5d, 50d });
+        controller.SetSources(new[] { first, second });
+        controller.ToggleDedicatedYAxis(first.Key);
+        controller.ToggleDedicatedYAxis(second.Key);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        controller.ToggleVisibility(first.Key);
+        adapter.SetSeriesVisibility(first.Key, false);
+
+        Assert.That(
+            adapter.Plots.Single().Axes.GetAxes(Edge.Left).Count(axis => axis.IsVisible),
+            Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FastVisibilityToggleRefreshesTickAlignmentWhenSeriesIsShownAgain()
+    {
+        var control = new ChartWorkspaceControl();
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ChartWorkspaceControl_Loaded",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { control, new RoutedEventArgs() });
+        var first = Source(0x100, "Vehicle", "VoltageA", new[] { 10d, 12.5d, 15d });
+        var second = Source(0x101, "Vehicle", "Current", new[] { -10d, 0d, 10d });
+        control.SetSources(new[] { first, second });
+        var controller = GetField<ChartWorkspaceController>(control, "_controller");
+        controller.ToggleDedicatedYAxis(first.Key);
+        controller.ToggleDedicatedYAxis(second.Key);
+        controller.SetYAxisTickReference(first.Key);
+        controller.SetYAxisTickAlignment(first.Key, 12.5d, 0.5d, true);
+        controller.SetYAxisTickAlignment(second.Key, 0d, 10d, true);
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "RefreshSignalItems",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { false });
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "RenderCurrentViewport",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { false, false });
+        var item = GetField<ObservableCollection<ChartSignalValueItem>>(
+                control,
+                "_signalItems")
+            .Single(item => item.Key.Equals(first.Key));
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ToggleSignalVisibility",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { item });
+        item = GetField<ObservableCollection<ChartSignalValueItem>>(
+                control,
+                "_signalItems")
+            .Single(item => item.Key.Equals(first.Key));
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ToggleSignalVisibility",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { item });
+        var adapter = GetField<ScottPlotChartAdapter>(control, "_adapter");
+
+        Assert.That(GetMajorTickPositions(GetOverlayAxis(adapter, first.Key)), Does.Contain(12.5d));
+    }
+
+    [Test]
     public void OverlaySeriesUsePhysicalYAxisRangesAndPreserveAdjustedRanges()
     {
         var controller = new ChartWorkspaceController();
@@ -1100,6 +1366,46 @@ public sealed class ChartWorkspaceInteractionTests
         return (T)target.GetType()
             .GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(target)!;
+    }
+
+    private static IYAxis GetOverlayAxis(
+        ScottPlotChartAdapter adapter,
+        ChartSeriesKey key)
+    {
+        var axesBySeries = (System.Collections.IDictionary)typeof(ScottPlotChartAdapter)
+            .GetField(
+                "_overlayAxesBySeries",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(adapter)!;
+        var entry = axesBySeries[key]!;
+        var entryType = entry.GetType();
+        var axisField =
+            entryType.GetField("Axis") ??
+            entryType.GetField("Item2");
+        if (axisField is not null)
+        {
+            return (IYAxis)axisField.GetValue(entry)!;
+        }
+
+        var axisProperty =
+            entryType.GetProperty("Axis") ??
+            entryType.GetProperty("Item2");
+        return (IYAxis)axisProperty!.GetValue(entry)!;
+    }
+
+    private static ChartSignalValueItem[] GetTickAlignmentItems(ChartWorkspaceControl control) =>
+        ((System.Collections.IEnumerable)GetField<ListBox>(
+                control,
+                "YAxisTickAlignmentItemsControl").ItemsSource)
+        .Cast<ChartSignalValueItem>()
+        .ToArray();
+
+    private static double[] GetMajorTickPositions(IAxis axis)
+    {
+        return axis.TickGenerator.Ticks
+            .Where(tick => tick.IsMajor)
+            .Select(tick => tick.Position)
+            .ToArray();
     }
 
     private static object? FindField(object target, string fieldName)

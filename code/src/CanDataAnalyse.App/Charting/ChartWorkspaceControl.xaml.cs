@@ -32,6 +32,7 @@ public partial class ChartWorkspaceControl : UserControl
     private Point? _plotMouseDownPoint;
     private bool _hasReportedViewportChangeForCurrentDrag;
     private bool _isDraggingMeasurementCursor;
+    private bool _isRefreshingSignalItems;
     private ChartWorkspaceViewport? _lastRenderedViewport;
     private Popup? _lineWidthPopup;
     private readonly ILocalizationService? _localization;
@@ -346,7 +347,16 @@ public partial class ChartWorkspaceControl : UserControl
         RefreshSignalItems(resetValues: false);
         if (_signalItemsByKey.TryGetValue(item.Key, out var updatedItem))
         {
-            _adapter?.SetSeriesVisibility(item.Key, updatedItem.IsVisible);
+            if (updatedItem.IsVisible)
+            {
+                RenderCurrentViewport(
+                    preserveYRanges: true,
+                    commitPreservedYAxisRangesWhenXUnchanged: false);
+            }
+            else
+            {
+                _adapter?.SetSeriesVisibility(item.Key, false);
+            }
         }
 
         ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
@@ -393,6 +403,105 @@ public partial class ChartWorkspaceControl : UserControl
         RenderCurrentViewport(
             preserveYRanges: true,
             commitPreservedYAxisRangesWhenXUnchanged: false);
+    }
+
+    private void YAxisTickAlignmentButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_controller.Mode != ChartDisplayMode.Overlay)
+        {
+            DiagnosticText.Text = T(
+                "Chart.YAxisAlignment.OverlayOnly",
+                "仅单图叠加可用。");
+            return;
+        }
+
+        var availableWidth = Math.Max(280d, ActualWidth - 32d);
+        YAxisTickAlignmentPopupBorder.Width = Math.Min(330d, availableWidth);
+        YAxisTickAlignmentPopup.HorizontalOffset =
+            Math.Min(0d, YAxisTickAlignmentButton.ActualWidth - YAxisTickAlignmentPopupBorder.Width);
+        YAxisTickAlignmentPopup.IsOpen = true;
+    }
+
+    private void YAxisTickReferenceComboBox_SelectionChanged(
+        object sender,
+        SelectionChangedEventArgs e)
+    {
+        if (_isRefreshingSignalItems ||
+            YAxisTickReferenceComboBox.SelectedItem is not ChartSignalValueItem item)
+        {
+            return;
+        }
+
+        _controller.SetYAxisTickReference(item.Key);
+        RefreshSignalItems(resetValues: false);
+    }
+
+    private void ApplyYAxisTickAlignment_Click(object sender, RoutedEventArgs e) =>
+        ApplyYAxisTickAlignmentFromSignalItems();
+
+    private void ClearYAxisTickAlignment_Click(object sender, RoutedEventArgs e)
+    {
+        _controller.ClearYAxisTickAlignments();
+        DiagnosticText.Text = string.Empty;
+        RefreshSignalItems(resetValues: false);
+        RenderCurrentViewport(preserveYRanges: false);
+    }
+
+    private void ApplyYAxisTickAlignmentFromSignalItems()
+    {
+        var participants = new List<(ChartSeriesKey Key, double Value, double Step)>();
+        var nonParticipants = new List<ChartSeriesKey>();
+
+        foreach (var item in _signalItems.Where(item => item.IsVisible))
+        {
+            if (!item.IsYAxisAlignmentParticipant)
+            {
+                nonParticipants.Add(item.Key);
+                continue;
+            }
+
+            if (!TryParseDouble(item.YAxisAlignmentValueText, out var value))
+            {
+                DiagnosticText.Text = F(
+                    "Chart.YAxisAlignment.InvalidValue",
+                    "Y 轴对齐值无效：{0}",
+                    item.DisplayName);
+                return;
+            }
+
+            if (!TryParseDouble(item.YAxisAlignmentStepText, out var step) ||
+                step <= 0)
+            {
+                DiagnosticText.Text = F(
+                    "Chart.YAxisAlignment.InvalidStep",
+                    "Y 轴步长无效：{0}",
+                    item.DisplayName);
+                return;
+            }
+
+            participants.Add((
+                item.Key,
+                value,
+                step));
+        }
+
+        foreach (var key in nonParticipants)
+        {
+            _controller.RemoveYAxisTickAlignment(key);
+        }
+
+        foreach (var (key, value, step) in participants)
+        {
+            _controller.SetYAxisTickAlignment(
+                key,
+                value,
+                step,
+                true);
+        }
+
+        DiagnosticText.Text = string.Empty;
+        RefreshSignalItems(resetValues: false);
+        RenderCurrentViewport(preserveYRanges: false);
     }
 
     private void ApplyLineWidth(ChartSignalValueItem item, double lineWidth)
@@ -531,6 +640,25 @@ public partial class ChartWorkspaceControl : UserControl
             NumberStyles.Float,
             CultureInfo.InvariantCulture,
             out lineWidth);
+    }
+
+    private static bool TryParseDouble(string text, out double value)
+    {
+        if (double.TryParse(
+                text,
+                NumberStyles.Float,
+                CultureInfo.CurrentCulture,
+                out value))
+        {
+            return double.IsFinite(value);
+        }
+
+        return double.TryParse(
+                text,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out value) &&
+            double.IsFinite(value);
     }
 
     private string T(string key, string chineseFallback) =>
@@ -990,25 +1118,49 @@ public partial class ChartWorkspaceControl : UserControl
 
     private void RefreshSignalItems(bool resetValues)
     {
-        var existingItems =
-            new Dictionary<ChartSeriesKey, ChartSignalValueItem>(_signalItemsByKey);
-        _signalItems.Clear();
-        _signalItemsByKey.Clear();
-
-        foreach (var legend in _controller.LegendItems)
+        _isRefreshingSignalItems = true;
+        try
         {
-            var item = !resetValues && existingItems.TryGetValue(legend.Key, out var existing)
-                ? existing
-                : new ChartSignalValueItem(legend);
-            item.ApplyLegend(legend);
-            item.SetYAxisButtonVisibility(_controller.Mode == ChartDisplayMode.Overlay);
-            item.ApplyYAxisRange(
-                _controller.GetYAxisRange(legend.Key),
-                _controller.VisibleYAxisKeys.Contains(legend.Key));
-            item.ApplyLineWidth(_controller.GetLineWidth(legend.Key));
-            item.SetMeasurementVisibility(_measurementCursorEnabled);
-            _signalItems.Add(item);
-            _signalItemsByKey.Add(item.Key, item);
+            var existingItems =
+                new Dictionary<ChartSeriesKey, ChartSignalValueItem>(_signalItemsByKey);
+            _signalItems.Clear();
+            _signalItemsByKey.Clear();
+
+            foreach (var legend in _controller.LegendItems)
+            {
+                var item = !resetValues && existingItems.TryGetValue(legend.Key, out var existing)
+                    ? existing
+                    : new ChartSignalValueItem(legend);
+                item.ApplyLegend(legend);
+                item.SetYAxisButtonVisibility(_controller.Mode == ChartDisplayMode.Overlay);
+                item.ApplyYAxisRange(
+                    _controller.GetYAxisRange(legend.Key),
+                    _controller.VisibleYAxisKeys.Contains(legend.Key));
+                item.ApplyLineWidth(_controller.GetLineWidth(legend.Key));
+                item.SetMeasurementVisibility(_measurementCursorEnabled);
+                _signalItems.Add(item);
+                _signalItemsByKey.Add(item.Key, item);
+            }
+
+            var visibleAlignmentItems = _signalItems
+                .Where(item => item.IsVisible)
+                .ToArray();
+            YAxisTickReferenceComboBox.ItemsSource = visibleAlignmentItems;
+            YAxisTickReferenceComboBox.SelectedItem =
+                visibleAlignmentItems.FirstOrDefault(item => item.IsYAxisAlignmentReference);
+            YAxisTickAlignmentItemsControl.ItemsSource = visibleAlignmentItems;
+            var alignmentEnabled = _controller.Mode == ChartDisplayMode.Overlay;
+            YAxisTickAlignmentButton.IsEnabled = alignmentEnabled;
+            ApplyYAxisTickAlignmentButton.IsEnabled = alignmentEnabled;
+            ClearYAxisTickAlignmentButton.IsEnabled = alignmentEnabled;
+            if (!alignmentEnabled)
+            {
+                YAxisTickAlignmentPopup.IsOpen = false;
+            }
+        }
+        finally
+        {
+            _isRefreshingSignalItems = false;
         }
     }
 
@@ -1125,10 +1277,27 @@ public partial class ChartWorkspaceControl : UserControl
     private int GetPixelWidth() =>
         Math.Max(1, (int)Math.Round(PlotControl.ActualWidth));
 
-    private static string FormatExportLegendLabel(ChartLegendItem item) =>
-        string.IsNullOrWhiteSpace(item.Unit)
+    private static string FormatExportLegendLabel(ChartLegendItem item)
+    {
+        var baseLabel = string.IsNullOrWhiteSpace(item.Unit)
             ? item.DisplayName
             : $"{item.DisplayName} ({item.Unit})";
+        if (item.YAxisTickAlignment is not { IsParticipant: true } alignment)
+        {
+            return baseLabel;
+        }
+
+        var alignmentText = LocalizationRuntime.FormatOrFallback(
+            "Chart.YAxisAlignment.ExportFormat",
+            "刻度对齐 {0}",
+            new object[] { FormatValue(alignment.Value) });
+        return $"{baseLabel} - {alignmentText}";
+    }
+
+    private static string FormatValue(double value) =>
+        Math.Abs(value - Math.Round(value)) < 0.0005
+            ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
+            : value.ToString("0.###", CultureInfo.InvariantCulture);
 
     private static string FormatCursorTime(double? seconds) =>
         seconds.HasValue

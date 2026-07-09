@@ -9,4 +9,5 @@ public sealed record ChartLegendItem(
     string Unit,
     string Color,
     bool IsVisible,
-    string StatisticsText);
+    string StatisticsText,
+    ChartYAxisTickAlignment? YAxisTickAlignment = null);

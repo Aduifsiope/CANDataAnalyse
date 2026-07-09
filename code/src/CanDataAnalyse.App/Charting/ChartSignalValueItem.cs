@@ -20,6 +20,11 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
     private double _lineWidth = 1.5d;
     private string _lineWidthText = "1.5";
     private double _lineWidthPreviewHeight = 1.5d;
+    private bool _isYAxisAlignmentReference;
+    private bool _isYAxisAlignmentParticipant;
+    private string _yAxisAlignmentValueText = string.Empty;
+    private string _yAxisAlignmentStepText = string.Empty;
+    private string _yAxisAlignmentStatusText = string.Empty;
     private bool _isManualYAxisRange;
     private bool _showYAxisButton = true;
     private bool _isMeasurementVisible;
@@ -35,6 +40,7 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         Color = legend.Color;
         _statisticsText = legend.StatisticsText;
         _isVisible = legend.IsVisible;
+        ApplyYAxisTickAlignment(legend.YAxisTickAlignment);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -133,6 +139,36 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         private set => SetField(ref _lineWidthPreviewHeight, value);
     }
 
+    public bool IsYAxisAlignmentReference
+    {
+        get => _isYAxisAlignmentReference;
+        private set => SetField(ref _isYAxisAlignmentReference, value);
+    }
+
+    public bool IsYAxisAlignmentParticipant
+    {
+        get => _isYAxisAlignmentParticipant;
+        set => SetField(ref _isYAxisAlignmentParticipant, value);
+    }
+
+    public string YAxisAlignmentValueText
+    {
+        get => _yAxisAlignmentValueText;
+        set => SetField(ref _yAxisAlignmentValueText, value);
+    }
+
+    public string YAxisAlignmentStepText
+    {
+        get => _yAxisAlignmentStepText;
+        set => SetField(ref _yAxisAlignmentStepText, value);
+    }
+
+    public string YAxisAlignmentStatusText
+    {
+        get => _yAxisAlignmentStatusText;
+        private set => SetField(ref _yAxisAlignmentStatusText, value);
+    }
+
     public bool IsManualYAxisRange
     {
         get => _isManualYAxisRange;
@@ -155,6 +191,7 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
     {
         IsVisible = legend.IsVisible;
         StatisticsText = legend.StatisticsText;
+        ApplyYAxisTickAlignment(legend.YAxisTickAlignment);
         UpdateMeasurementVisibility();
         if (!IsVisible)
         {
@@ -218,6 +255,25 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         LineWidth = lineWidth;
         LineWidthText = FormatValue(lineWidth);
         LineWidthPreviewHeight = Math.Clamp(lineWidth, 1d, 6d);
+    }
+
+    public void ApplyYAxisTickAlignment(ChartYAxisTickAlignment? alignment)
+    {
+        IsYAxisAlignmentReference = alignment?.IsReference == true;
+        IsYAxisAlignmentParticipant = alignment?.IsParticipant == true;
+        YAxisAlignmentValueText = alignment is null ? string.Empty : FormatValue(alignment.Value);
+        YAxisAlignmentStepText = alignment is null ? string.Empty : FormatValue(alignment.Step);
+        YAxisAlignmentStatusText = alignment is null
+            ? T("Chart.YAxisAlignment.None", "未对齐")
+            : F(
+                alignment.IsReference
+                    ? "Chart.YAxisAlignment.ReferenceFormat"
+                    : "Chart.YAxisAlignment.ValueFormat",
+                alignment.IsReference
+                    ? "参考 {0} {1}"
+                    : "对齐 {0} {1}",
+                FormatValue(alignment.Value),
+                Unit);
     }
 
     public void SetMeasurementVisibility(bool isVisible)

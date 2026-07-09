@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Windows.Media.Imaging;
 using CanDataAnalyse.App.Charting;
 using CanDataAnalyse.App.Exporting;
@@ -185,6 +186,25 @@ public sealed class ChartPngExportTests
         });
 
         Assert.That(control.HasVisibleSeries, Is.False);
+    }
+
+    [Test]
+    public void PngExportLegendMarksTickAlignedCurves()
+    {
+        var control = new ChartWorkspaceControl();
+        var source = Source(0x100, "First", "Voltage", "#2563EB");
+        control.SetSources(new[] { source });
+        var controller = GetController(control);
+        controller.SetYAxisTickReference(source.Key);
+        controller.SetYAxisTickAlignment(source.Key, 12.5d, 0.5d, true);
+
+        var label = (string)typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "FormatExportLegendLabel",
+                BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, new object[] { controller.LegendItems.Single() })!;
+
+        Assert.That(label, Does.Contain("12.5"));
     }
 
     private static (ScottPlotChartAdapter Adapter, ChartWorkspaceController Controller)

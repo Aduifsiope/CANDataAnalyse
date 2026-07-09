@@ -95,6 +95,99 @@
                         Content="{DynamicResource Chart.Reset}"
                             Padding="10,3"
                             Click="ResetView_Click" />
+                    <Button x:Name="YAxisTickAlignmentButton"
+                            Content="{DynamicResource Chart.YAxisAlignment.Button}"
+                            Padding="10,3"
+                            Margin="6,0,0,0"
+                            Click="YAxisTickAlignmentButton_Click" />
+                    <Popup x:Name="YAxisTickAlignmentPopup"
+                           PlacementTarget="{Binding ElementName=YAxisTickAlignmentButton}"
+                           Placement="Bottom"
+                           StaysOpen="False"
+                           AllowsTransparency="True">
+                        <Border x:Name="YAxisTickAlignmentPopupBorder"
+                                Width="330"
+                                Background="#FFFFFF"
+                                BorderBrush="#CBD5E1"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Bottom"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Right"
+                                            Margin="0,10,0,0">
+                                    <Button x:Name="ClearYAxisTickAlignmentButton"
+                                            Content="{DynamicResource Chart.YAxisAlignment.Clear}"
+                                            Padding="10,3"
+                                            Margin="0,0,6,0"
+                                            Click="ClearYAxisTickAlignment_Click" />
+                                    <Button x:Name="ApplyYAxisTickAlignmentButton"
+                                            Content="{DynamicResource Chart.YAxisAlignment.Apply}"
+                                            Padding="10,3"
+                                            Click="ApplyYAxisTickAlignment_Click" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource Chart.YAxisAlignment.Reference}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,5" />
+                                    <ComboBox x:Name="YAxisTickReferenceComboBox"
+                                              SelectionChanged="YAxisTickReferenceComboBox_SelectionChanged"
+                                              Margin="0,0,0,8">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Grid Margin="8,0,4,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="76" />
+                                            <ColumnDefinition Width="66" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{DynamicResource Chart.YAxisAlignment.Value}"
+                                                   Foreground="#64748B"
+                                                   FontSize="11"
+                                                   HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{DynamicResource Chart.YAxisAlignment.Step}"
+                                                   Foreground="#64748B"
+                                                   FontSize="11"
+                                                   HorizontalAlignment="Center" />
+                                    </Grid>
+                                    <ListBox x:Name="YAxisTickAlignmentItemsControl"
+                                             MaxHeight="260"
+                                             BorderBrush="#E2E8F0"
+                                             BorderThickness="1"
+                                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="76" />
+                                                        <ColumnDefinition Width="66" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <CheckBox Content="{Binding DisplayName}"
+                                                              IsChecked="{Binding IsYAxisAlignmentParticipant, Mode=TwoWay}" />
+                                                    <TextBox Grid.Column="1"
+                                                             Text="{Binding YAxisAlignmentValueText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                             Margin="6,0,0,0"
+                                                             HorizontalContentAlignment="Center" />
+                                                    <TextBox Grid.Column="2"
+                                                             Text="{Binding YAxisAlignmentStepText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                             Margin="6,0,0,0"
+                                                             HorizontalContentAlignment="Center" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </Popup>
                 </StackPanel>
             </Grid>
         </Border>

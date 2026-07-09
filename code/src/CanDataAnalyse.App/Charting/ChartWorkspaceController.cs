@@ -14,7 +14,9 @@ public sealed class ChartWorkspaceController
     private readonly Dictionary<ChartSeriesKey, bool> _visibilityByKey = new();
     private readonly Dictionary<ChartSeriesKey, ChartYAxisRange> _yRangesByKey = new();
     private readonly Dictionary<ChartSeriesKey, double> _lineWidthsByKey = new();
+    private readonly Dictionary<ChartSeriesKey, ChartYAxisTickAlignment> _yAxisTickAlignmentsByKey = new();
     private readonly List<ChartSeriesKey> _visibleYAxisKeys = new();
+    private ChartSeriesKey? _yAxisTickReferenceKey;
     private IReadOnlyList<ChartSeriesSource> _sources = Array.Empty<ChartSeriesSource>();
 
     public ChartDisplayMode Mode { get; private set; } = ChartDisplayMode.Overlay;
@@ -54,7 +56,8 @@ public sealed class ChartWorkspaceController
                         signal.Unit,
                         signal.Color,
                         IsVisible(source.Key),
-                        FormatStatistics(source.Statistics));
+                        FormatStatistics(source.Statistics),
+                        GetYAxisTickAlignmentOrDefault(source.Key));
                 })
                 .ToArray();
         }
@@ -102,6 +105,20 @@ public sealed class ChartWorkspaceController
             {
                 _lineWidthsByKey.Remove(key);
             }
+        }
+
+        foreach (var key in _yAxisTickAlignmentsByKey.Keys.ToArray())
+        {
+            if (!activeKeys.Contains(key))
+            {
+                _yAxisTickAlignmentsByKey.Remove(key);
+            }
+        }
+
+        if (_yAxisTickReferenceKey.HasValue &&
+            !activeKeys.Contains(_yAxisTickReferenceKey.Value))
+        {
+            _yAxisTickReferenceKey = null;
         }
 
         for (var index = _visibleYAxisKeys.Count - 1; index >= 0; index--)
@@ -208,7 +225,61 @@ public sealed class ChartWorkspaceController
                 series => GetLineWidth(series.Source.Key)),
             displaySeriesArray.ToDictionary(
                 series => series.Source.Key,
-                series => IsVisible(series.Source.Key)));
+                series => IsVisible(series.Source.Key)),
+            Mode == ChartDisplayMode.Overlay
+                ? displaySeriesArray.ToDictionary(
+                    series => series.Source.Key,
+                    series => GetYAxisTickAlignmentForSnapshot(series.Source.Key))
+                : new Dictionary<ChartSeriesKey, ChartYAxisTickAlignment>());
+    }
+
+    public void SetYAxisTickReference(ChartSeriesKey key)
+    {
+        EnsureKnownKey(key);
+        _yAxisTickReferenceKey = key;
+
+        foreach (var itemKey in _yAxisTickAlignmentsByKey.Keys.ToArray())
+        {
+            var item = _yAxisTickAlignmentsByKey[itemKey];
+            _yAxisTickAlignmentsByKey[itemKey] = item with { IsReference = itemKey.Equals(key) };
+        }
+
+        var current = GetYAxisTickAlignmentOrDefault(key);
+        _yAxisTickAlignmentsByKey[key] = current with
+        {
+            IsReference = true,
+            IsParticipant = current.IsParticipant && IsVisible(key)
+        };
+    }
+
+    public void SetYAxisTickAlignment(
+        ChartSeriesKey key,
+        double value,
+        double step,
+        bool isParticipant)
+    {
+        EnsureKnownKey(key);
+        var isReference = _yAxisTickReferenceKey.HasValue &&
+            _yAxisTickReferenceKey.Value.Equals(key);
+        _yAxisTickAlignmentsByKey[key] = new ChartYAxisTickAlignment(
+            key,
+            value,
+            step,
+            isReference,
+            isParticipant && IsVisible(key));
+    }
+
+    public void ClearYAxisTickAlignments()
+    {
+        _yAxisTickAlignmentsByKey.Clear();
+        _yAxisTickReferenceKey = null;
+    }
+
+    public void RemoveYAxisTickAlignment(ChartSeriesKey key)
+    {
+        EnsureKnownKey(key);
+        var current = GetYAxisTickAlignmentOrDefault(key);
+        _yAxisTickAlignmentsByKey[key] = current with { IsParticipant = false };
     }
 
     public double GetLineWidth(ChartSeriesKey key)
@@ -405,6 +476,7 @@ public sealed class ChartWorkspaceController
                 _yRangesByKey[source.Key] = ChartYAxisRange.Manual(
                     range.Minimum,
                     range.Maximum);
+                RemoveYAxisTickAlignment(source.Key);
             }
         }
     }
@@ -412,6 +484,7 @@ public sealed class ChartWorkspaceController
     public void ResetAllYAxisRanges()
     {
         _yRangesByKey.Clear();
+        ClearYAxisTickAlignments();
     }
 
     public void ApplyPreservedYAxisRanges(
@@ -444,8 +517,36 @@ public sealed class ChartWorkspaceController
             {
                 _yRangesByKey[source.Key] =
                     ChartYAxisRange.Manual(preserved.Min, preserved.Max);
+                RemoveYAxisTickAlignment(source.Key);
             }
         }
+    }
+
+    private ChartYAxisTickAlignment GetYAxisTickAlignmentForSnapshot(ChartSeriesKey key)
+    {
+        var alignment = GetYAxisTickAlignmentOrDefault(key);
+        return alignment with { IsParticipant = alignment.IsParticipant && IsVisible(key) };
+    }
+
+    private ChartYAxisTickAlignment GetYAxisTickAlignmentOrDefault(ChartSeriesKey key)
+    {
+        if (_yAxisTickAlignmentsByKey.TryGetValue(key, out var alignment))
+        {
+            return alignment;
+        }
+
+        var range = GetYAxisRange(key);
+        var span = Math.Max(range.Maximum - range.Minimum, 1d);
+        var value = range.Minimum + span / 2d;
+        var step = Math.Max(span / 8d, 1d);
+        var isReference = _yAxisTickReferenceKey.HasValue &&
+            _yAxisTickReferenceKey.Value.Equals(key);
+        return new ChartYAxisTickAlignment(
+            key,
+            value,
+            step,
+            isReference,
+            false);
     }
 
     private IEnumerable<ChartSeriesSource> GetVisibleSources() =>

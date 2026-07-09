@@ -13,6 +13,9 @@ public sealed class ScottPlotChartAdapter
     private const int MarkerSpacingPixels = 12;
     private const int MaximumMarkerCount = 150;
     private const float MarkerLineClearancePixels = 4;
+    private const double AlignmentAnchorFractionFromBottom = 0.44d;
+    private const double MinimumTickCountAroundAnchor = 8d;
+    private const int MaximumAlignedTickCount = 240;
 
     private readonly WpfPlot _plotControl;
     private readonly Dictionary<Plot, ChartDisplaySeries?> _seriesByPlot = new();
@@ -315,6 +318,13 @@ public sealed class ScottPlotChartAdapter
             found = true;
         }
 
+        if (!isVisible &&
+            _overlayAxesBySeries.TryGetValue(key, out var axisEntry))
+        {
+            axisEntry.Axis.IsVisible = false;
+            found = true;
+        }
+
         if (found)
         {
             UpdateMarkerVisibility(GetCurrentViewport(
@@ -551,6 +561,7 @@ public sealed class ScottPlotChartAdapter
             }
             var range = ResolveYRange(series.Source.Key, snapshot, preservedYRanges);
             axisEntry.Axis.Range.Set(range.Min, range.Max);
+            ApplyYAxisTickGenerator(axisEntry.Axis, series.Source.Key, snapshot, range);
         }
 
         foreach (var plot in Plots)
@@ -801,6 +812,7 @@ public sealed class ScottPlotChartAdapter
             axis.TickGenerator = new NumericAutomatic();
             var range = ResolveYRange(key, snapshot, preservedYRanges);
             axis.Range.Set(range.Min, range.Max);
+            ApplyYAxisTickGenerator(axis, key, snapshot, range);
             if (isVisibleAxis)
             {
                 var color = ParseColor(series.Source.Series.Signal.Color);
@@ -829,8 +841,123 @@ public sealed class ScottPlotChartAdapter
 
         var range = snapshot.YAxisRanges.GetValueOrDefault(key) ??
             ChartYAxisRange.Auto(-1, 1);
-        return new CoordinateRange(range.Minimum, range.Maximum);
+        return ResolveAlignedYRange(
+            key,
+            snapshot,
+            new CoordinateRange(range.Minimum, range.Maximum));
     }
+
+    private static CoordinateRange ResolveAlignedYRange(
+        ChartSeriesKey key,
+        ChartRenderSnapshot snapshot,
+        CoordinateRange baseRange)
+    {
+        if (!snapshot.YAxisTickAlignments.TryGetValue(key, out var alignment) ||
+            !alignment.IsParticipant)
+        {
+            return baseRange;
+        }
+
+        var baseSpan = baseRange.Span > 0 && double.IsFinite(baseRange.Span)
+            ? baseRange.Span
+            : alignment.Step * MinimumTickCountAroundAnchor;
+        var span = Math.Max(baseSpan, alignment.Step * MinimumTickCountAroundAnchor);
+        var minimum = alignment.Value - span * AlignmentAnchorFractionFromBottom;
+        return new CoordinateRange(minimum, minimum + span);
+    }
+
+    private static void ApplyYAxisTickGenerator(
+        IYAxis axis,
+        ChartSeriesKey key,
+        ChartRenderSnapshot snapshot,
+        CoordinateRange range)
+    {
+        if (!snapshot.YAxisTickAlignments.TryGetValue(key, out var alignment) ||
+            !alignment.IsParticipant)
+        {
+            axis.TickGenerator = new NumericAutomatic();
+            return;
+        }
+
+        var ticks = GenerateAlignedTicks(range, alignment.Value, alignment.Step);
+        if (ticks.Length == 0)
+        {
+            axis.TickGenerator = new NumericAutomatic();
+            return;
+        }
+
+        axis.SetTicks(
+            ticks,
+            ticks.Select(FormatYAxisTickLabel).ToArray());
+        using var paint = Paint.NewDisposablePaint();
+        axis.RegenerateTicks(new PixelLength(300), paint);
+    }
+
+    private static double[] GenerateAlignedTicks(
+        CoordinateRange range,
+        double alignmentValue,
+        double step)
+    {
+        if (!double.IsFinite(range.Min) ||
+            !double.IsFinite(range.Max) ||
+            !double.IsFinite(alignmentValue) ||
+            !double.IsFinite(step) ||
+            step <= 0)
+        {
+            return Array.Empty<double>();
+        }
+
+        var min = Math.Min(range.Min, range.Max);
+        var max = Math.Max(range.Min, range.Max);
+        var firstIndex = (int)Math.Ceiling((min - alignmentValue) / step);
+        var lastIndex = (int)Math.Floor((max - alignmentValue) / step);
+        if (lastIndex < firstIndex)
+        {
+            return alignmentValue >= min && alignmentValue <= max
+                ? new[] { alignmentValue }
+                : Array.Empty<double>();
+        }
+
+        var count = lastIndex - firstIndex + 1;
+        var stride = Math.Max(
+            1,
+            (int)Math.Ceiling(count / (double)MaximumAlignedTickCount));
+        var ticks = new List<double>(Math.Min(count, MaximumAlignedTickCount + 1));
+
+        for (var index = firstIndex; index <= lastIndex; index++)
+        {
+            if (index != 0 && (index - firstIndex) % stride != 0)
+            {
+                continue;
+            }
+
+            var value = alignmentValue + index * step;
+            if (value < min || value > max)
+            {
+                continue;
+            }
+
+            ticks.Add(NormalizeTickValue(value));
+        }
+
+        if (alignmentValue >= min &&
+            alignmentValue <= max &&
+            !ticks.Any(value => Math.Abs(value - alignmentValue) <= step * 1e-9))
+        {
+            ticks.Add(NormalizeTickValue(alignmentValue));
+            ticks.Sort();
+        }
+
+        return ticks.ToArray();
+    }
+
+    private static double NormalizeTickValue(double value) =>
+        Math.Abs(value) < 1e-12 ? 0d : value;
+
+    private static string FormatYAxisTickLabel(double value) =>
+        Math.Abs(value - Math.Round(value)) < 0.0005
+            ? Math.Round(value).ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+            : value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     private MarkerSeries AddSeries(
         Plot plot,

@@ -9,6 +9,157 @@ namespace CanDataAnalyse.App.Tests.Charting;
 public sealed class ChartWorkspaceControllerTests
 {
     [Test]
+    public void TickAlignmentRejectsInvalidValues()
+    {
+        var key = Source("Voltage", "V", new[] { 0d }, new[] { 12.5d }).Key;
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(
+                () => new ChartYAxisTickAlignment(key, double.NaN, 0.5d, true, true));
+            Assert.Throws<ArgumentException>(
+                () => new ChartYAxisTickAlignment(key, 12.5d, double.PositiveInfinity, true, true));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new ChartYAxisTickAlignment(key, 12.5d, 0d, true, true));
+        });
+    }
+
+    [Test]
+    public void RenderSnapshotCarriesTickAlignmentState()
+    {
+        var key = Source("Voltage", "V", new[] { 0d }, new[] { 12.5d }).Key;
+        var alignment = new ChartYAxisTickAlignment(key, 12.5d, 0.5d, true, true);
+
+        var snapshot = new ChartRenderSnapshot(
+            ChartDisplayMode.Overlay,
+            Array.Empty<ChartDisplaySeries>(),
+            Array.Empty<ChartSeriesDiagnostic>(),
+            0,
+            sharedXAxis: false,
+            hasInconsistentUnits: false,
+            yAxisTickAlignments: new Dictionary<ChartSeriesKey, ChartYAxisTickAlignment>
+            {
+                [key] = alignment
+            });
+
+        Assert.That(snapshot.YAxisTickAlignments[key], Is.EqualTo(alignment));
+    }
+
+    [Test]
+    public void TickAlignmentCanChooseReferenceAndParticipants()
+    {
+        var controller = new ChartWorkspaceController();
+        var voltage = Source("Voltage", "V", new[] { 0d, 1d }, new[] { 12d, 13d });
+        var current = Source(
+            "Current",
+            "A",
+            new[] { 0d, 1d },
+            new[] { -1d, 1d },
+            messageId: 0x200,
+            messageName: "CurrentMessage");
+        controller.SetSources(new[] { voltage, current });
+
+        controller.SetYAxisTickReference(voltage.Key);
+        controller.SetYAxisTickAlignment(voltage.Key, 12.5d, 0.5d, true);
+        controller.SetYAxisTickAlignment(current.Key, 0d, 10d, true);
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0d, 1d, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.YAxisTickAlignments[voltage.Key].IsReference, Is.True);
+            Assert.That(snapshot.YAxisTickAlignments[voltage.Key].IsParticipant, Is.True);
+            Assert.That(snapshot.YAxisTickAlignments[current.Key].Value, Is.EqualTo(0d));
+            Assert.That(snapshot.YAxisTickAlignments[current.Key].Step, Is.EqualTo(10d));
+            Assert.That(snapshot.YAxisTickAlignments[current.Key].IsParticipant, Is.True);
+        });
+    }
+
+    [Test]
+    public void TickReferenceSelectionDoesNotParticipateUntilApplied()
+    {
+        var controller = new ChartWorkspaceController();
+        var voltage = Source("Voltage", "V", new[] { 0d, 1d }, new[] { 12d, 13d });
+        controller.SetSources(new[] { voltage });
+
+        controller.SetYAxisTickReference(voltage.Key);
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0d, 1d, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.YAxisTickAlignments[voltage.Key].IsReference, Is.True);
+            Assert.That(snapshot.YAxisTickAlignments[voltage.Key].IsParticipant, Is.False);
+        });
+    }
+
+    [Test]
+    public void TickAlignmentIsOverlayOnly()
+    {
+        var controller = new ChartWorkspaceController();
+        var voltage = Source("Voltage", "V", new[] { 0d, 1d }, new[] { 12d, 13d });
+        controller.SetSources(new[] { voltage });
+
+        controller.SetYAxisTickReference(voltage.Key);
+        controller.SetYAxisTickAlignment(voltage.Key, 12.5d, 0.5d, true);
+        controller.SetMode(ChartDisplayMode.StackedSignals);
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0d, 1d, 800));
+
+        Assert.That(snapshot.YAxisTickAlignments, Is.Empty);
+    }
+
+    [Test]
+    public void ResetAllYAxisRangesClearsTickAlignment()
+    {
+        var controller = new ChartWorkspaceController();
+        var voltage = Source("Voltage", "V", new[] { 0d, 1d }, new[] { 12d, 13d });
+        controller.SetSources(new[] { voltage });
+
+        controller.SetYAxisTickReference(voltage.Key);
+        controller.SetYAxisTickAlignment(voltage.Key, 12.5d, 0.5d, true);
+        controller.ResetAllYAxisRanges();
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0d, 1d, 800));
+
+        Assert.That(snapshot.YAxisTickAlignments.Values.Any(item => item.IsParticipant), Is.False);
+    }
+
+    [Test]
+    public void PreservedMouseYRangeRemovesSignalFromTickAlignment()
+    {
+        var controller = new ChartWorkspaceController();
+        var voltage = Source("Voltage", "V", new[] { 0d, 1d }, new[] { 12d, 13d });
+        controller.SetSources(new[] { voltage });
+
+        controller.SetYAxisTickReference(voltage.Key);
+        controller.SetYAxisTickAlignment(voltage.Key, 12.5d, 0.5d, true);
+        controller.ApplyPreservedYAxisRanges(new Dictionary<ChartPlotKey, CoordinateRange>
+        {
+            [ChartPlotKey.ForSeries(voltage.Key)] = new(10d, 20d)
+        });
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0d, 1d, 800));
+
+        Assert.That(snapshot.YAxisTickAlignments[voltage.Key].IsParticipant, Is.False);
+    }
+
+    [Test]
+    public void FitYAxisToViewportRemovesVisibleSignalFromTickAlignment()
+    {
+        var controller = new ChartWorkspaceController();
+        var voltage = Source("Voltage", "V", new[] { 0d, 1d, 2d }, new[] { 10d, 12.5d, 20d });
+        controller.SetSources(new[] { voltage });
+
+        controller.SetYAxisTickReference(voltage.Key);
+        controller.SetYAxisTickAlignment(voltage.Key, 12.5d, 0.5d, true);
+        controller.FitYAxisToViewport(new ChartWorkspaceViewport(0d, 2d, 800));
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0d, 2d, 800));
+
+        Assert.That(snapshot.YAxisTickAlignments[voltage.Key].IsParticipant, Is.False);
+    }
+
+    [Test]
     public void OverlaySnapshotUsesOnePlotAndReportsInconsistentUnits()
     {
         var controller = new ChartWorkspaceController();
