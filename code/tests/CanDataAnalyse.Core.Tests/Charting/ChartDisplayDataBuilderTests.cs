@@ -289,7 +289,8 @@ public sealed class ChartDisplayDataBuilderTests
             Assert.That(result.Series[0].LineTimes.Count, Is.EqualTo(4));
             Assert.That(result.Series[0].LineTimes[0], Is.EqualTo(0d));
             Assert.That(result.Series[0].LineTimes[1], Is.EqualTo(2d));
-            Assert.That(double.IsNaN(result.Series[0].LineTimes[2]), Is.True);
+            Assert.That(result.Series[0].LineTimes[2], Is.EqualTo(2d));
+            Assert.That(result.Series[0].LineTimes.All(double.IsFinite), Is.True);
             Assert.That(result.Series[0].LineTimes[3], Is.EqualTo(3d));
             Assert.That(result.Series[0].LineValues[0], Is.EqualTo(10d));
             Assert.That(result.Series[0].LineValues[1], Is.EqualTo(10d));
@@ -312,9 +313,9 @@ public sealed class ChartDisplayDataBuilderTests
             new ChartViewport(0, 102, 1));
 
         var series = result.Series.Single();
-        var breakIndex = series.LineTimes
-            .Select((time, index) => (time, index))
-            .Single(item => double.IsNaN(item.time))
+        var breakIndex = series.LineValues
+            .Select((value, index) => (value, index))
+            .Single(item => double.IsNaN(item.value))
             .index;
 
         Assert.Multiple(() =>

@@ -57,6 +57,63 @@ public sealed class CsvPreviewParserTests
     }
 
     [Test]
+    public void ParseFileSkipsBlankRowsLikeTemplateMatching()
+    {
+        var path = WriteUtf8Csv(
+            "Time,ID,DLC,Data" + Environment.NewLine +
+            Environment.NewLine +
+            "0,0x241,1,11");
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(Timestamp: 1, CanId: 2, Dlc: 3, Data: 4),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber
+        };
+
+        var match = new CsvTemplateMatchValidator().Validate(path, template);
+        var preview = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(match.Status, Is.EqualTo(CsvTemplateMatchStatus.Passed));
+            Assert.That(preview.AttemptedRowCount, Is.EqualTo(1));
+            Assert.That(preview.SuccessCount, Is.EqualTo(1));
+            Assert.That(preview.FailureCount, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void ParseFileTreatsValidRemoteFramesAsParsedInsteadOfFailures()
+    {
+        var path = WriteUtf8Csv(
+            "Time,ID,Kind,DLC,Data" + Environment.NewLine +
+            "0,0x241,remote,0," + Environment.NewLine +
+            "1,0x241,data,1,11");
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(
+                Timestamp: 1,
+                CanId: 2,
+                Dlc: 4,
+                Data: 5,
+                FrameKind: 3),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber
+        };
+
+        var match = new CsvTemplateMatchValidator().Validate(path, template);
+        var preview = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(match.Status, Is.EqualTo(CsvTemplateMatchStatus.Passed));
+            Assert.That(preview.SuccessCount, Is.EqualTo(2));
+            Assert.That(preview.FailureCount, Is.Zero);
+            Assert.That(preview.Rows, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
     public void ParseFileReportsDlcDataLengthMismatch()
     {
         var path = WriteUtf8Csv(

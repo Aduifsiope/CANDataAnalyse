@@ -61,7 +61,7 @@ public sealed class ChartSampleIntegrationTests
             Assert.That(displayedSpeed.RealValues, Is.EqualTo(new[] { 0, 12.3, 25.5, 40, 20 }));
             Assert.That(
                 displayedSpeed.LineTimes,
-                Is.EqualTo(new[] { 0, 0.5, 1, 3, double.NaN, 4, 5 }));
+                Is.EqualTo(new[] { 0, 0.5, 1, 3, 3, 4, 5 }));
             Assert.That(
                 displayedSpeed.LineValues,
                 Is.EqualTo(new[]

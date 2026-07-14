@@ -218,9 +218,13 @@ public sealed class ChartDisplayDataBuilder
                     values,
                     previousIndex + 1,
                     gap.Value.PreviousIndex);
-                lineTimes.Add(timestamps[gap.Value.PreviousIndex] + MaximumHoldSeconds);
+                var holdEndTime =
+                    timestamps[gap.Value.PreviousIndex] + MaximumHoldSeconds;
+                lineTimes.Add(holdEndTime);
                 lineValues.Add(values[gap.Value.PreviousIndex]);
-                lineTimes.Add(double.NaN);
+                // SignalXY binary-searches X values while zooming, so the
+                // separator must preserve finite, monotonic X coordinates.
+                lineTimes.Add(holdEndTime);
                 lineValues.Add(double.NaN);
                 lineTimes.Add(timestamps[gap.Value.NextIndex]);
                 lineValues.Add(values[gap.Value.NextIndex]);

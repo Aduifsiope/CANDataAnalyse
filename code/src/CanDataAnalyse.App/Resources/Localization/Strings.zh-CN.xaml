@@ -96,6 +96,12 @@
     <system:String x:Key="Chart.DiagnosticsFormat">未显示 {0} 个异常信号</system:String>
     <system:String x:Key="Chart.Empty">没有可显示的曲线</system:String>
     <system:String x:Key="CsvEditor.Title">CSV 模板编辑器</system:String>
+    <system:String x:Key="CsvEditor.DropReady">释放以选择此 CSV 作为预览样例</system:String>
+    <system:String x:Key="CsvEditor.DropRejectedTitle">无法选择 CSV</system:String>
+    <system:String x:Key="CsvEditor.DropSingleFileRequired">请一次只拖入一个 CSV 文件。</system:String>
+    <system:String x:Key="CsvEditor.DropFolderRejected">不能将文件夹作为 CSV 预览样例。</system:String>
+    <system:String x:Key="CsvEditor.DropFileMissing">CSV 文件不存在或已无法读取。</system:String>
+    <system:String x:Key="CsvEditor.DropCsvOnly">仅支持将一个 CSV 文件拖入模板编辑器。</system:String>
     <system:String x:Key="CsvEditor.New">新建</system:String>
     <system:String x:Key="CsvEditor.Open">打开模板</system:String>
     <system:String x:Key="CsvEditor.CopyBuiltIn">复制内置模板</system:String>
@@ -250,6 +256,9 @@
     <system:String x:Key="CsvFileName.EmptyTitle">文件名为空</system:String>
     <system:String x:Key="Excel.NoData">没有可导出的曲线数据。</system:String>
     <system:String x:Key="Excel.RowLimit">导出行数超过 Excel 单 Sheet 行数上限，请减少信号数量或时间点后重试。</system:String>
+    <system:String x:Key="Excel.ColumnLimit">导出信号数量超过 Excel 单 Sheet 列数上限，请减少信号数量后重试。</system:String>
+    <system:String x:Key="Main.Generate.ToolTip">生成曲线 (Ctrl+G)</system:String>
+    <system:String x:Key="CsvEditor.TimestampValidation.SampleOptional">精确格式已启用；实际时间样例为可选，填写后才会校验。</system:String>
     <system:String x:Key="Excel.Legend">颜色说明：浅绿色=真实采样点；浅灰色=插值点；空白=无可用值</system:String>
     <system:String x:Key="Excel.Time">时间</system:String>
     <system:String x:Key="Excel.MessageName">报文名</system:String>

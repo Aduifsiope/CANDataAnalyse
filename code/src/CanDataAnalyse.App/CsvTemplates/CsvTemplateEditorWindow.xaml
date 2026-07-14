@@ -8,6 +8,11 @@
         MinWidth="1050"
         MinHeight="680"
         WindowStartupLocation="CenterOwner"
+        AllowDrop="True"
+        PreviewDragEnter="CsvEditor_PreviewDragEnter"
+        PreviewDragOver="CsvEditor_PreviewDragOver"
+        PreviewDragLeave="CsvEditor_PreviewDragLeave"
+        Drop="CsvEditor_Drop"
         Background="#E9EEF4">
     <Window.Resources>
         <Style TargetType="Button">
@@ -205,6 +210,7 @@
         </Style>
     </Window.Resources>
 
+    <Grid>
     <DockPanel Margin="12">
         <Border DockPanel.Dock="Top"
                 Background="#F8FAFC"
@@ -826,4 +832,25 @@
             </Border>
         </Grid>
     </DockPanel>
+
+    <Border x:Name="CsvDropOverlay"
+            Visibility="Collapsed"
+            Background="#B80F172A"
+            IsHitTestVisible="False"
+            Panel.ZIndex="10">
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="#FFFFFF"
+                BorderBrush="#93C5FD"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="28,18">
+            <TextBlock x:Name="CsvDropStatusText"
+                       Foreground="#1E3A8A"
+                       FontSize="16"
+                       FontWeight="SemiBold"
+                       TextAlignment="Center" />
+        </Border>
+    </Border>
+    </Grid>
 </Window>

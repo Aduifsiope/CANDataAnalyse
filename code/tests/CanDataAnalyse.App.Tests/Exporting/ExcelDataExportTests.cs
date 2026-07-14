@@ -14,6 +14,25 @@ namespace CanDataAnalyse.App.Tests.Exporting;
 public sealed class ExcelDataExportTests
 {
     [Test]
+    public void ExportRejectsMoreSignalsThanExcelHasColumns()
+    {
+        var exporter = new ExcelDataExporter();
+        var sources = Enumerable.Range(0, ExcelDataExporter.ExcelMaximumDataColumns + 1)
+            .Select(index => Source(
+                $"Signal{index}",
+                string.Empty,
+                new[] { 0d },
+                new[] { (double)index },
+                messageId: (uint)(0x100 + index)))
+            .ToArray();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            exporter.Export(TemporaryXlsxPath(), sources));
+
+        Assert.That(exception!.Message, Does.Contain("Excel"));
+    }
+
+    [Test]
     public void ExportWritesUnionTimelineWithRealAndInterpolatedCells()
     {
         var exporter = new ExcelDataExporter();

@@ -30,7 +30,8 @@ public partial class CsvTemplateEditorWindow : Window
     public CsvTemplateEditorWindow(
         CsvTemplateLibrary? templateLibrary = null,
         CsvTemplate? initialTemplate = null,
-        string? initialTemplatePath = null)
+        string? initialTemplatePath = null,
+        string? initialCsvPath = null)
     {
         InitializeComponent();
         _localization = LocalizationRuntime.IsInitialized
@@ -67,6 +68,7 @@ public partial class CsvTemplateEditorWindow : Window
         LoadTemplate(
             initialTemplate ?? CsvTemplate.CreateCurrentSampleTemplate(),
             initialTemplate is null ? null : initialTemplatePath);
+        SetCsvPath(initialCsvPath);
         if (initialTemplate is null)
         {
             SetStatus("CsvEditor.Status.Loaded", "已加载当前 CSV 内置模板。");
@@ -174,12 +176,27 @@ public partial class CsvTemplateEditorWindow : Window
             return;
         }
 
-        _csvPath = dialog.FileName;
-        CsvPathText.Text = dialog.FileName;
-        ClearPreview();
-        SetStatus(
-            "CsvEditor.Status.CsvSelected",
-            "已选择 CSV，点击“测试解析”开始预览。");
+        TrySelectPreviewCsv([dialog.FileName], showError: true);
+    }
+
+    private void CsvEditor_PreviewDragEnter(object sender, DragEventArgs e) =>
+        UpdateCsvDropOverlay(e);
+
+    private void CsvEditor_PreviewDragOver(object sender, DragEventArgs e) =>
+        UpdateCsvDropOverlay(e);
+
+    private void CsvEditor_PreviewDragLeave(object sender, DragEventArgs e) =>
+        CsvDropOverlay.Visibility = Visibility.Collapsed;
+
+    private void CsvEditor_Drop(object sender, DragEventArgs e)
+    {
+        CsvDropOverlay.Visibility = Visibility.Collapsed;
+        if (!TryGetDroppedFiles(e, out var files))
+        {
+            return;
+        }
+
+        TrySelectPreviewCsv(files, showError: true);
     }
 
     private void Preview_Click(object sender, RoutedEventArgs e)
@@ -255,6 +272,115 @@ public partial class CsvTemplateEditorWindow : Window
                 T("CsvEditor.SaveFailedTitle", "保存模板失败"),
                 exception);
         }
+    }
+
+    private void SetCsvPath(string? csvPath)
+    {
+        _csvPath = string.IsNullOrWhiteSpace(csvPath) ? null : csvPath;
+        if (_csvPath is not null)
+        {
+            CsvPathText.Text = _csvPath;
+        }
+    }
+
+    private void UpdateCsvDropOverlay(DragEventArgs e)
+    {
+        if (!TryGetDroppedFiles(e, out var files))
+        {
+            CsvDropOverlay.Visibility = Visibility.Collapsed;
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        var selection = ValidatePreviewCsvSelection(files);
+        CsvDropStatusText.Text = selection.IsValid
+            ? T("CsvEditor.DropReady", "释放以选择此 CSV 作为预览样例")
+            : selection.ErrorMessage!;
+        CsvDropOverlay.Visibility = Visibility.Visible;
+        e.Effects = selection.IsValid
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private bool TrySelectPreviewCsv(
+        IReadOnlyCollection<string> filePaths,
+        bool showError)
+    {
+        var selection = ValidatePreviewCsvSelection(filePaths);
+        if (!selection.IsValid)
+        {
+            if (showError)
+            {
+                MessageBox.Show(
+                    this,
+                    selection.ErrorMessage!,
+                    T("CsvEditor.DropRejectedTitle", "无法选择 CSV"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+
+            return false;
+        }
+
+        SetCsvPath(selection.FilePath);
+        ClearPreview();
+        SetStatus(
+            "CsvEditor.Status.CsvSelected",
+            "已选择 CSV，点击“测试解析”开始预览。");
+        return true;
+    }
+
+    private PreviewCsvSelection ValidatePreviewCsvSelection(
+        IReadOnlyCollection<string> filePaths)
+    {
+        if (filePaths.Count != 1)
+        {
+            return PreviewCsvSelection.Invalid(T(
+                "CsvEditor.DropSingleFileRequired",
+                "请一次只拖入一个 CSV 文件。"));
+        }
+
+        var filePath = filePaths.Single();
+        if (Directory.Exists(filePath))
+        {
+            return PreviewCsvSelection.Invalid(T(
+                "CsvEditor.DropFolderRejected",
+                "不能将文件夹作为 CSV 预览样例。"));
+        }
+
+        if (!File.Exists(filePath))
+        {
+            return PreviewCsvSelection.Invalid(T(
+                "CsvEditor.DropFileMissing",
+                "CSV 文件不存在或已无法读取。"));
+        }
+
+        if (!string.Equals(
+                Path.GetExtension(filePath),
+                ".csv",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return PreviewCsvSelection.Invalid(T(
+                "CsvEditor.DropCsvOnly",
+                "仅支持将一个 CSV 文件拖入模板编辑器。"));
+        }
+
+        return PreviewCsvSelection.Valid(filePath);
+    }
+
+    private static bool TryGetDroppedFiles(DragEventArgs e, out string[] files)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
+            e.Data.GetData(DataFormats.FileDrop) is string[] droppedFiles)
+        {
+            files = droppedFiles;
+            return true;
+        }
+
+        files = Array.Empty<string>();
+        return false;
     }
 
     private CsvTemplate CreateTemplateFromEditor()
@@ -531,14 +657,25 @@ public partial class CsvTemplateEditorWindow : Window
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(TimestampPatternTextBox.Text) &&
-            string.IsNullOrWhiteSpace(TimestampSampleTextBox.Text))
+        var hasPattern = !string.IsNullOrWhiteSpace(TimestampPatternTextBox.Text);
+        var hasSample = !string.IsNullOrWhiteSpace(TimestampSampleTextBox.Text);
+        if (!hasPattern && !hasSample)
         {
             TimestampValidationText.Foreground =
                 new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
             TimestampValidationText.Text = T(
                 "CsvEditor.TimestampValidation.Auto",
                 "留空时使用内置格式自动识别。");
+            return;
+        }
+
+        if (hasPattern && !hasSample)
+        {
+            TimestampValidationText.Foreground =
+                new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+            TimestampValidationText.Text = T(
+                "CsvEditor.TimestampValidation.SampleOptional",
+                "精确格式已启用；实际时间样例为可选，填写后才会校验。");
             return;
         }
 
@@ -568,6 +705,11 @@ public partial class CsvTemplateEditorWindow : Window
                     "填写时间样例时必须同时填写精确格式。"));
             }
 
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(TimestampSampleTextBox.Text))
+        {
             return;
         }
 
@@ -714,4 +856,13 @@ public partial class CsvTemplateEditorWindow : Window
     }
 
     private sealed record Choice<T>(string Label, T Value);
+
+    private sealed record PreviewCsvSelection(bool IsValid, string? FilePath, string? ErrorMessage)
+    {
+        public static PreviewCsvSelection Valid(string filePath) =>
+            new(true, filePath, null);
+
+        public static PreviewCsvSelection Invalid(string errorMessage) =>
+            new(false, null, errorMessage);
+    }
 }

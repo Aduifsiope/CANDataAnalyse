@@ -4,12 +4,15 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.App.Workspace;
+using CanDataAnalyse.App.Windowing;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Dbc;
@@ -54,10 +57,15 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private bool _isFollowLatestActive = true;
     private GridLength _expandedSignalPanelWidth = new(280);
     private readonly ILocalizationService? _localization;
+    private readonly Size _configuredMinimumWindowSize;
+    private bool _isConstrainingToWorkArea;
 
     public MainWindow()
     {
         InitializeComponent();
+        _configuredMinimumWindowSize = new Size(MinWidth, MinHeight);
+        ContentRendered += MainWindow_ContentRendered;
+        StateChanged += MainWindow_StateChanged;
         _localization = LocalizationRuntime.IsInitialized
             ? LocalizationRuntime.Current
             : null;
@@ -98,6 +106,80 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         RefreshCsvMatchStatus(_controller.CsvTemplateMatch);
         RefreshExportAvailability();
         RefreshFollowAvailability();
+        FollowStatusText.Text = T(
+            "Follow.Status.NotStarted",
+            "实时跟随：未启动");
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.G &&
+            Keyboard.Modifiers == ModifierKeys.Control &&
+            GenerateChartButton.IsEnabled)
+        {
+            GenerateChart_Click(GenerateChartButton, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private void MainWindow_ContentRendered(object? sender, EventArgs e) =>
+        ConstrainToCurrentWorkArea();
+
+    private void MainWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Normal)
+        {
+            Dispatcher.BeginInvoke(ConstrainToCurrentWorkArea);
+        }
+    }
+
+    private void ConstrainToCurrentWorkArea()
+    {
+        if (_isConstrainingToWorkArea || WindowState != WindowState.Normal)
+        {
+            return;
+        }
+
+        var workArea = GetCurrentMonitorWorkArea();
+        if (workArea.Width <= 0 || workArea.Height <= 0)
+        {
+            return;
+        }
+
+        _isConstrainingToWorkArea = true;
+        try
+        {
+            MinWidth = Math.Min(_configuredMinimumWindowSize.Width, workArea.Width);
+            MinHeight = Math.Min(_configuredMinimumWindowSize.Height, workArea.Height);
+            MaxWidth = workArea.Width;
+            MaxHeight = workArea.Height;
+
+            var width = ActualWidth > 0 ? ActualWidth : Width;
+            var height = ActualHeight > 0 ? ActualHeight : Height;
+            var bounds = WindowWorkAreaBounds.Clamp(
+                new Rect(Left, Top, width, height),
+                workArea);
+            Width = bounds.Width;
+            Height = bounds.Height;
+            Left = bounds.Left;
+            Top = bounds.Top;
+        }
+        finally
+        {
+            _isConstrainingToWorkArea = false;
+        }
+    }
+
+    private Rect GetCurrentMonitorWorkArea()
+    {
+        var fallbackWorkArea = SystemParameters.WorkArea;
+        var source = PresentationSource.FromVisual(this);
+        var transformFromDevice = source?.CompositionTarget?.TransformFromDevice
+            ?? Matrix.Identity;
+        return WindowMonitorWorkArea.GetForWindow(
+            new WindowInteropHelper(this).Handle,
+            transformFromDevice,
+            fallbackWorkArea);
     }
 
     private async void OpenDbc_Click(object sender, RoutedEventArgs e)
@@ -145,7 +227,10 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         new(
             _templateLibrary,
             useCurrentTemplate ? _controller.CsvTemplate : null,
-            useCurrentTemplate ? _controller.CsvTemplatePath : null);
+            useCurrentTemplate ? _controller.CsvTemplatePath : null,
+            useCurrentTemplate && _controller.RequiresCsvTemplateMatch
+                ? _controller.LogPath
+                : null);
 
     private void OpenCsvTemplateEditor(bool useCurrentTemplate)
     {

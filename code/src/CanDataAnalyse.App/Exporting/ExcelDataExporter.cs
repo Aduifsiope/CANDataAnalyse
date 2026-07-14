@@ -11,6 +11,7 @@ namespace CanDataAnalyse.App.Exporting;
 public sealed class ExcelDataExporter
 {
     public const int ExcelSingleSheetRowLimit = 1_048_576;
+    public const int ExcelMaximumDataColumns = 16_383;
     private const double MaximumHoldSeconds = 2d;
     private readonly int _maxSheetRows;
     private readonly ILocalizationService? _localization;
@@ -41,19 +42,19 @@ public sealed class ExcelDataExporter
                 T("Excel.NoData", "没有可导出的曲线数据。"));
         }
 
+        if (exportSources.Length > ExcelMaximumDataColumns)
+        {
+            throw new InvalidOperationException(
+                T(
+                    "Excel.ColumnLimit",
+                    "导出信号数量超过 Excel 单 Sheet 列数上限，请减少信号数量后重试。"));
+        }
+
         var timeline = BuildTimeline(exportSources);
         if (timeline.Count == 0)
         {
             throw new InvalidOperationException(
                 T("Excel.NoData", "没有可导出的曲线数据。"));
-        }
-
-        if (timeline.Count + 2 > _maxSheetRows)
-        {
-            throw new InvalidOperationException(
-                T(
-                    "Excel.RowLimit",
-                    "导出行数超过 Excel 单 Sheet 行数上限，请减少信号数量或时间点后重试。"));
         }
 
         var directory = Path.GetDirectoryName(path);
@@ -73,11 +74,17 @@ public sealed class ExcelDataExporter
         WriteEntry(archive, "xl/workbook.xml", WorkbookXml());
         WriteEntry(archive, "xl/_rels/workbook.xml.rels", WorkbookRelationshipsXml());
         WriteEntry(archive, "xl/styles.xml", StylesXml());
-        WriteEntry(archive, "xl/worksheets/sheet1.xml", DataSheetXml(exportSources, timeline));
-        WriteEntry(archive, "xl/worksheets/sheet2.xml", DescriptionSheetXml(exportSources));
+        WriteEntry(
+            archive,
+            "xl/worksheets/sheet1.xml",
+            writer => WriteDataSheetXml(writer, exportSources, timeline));
+        WriteEntry(
+            archive,
+            "xl/worksheets/sheet2.xml",
+            writer => WriteDescriptionSheetXml(writer, exportSources));
     }
 
-    private static IReadOnlyList<double> BuildTimeline(IReadOnlyList<ChartSeriesSource> sources)
+    private IReadOnlyList<double> BuildTimeline(IReadOnlyList<ChartSeriesSource> sources)
     {
         var timeline = new SortedSet<double>();
         foreach (var source in sources)
@@ -86,7 +93,13 @@ public sealed class ExcelDataExporter
             {
                 if (double.IsFinite(timestamp))
                 {
-                    timeline.Add(timestamp);
+                    if (timeline.Add(timestamp) && timeline.Count + 2 > _maxSheetRows)
+                    {
+                        throw new InvalidOperationException(
+                            T(
+                                "Excel.RowLimit",
+                                "导出行数超过 Excel 单 Sheet 行数上限，请减少信号数量或时间点后重试。"));
+                    }
                 }
             }
         }
@@ -94,40 +107,42 @@ public sealed class ExcelDataExporter
         return timeline.ToArray();
     }
 
-    private string DataSheetXml(
+    private void WriteDataSheetXml(
+        TextWriter writer,
         IReadOnlyList<ChartSeriesSource> sources,
         IReadOnlyList<double> timeline)
     {
-        var builder = new StringBuilder();
-        builder.Append(XmlHeader());
-        builder.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
-        builder.Append("<row r=\"1\">");
+        writer.Write(XmlHeader());
+        writer.Write("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+        writer.Write("<row r=\"1\">");
         AppendInlineStringCell(
-            builder,
+            writer,
             "A1",
             T(
                 "Excel.Legend",
                 "颜色说明：浅绿色=真实采样点；浅灰色=插值点；空白=无可用值"));
-        builder.Append("</row>");
-        builder.Append("<row r=\"2\">");
-        AppendInlineStringCell(builder, "A2", T("Excel.Time", "时间"));
+        writer.Write("</row>");
+        writer.Write("<row r=\"2\">");
+        AppendInlineStringCell(writer, "A2", T("Excel.Time", "时间"));
         for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
         {
             AppendInlineStringCell(
-                builder,
+                writer,
                 CellReference(sourceIndex + 2, 2),
                 sources[sourceIndex].Series.Signal.SignalName);
         }
 
-        builder.Append("</row>");
+        writer.Write("</row>");
 
         for (var rowIndex = 0; rowIndex < timeline.Count; rowIndex++)
         {
             var excelRow = rowIndex + 3;
             var timestamp = timeline[rowIndex];
-            builder.Append(CultureInfo.InvariantCulture, $"<row r=\"{excelRow}\">");
+            writer.Write(string.Create(
+                CultureInfo.InvariantCulture,
+                $"<row r=\"{excelRow}\">"));
             AppendInlineStringCell(
-                builder,
+                writer,
                 CellReference(1, excelRow),
                 ChartTimeFormatter.Format(timestamp));
 
@@ -141,50 +156,51 @@ public sealed class ExcelDataExporter
                 }
 
                 AppendNumberCell(
-                    builder,
+                    writer,
                     CellReference(sourceIndex + 2, excelRow),
                     value.Value.Value,
                     value.Value.IsRealSample ? 1 : 2);
             }
 
-            builder.Append("</row>");
+            writer.Write("</row>");
         }
 
-        builder.Append("</sheetData></worksheet>");
-        return builder.ToString();
+        writer.Write("</sheetData></worksheet>");
     }
 
-    private string DescriptionSheetXml(IReadOnlyList<ChartSeriesSource> sources)
+    private void WriteDescriptionSheetXml(
+        TextWriter writer,
+        IReadOnlyList<ChartSeriesSource> sources)
     {
-        var builder = new StringBuilder();
-        builder.Append(XmlHeader());
-        builder.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
-        builder.Append("<row r=\"1\">");
-        AppendInlineStringCell(builder, "A1", T("Excel.MessageName", "报文名"));
-        AppendInlineStringCell(builder, "B1", "CAN ID");
-        AppendInlineStringCell(builder, "C1", T("Excel.FrameFormat", "帧格式"));
-        AppendInlineStringCell(builder, "D1", T("Excel.SignalName", "信号名"));
-        AppendInlineStringCell(builder, "E1", T("Excel.Unit", "单位"));
-        builder.Append("</row>");
+        writer.Write(XmlHeader());
+        writer.Write("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+        writer.Write("<row r=\"1\">");
+        AppendInlineStringCell(writer, "A1", T("Excel.MessageName", "报文名"));
+        AppendInlineStringCell(writer, "B1", "CAN ID");
+        AppendInlineStringCell(writer, "C1", T("Excel.FrameFormat", "帧格式"));
+        AppendInlineStringCell(writer, "D1", T("Excel.SignalName", "信号名"));
+        AppendInlineStringCell(writer, "E1", T("Excel.Unit", "单位"));
+        writer.Write("</row>");
 
         for (var index = 0; index < sources.Count; index++)
         {
             var row = index + 2;
             var signal = sources[index].Series.Signal;
-            builder.Append(CultureInfo.InvariantCulture, $"<row r=\"{row}\">");
-            AppendInlineStringCell(builder, CellReference(1, row), signal.MessageName);
+            writer.Write(string.Create(
+                CultureInfo.InvariantCulture,
+                $"<row r=\"{row}\">"));
+            AppendInlineStringCell(writer, CellReference(1, row), signal.MessageName);
             AppendInlineStringCell(
-                builder,
+                writer,
                 CellReference(2, row),
                 string.Create(CultureInfo.InvariantCulture, $"0x{signal.MessageId:X}"));
-            AppendInlineStringCell(builder, CellReference(3, row), FormatFrame(signal.MessageFormat));
-            AppendInlineStringCell(builder, CellReference(4, row), signal.SignalName);
-            AppendInlineStringCell(builder, CellReference(5, row), signal.Unit);
-            builder.Append("</row>");
+            AppendInlineStringCell(writer, CellReference(3, row), FormatFrame(signal.MessageFormat));
+            AppendInlineStringCell(writer, CellReference(4, row), signal.SignalName);
+            AppendInlineStringCell(writer, CellReference(5, row), signal.Unit);
+            writer.Write("</row>");
         }
 
-        builder.Append("</sheetData></worksheet>");
-        return builder.ToString();
+        writer.Write("</sheetData></worksheet>");
     }
 
     private static ExportCellValue? GetExportValue(
@@ -231,24 +247,26 @@ public sealed class ExcelDataExporter
     }
 
     private static void AppendInlineStringCell(
-        StringBuilder builder,
+        TextWriter writer,
         string reference,
         string value)
     {
-        builder.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\" t=\"inlineStr\"><is><t>");
-        builder.Append(EscapeXml(value));
-        builder.Append("</t></is></c>");
+        writer.Write(string.Create(
+            CultureInfo.InvariantCulture,
+            $"<c r=\"{reference}\" t=\"inlineStr\"><is><t>"));
+        writer.Write(EscapeXml(value));
+        writer.Write("</t></is></c>");
     }
 
     private static void AppendNumberCell(
-        StringBuilder builder,
+        TextWriter writer,
         string reference,
         double value,
         int styleIndex)
     {
-        builder.Append(
+        writer.Write(string.Create(
             CultureInfo.InvariantCulture,
-            $"<c r=\"{reference}\" s=\"{styleIndex}\"><v>{value.ToString("G17", CultureInfo.InvariantCulture)}</v></c>");
+            $"<c r=\"{reference}\" s=\"{styleIndex}\"><v>{value.ToString("G17", CultureInfo.InvariantCulture)}</v></c>"));
     }
 
     private static string CellReference(int column, int row) =>
@@ -282,13 +300,19 @@ public sealed class ExcelDataExporter
         ZipArchive archive,
         string name,
         string content)
+        => WriteEntry(archive, name, writer => writer.Write(content));
+
+    private static void WriteEntry(
+        ZipArchive archive,
+        string name,
+        Action<TextWriter> writeContent)
     {
         var entry = archive.CreateEntry(name, CompressionLevel.Fastest);
         using var stream = entry.Open();
         using var writer = new StreamWriter(
             stream,
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        writer.Write(content);
+        writeContent(writer);
     }
 
     private static string XmlHeader() =>

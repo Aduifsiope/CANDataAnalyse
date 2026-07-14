@@ -10,6 +10,7 @@
         Width="1440"
         MinWidth="980"
         WindowStartupLocation="CenterScreen"
+        PreviewKeyDown="MainWindow_PreviewKeyDown"
         AllowDrop="True"
         PreviewDragEnter="MainWindow_PreviewDragEnter"
         PreviewDragOver="MainWindow_PreviewDragOver"
@@ -18,6 +19,45 @@
         Background="#F4F6F8">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <Style x:Key="PrimaryCommandButtonStyle"
+               TargetType="{x:Type Button}">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#2563EB" />
+            <Setter Property="BorderBrush" Value="#1D4ED8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="18,6" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#1D4ED8" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#1E40AF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#1E40AF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.48" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <HierarchicalDataTemplate DataType="{x:Type workspace:SignalTreeMessageItem}"
                                   ItemsSource="{Binding Signals}">
             <Border Padding="3,1">
@@ -103,8 +143,8 @@
                 <Separator />
                 <Button x:Name="GenerateChartButton"
                         Content="{DynamicResource Main.Generate}"
-                        Padding="12,4"
-                        FontWeight="SemiBold"
+                        Style="{StaticResource PrimaryCommandButtonStyle}"
+                        ToolTip="{DynamicResource Main.Generate.ToolTip}"
                         Click="GenerateChart_Click" />
                 <Button x:Name="CancelGenerationButton"
                         Content="{DynamicResource Common.Cancel}"
@@ -322,7 +362,10 @@
                     Visibility="Collapsed">
                 <Button x:Name="ExpandSignalPanelButton"
                         Content="›"
-                        FontSize="18"
+                        Width="34"
+                        Height="34"
+                        Padding="0"
+                        FontSize="20"
                         FontWeight="SemiBold"
                         ToolTip="{DynamicResource SignalPanel.Expand}"
                         Click="ExpandSignalPanel_Click" />
@@ -358,7 +401,11 @@
                         <Button x:Name="CollapseSignalPanelButton"
                                 Grid.Column="2"
                                 Content="‹"
-                                Width="24"
+                                Width="36"
+                                Height="34"
+                                Padding="0"
+                                FontSize="20"
+                                FontWeight="SemiBold"
                                 Margin="8,0,0,0"
                                 ToolTip="{DynamicResource SignalPanel.Collapse}"
                                 Click="CollapseSignalPanel_Click" />

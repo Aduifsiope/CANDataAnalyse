@@ -20,19 +20,22 @@ public sealed class CsvPreviewParser
         var rows = new List<CsvPreviewRow>();
         var failures = new List<CsvPreviewFailure>();
         var attempted = 0;
+        var successful = 0;
         var failed = 0;
         double? firstTimestampSeconds = null;
 
-        using var reader = new StreamReader(
-            filePath,
-            CsvFrameRowParser.ResolveEncoding(template.Encoding),
-            detectEncodingFromByteOrderMarks: true);
+        using var reader = CsvTemplateFileReader.Open(filePath, template.Encoding);
         var sourceLineNumber = SkipHeaders(reader, template.HeaderRowCount);
 
         string? line;
         while (attempted < rowLimit && (line = reader.ReadLine()) is not null)
         {
             sourceLineNumber++;
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
             attempted++;
 
             try
@@ -40,10 +43,10 @@ public sealed class CsvPreviewParser
                 var parsed = CsvFrameRowParser.Parse(line, template);
                 if (parsed.Kind != CanFrameKind.Data)
                 {
-                    throw new CsvRowParseException(
-                        "帧类型",
-                        parsed.Kind.ToString(),
-                        "当前预览只显示数据帧。");
+                    // Remote and error frames validate the template too, but
+                    // the preview table intentionally contains data frames only.
+                    successful++;
+                    continue;
                 }
 
                 firstTimestampSeconds ??= parsed.TimestampSeconds;
@@ -57,6 +60,7 @@ public sealed class CsvPreviewParser
                     frame,
                     parsed.Channel,
                     parsed.Direction));
+                successful++;
             }
             catch (CsvRowParseException exception)
             {
@@ -82,7 +86,7 @@ public sealed class CsvPreviewParser
             }
         }
 
-        return new CsvPreviewResult(attempted, rows.Count, failed, rows, failures);
+        return new CsvPreviewResult(attempted, successful, failed, rows, failures);
     }
 
     private static int SkipHeaders(StreamReader reader, int headerRowCount)

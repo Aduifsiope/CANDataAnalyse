@@ -96,6 +96,12 @@
     <system:String x:Key="Chart.DiagnosticsFormat">{0} invalid signals are not displayed</system:String>
     <system:String x:Key="Chart.Empty">No curves to display</system:String>
     <system:String x:Key="CsvEditor.Title">CSV Template Editor</system:String>
+    <system:String x:Key="CsvEditor.DropReady">Release to use this CSV as the preview sample</system:String>
+    <system:String x:Key="CsvEditor.DropRejectedTitle">Cannot Select CSV</system:String>
+    <system:String x:Key="CsvEditor.DropSingleFileRequired">Drop exactly one CSV file at a time.</system:String>
+    <system:String x:Key="CsvEditor.DropFolderRejected">A folder cannot be used as a CSV preview sample.</system:String>
+    <system:String x:Key="CsvEditor.DropFileMissing">The CSV file no longer exists or cannot be read.</system:String>
+    <system:String x:Key="CsvEditor.DropCsvOnly">Only one CSV file can be dropped onto the template editor.</system:String>
     <system:String x:Key="CsvEditor.New">New</system:String>
     <system:String x:Key="CsvEditor.Open">Open Template</system:String>
     <system:String x:Key="CsvEditor.CopyBuiltIn">Copy Built-in Template</system:String>
@@ -250,6 +256,9 @@
     <system:String x:Key="CsvFileName.EmptyTitle">File Name Is Empty</system:String>
     <system:String x:Key="Excel.NoData">There is no curve data to export.</system:String>
     <system:String x:Key="Excel.RowLimit">The export exceeds the Excel single-sheet row limit. Reduce signals or time points and try again.</system:String>
+    <system:String x:Key="Excel.ColumnLimit">The export exceeds the Excel single-sheet column limit. Reduce signals and try again.</system:String>
+    <system:String x:Key="Main.Generate.ToolTip">Generate chart (Ctrl+G)</system:String>
+    <system:String x:Key="CsvEditor.TimestampValidation.SampleOptional">An exact format is enabled. The timestamp sample is optional and is validated only when provided.</system:String>
     <system:String x:Key="Excel.Legend">Color legend: light green = real samples; light gray = interpolated values; blank = unavailable</system:String>
     <system:String x:Key="Excel.Time">Time</system:String>
     <system:String x:Key="Excel.MessageName">Message Name</system:String>

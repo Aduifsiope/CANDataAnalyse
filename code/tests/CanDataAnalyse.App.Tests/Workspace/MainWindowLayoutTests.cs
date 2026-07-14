@@ -46,6 +46,15 @@ public sealed class MainWindowLayoutTests
             Assert.That(
                 (string?)buttons["EditCsvTemplateButton"].Attribute("Click"),
                 Is.EqualTo("EditCsvTemplate_Click"));
+            Assert.That(
+                (string?)buttons["GenerateChartButton"].Attribute("Style"),
+                Is.EqualTo("{StaticResource PrimaryCommandButtonStyle}"));
+            Assert.That(
+                (string?)buttons["GenerateChartButton"].Attribute("ToolTip"),
+                Is.EqualTo("{DynamicResource Main.Generate.ToolTip}"));
+            Assert.That(
+                (string?)document.Root?.Attribute("PreviewKeyDown"),
+                Is.EqualTo("MainWindow_PreviewKeyDown"));
         });
     }
 
@@ -304,16 +313,20 @@ public sealed class MainWindowLayoutTests
     {
         var window = new MainWindow();
         var headerGrid = GetField<Grid>(window, "SignalPanelHeaderGrid");
+        var collapseButton = GetField<Button>(window, "CollapseSignalPanelButton");
 
         Assert.Multiple(() =>
         {
             Assert.That(GetField<CheckBox>(window, "OnlySelectedSignalsCheckBox"), Is.Not.Null);
             Assert.That(GetField<Button>(window, "ClearSignalSearchButton"), Is.Not.Null);
-            Assert.That(GetField<Button>(window, "CollapseSignalPanelButton"), Is.Not.Null);
+            Assert.That(collapseButton, Is.Not.Null);
             Assert.That(GetField<Button>(window, "ExpandSignalPanelButton"), Is.Not.Null);
             Assert.That(headerGrid.ColumnDefinitions, Has.Count.EqualTo(3));
             Assert.That(Grid.GetColumn(GetField<TextBlock>(window, "SelectedSignalCountText")), Is.EqualTo(1));
-            Assert.That(Grid.GetColumn(GetField<Button>(window, "CollapseSignalPanelButton")), Is.EqualTo(2));
+            Assert.That(Grid.GetColumn(collapseButton), Is.EqualTo(2));
+            Assert.That(collapseButton.Width, Is.GreaterThanOrEqualTo(34));
+            Assert.That(collapseButton.Height, Is.GreaterThanOrEqualTo(32));
+            Assert.That(collapseButton.FontSize, Is.GreaterThanOrEqualTo(16));
             Assert.That(GetField<Border>(window, "SignalPanelContent").Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(GetField<Border>(window, "SignalPanelCollapsedRail").Visibility, Is.EqualTo(Visibility.Collapsed));
         });
@@ -885,6 +898,62 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void MainWindowResolvesBoundsFromItsCurrentMonitor()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(),
+            "code",
+            "src",
+            "CanDataAnalyse.App",
+            "MainWindow.xaml.cs"));
+
+        Assert.That(source, Does.Contain("WindowMonitorWorkArea.GetForWindow"));
+    }
+
+    [Test]
+    public void BottomCsvTemplateEditorUsesTheMatchedCsvForPreview()
+    {
+        var window = new MainWindow();
+        var controller = GetValue<MainWorkspaceController>(window, "_controller");
+        controller.SetLog("matched-log.csv", null, null);
+        var revision = controller.WorkspaceRevision;
+        controller.BeginCsvTemplateDiscovery();
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Name = "Automatically matched"
+        };
+        var candidate = new CsvTemplateCandidateResult(
+            "auto.cantemplate",
+            template.Name,
+            template,
+            true,
+            CsvTemplateMatchResult.Passed(
+                10,
+                10,
+                Array.Empty<CsvTemplateMatchIssue>()),
+            null);
+        controller.ApplyCsvTemplateDiscoveryResult(
+            new CsvTemplateDiscoveryResult(
+                CsvTemplateDiscoveryStatus.Matched,
+                candidate,
+                Array.Empty<CsvTemplateCandidateResult>(),
+                [candidate]),
+            revision);
+
+        var editor = CreateCsvTemplateEditor(window, useCurrentTemplate: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                GetField<TextBlock>(editor, "CsvPathText").Text,
+                Is.EqualTo("matched-log.csv"));
+            Assert.That(
+                GetValue<string?>(editor, "_csvPath"),
+                Is.EqualTo("matched-log.csv"));
+        });
+    }
+
+    [Test]
     public void BottomCsvTemplateEditorLoadsManuallySelectedTemplate()
     {
         var window = new MainWindow();
@@ -1146,6 +1215,80 @@ public sealed class MainWindowLayoutTests
             Assert.That(
                 template.EffectiveFrameTextMappings.RemoteFrameAliases,
                 Is.EqualTo(new[] { "remote", "rtr" }));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorAcceptsOneCsvPreviewSampleAndRejectsOtherDrops()
+    {
+        var window = new CsvTemplateEditorWindow();
+        var csv = WriteTempFile("preview.csv");
+        var text = WriteTempFile("preview.txt");
+        var method = typeof(CsvTemplateEditorWindow).GetMethod(
+            "TrySelectPreviewCsv",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+
+        Assert.That(method, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                method!.Invoke(window, [new[] { csv }, false]),
+                Is.EqualTo(true));
+            Assert.That(GetValue<string?>(window, "_csvPath"), Is.EqualTo(csv));
+            Assert.That(
+                method.Invoke(window, [new[] { csv, text }, false]),
+                Is.EqualTo(false));
+            Assert.That(
+                method.Invoke(window, [new[] { text }, false]),
+                Is.EqualTo(false));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorExposesAnIndependentCsvDropTarget()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var document = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(),
+            "code",
+            "src",
+            "CanDataAnalyse.App",
+            "CsvTemplates",
+            "CsvTemplateEditorWindow.xaml"));
+        var namedElements = document.Descendants()
+            .Where(element => element.Attribute(x + "Name") is not null)
+            .ToDictionary(element => (string)element.Attribute(x + "Name")!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)document.Root?.Attribute("AllowDrop"), Is.EqualTo("True"));
+            Assert.That((string?)document.Root?.Attribute("Drop"), Is.EqualTo("CsvEditor_Drop"));
+            Assert.That(namedElements, Does.ContainKey("CsvDropOverlay"));
+            Assert.That(namedElements, Does.ContainKey("CsvDropStatusText"));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorAllowsTestingAnExactPatternWithoutAnOptionalSample()
+    {
+        var window = new CsvTemplateEditorWindow();
+        GetField<RadioButton>(window, "DateTimeRadioButton").IsChecked = true;
+        GetField<TextBox>(window, "TimestampPatternTextBox").Text =
+            "'['yyyy-MM-dd HH:mm:ss.fff']'";
+        GetField<TextBox>(window, "TimestampSampleTextBox").Text = string.Empty;
+
+        var result = (CsvTemplate)typeof(CsvTemplateEditorWindow)
+            .GetMethod(
+                "CreateTemplateFromEditor",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, null)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.TimestampPattern, Is.EqualTo("'['yyyy-MM-dd HH:mm:ss.fff']'"));
+            Assert.That(
+                GetField<TextBlock>(window, "TimestampValidationText").Text,
+                Does.Not.Contain("不匹配"));
         });
     }
 

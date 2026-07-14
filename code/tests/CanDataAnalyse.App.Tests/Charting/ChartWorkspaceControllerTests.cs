@@ -404,6 +404,33 @@ public sealed class ChartWorkspaceControllerTests
     }
 
     [Test]
+    public void SnapshotKeepsLongGapBrokenAcrossViewportChanges()
+    {
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(
+                "Intermittent",
+                "V",
+                new[] { 0d, 1d, 10d, 11d },
+                new[] { 10d, 11d, 20d, 21d })
+        });
+
+        var wide = controller.BuildSnapshot(new ChartWorkspaceViewport(0d, 11d, 800));
+        var zoomed = controller.BuildSnapshot(new ChartWorkspaceViewport(2d, 9d, 800));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(wide.Series.Single().LineValues.Any(double.IsNaN), Is.True);
+            Assert.That(zoomed.Series.Single().LineValues.Any(double.IsNaN), Is.True);
+            Assert.That(wide.Series.Single().LineTimes.All(double.IsFinite), Is.True);
+            Assert.That(zoomed.Series.Single().LineTimes.All(double.IsFinite), Is.True);
+            Assert.That(IsNonDecreasing(wide.Series.Single().LineTimes), Is.True);
+            Assert.That(IsNonDecreasing(zoomed.Series.Single().LineTimes), Is.True);
+        });
+    }
+
+    [Test]
     public void LatestSamplesUseLatestVisibleRealPoint()
     {
         var controller = new ChartWorkspaceController();
@@ -851,5 +878,18 @@ public sealed class ChartWorkspaceControllerTests
 
         return new ChartSeriesSource(
             new SignalTimeSeries(selected, timestamps, values));
+    }
+
+    private static bool IsNonDecreasing(IReadOnlyList<double> values)
+    {
+        for (var index = 1; index < values.Count; index++)
+        {
+            if (values[index] < values[index - 1])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
