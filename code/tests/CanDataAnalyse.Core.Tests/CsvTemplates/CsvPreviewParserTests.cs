@@ -23,11 +23,13 @@ public sealed class CsvPreviewParserTests
         {
             Assert.That(result.SuccessCount, Is.EqualTo(2));
             Assert.That(result.FailureCount, Is.Zero);
-            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.Zero);
+            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.GreaterThan(1_500_000_000));
             Assert.That(result.Rows[0].Direction, Is.EqualTo("接,收"));
             Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(0x241));
             Assert.That(result.Rows[0].Frame.Data, Is.EqualTo(new byte[] { 0x48, 0x03 }));
-            Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(0.1).Within(0.000001));
+            Assert.That(
+                result.Rows[1].Frame.TimestampSeconds - result.Rows[0].Frame.TimestampSeconds,
+                Is.EqualTo(0.1).Within(0.000001));
             Assert.That(result.Rows[1].Frame.Format, Is.EqualTo(CanFrameFormat.Extended));
         });
     }
@@ -201,8 +203,10 @@ public sealed class CsvPreviewParserTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.Zero);
-            Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(0.25).Within(0.000001));
+            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.GreaterThan(1_500_000_000));
+            Assert.That(
+                result.Rows[1].Frame.TimestampSeconds - result.Rows[0].Frame.TimestampSeconds,
+                Is.EqualTo(0.25).Within(0.000001));
             Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(291));
         });
     }
@@ -226,7 +230,9 @@ public sealed class CsvPreviewParserTests
 
         var result = new CsvPreviewParser().ParseFile(path, template, 100);
 
-        Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(1).Within(0.000001));
+        Assert.That(
+            result.Rows[1].Frame.TimestampSeconds - result.Rows[0].Frame.TimestampSeconds,
+            Is.EqualTo(1).Within(0.000001));
     }
 
     [Test]
@@ -248,7 +254,9 @@ public sealed class CsvPreviewParserTests
 
         var result = new CsvPreviewParser().ParseFile(path, template, 100);
 
-        Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(0.5).Within(0.000001));
+        Assert.That(
+            result.Rows[1].Frame.TimestampSeconds - result.Rows[0].Frame.TimestampSeconds,
+            Is.EqualTo(0.5).Within(0.000001));
     }
 
     [Test]
@@ -270,7 +278,9 @@ public sealed class CsvPreviewParserTests
 
         var result = new CsvPreviewParser().ParseFile(path, template, 100);
 
-        Assert.That(result.Rows[1].Frame.TimestampSeconds, Is.EqualTo(0.5).Within(0.000001));
+        Assert.That(
+            result.Rows[1].Frame.TimestampSeconds - result.Rows[0].Frame.TimestampSeconds,
+            Is.EqualTo(0.5).Within(0.000001));
     }
 
     [Test]
@@ -349,7 +359,7 @@ public sealed class CsvPreviewParserTests
             Assert.That(result.FailureCount, Is.Zero);
             Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(0x241));
             Assert.That(result.Rows[0].Frame.Dlc, Is.EqualTo(8));
-            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.Zero);
+            Assert.That(result.Rows[0].Frame.TimestampSeconds, Is.GreaterThan(1_500_000_000));
         });
     }
 

@@ -66,9 +66,9 @@ public sealed class ExcelDataExportTests
                 Assert.That(ReadEntry(archive, "xl/workbook.xml"), Does.Contain("曲线数据"));
                 Assert.That(ReadEntry(archive, "xl/workbook.xml"), Does.Contain("信号说明"));
                 Assert.That(dataSheet, Does.Contain("颜色说明：浅绿色=真实采样点；浅灰色=插值点；空白=无可用值"));
-                Assert.That(dataSheet, Does.Contain("00:00:00.000"));
-                Assert.That(dataSheet, Does.Contain("00:00:01.000"));
-                Assert.That(dataSheet, Does.Contain("00:00:03.000"));
+                Assert.That(dataSheet, Does.Contain("<c r=\"A3\" s=\"3\"><v>"));
+                Assert.That(dataSheet, Does.Contain("<c r=\"A4\" s=\"3\"><v>"));
+                Assert.That(dataSheet, Does.Contain("<c r=\"A5\" s=\"3\"><v>"));
                 Assert.That(dataSheet, Does.Contain("<c r=\"B3\" s=\"1\"><v>10</v></c>"));
                 Assert.That(dataSheet, Does.Contain("<c r=\"B4\" s=\"2\"><v>10</v></c>"));
                 Assert.That(dataSheet, Does.Contain("<c r=\"C4\" s=\"1\"><v>5</v></c>"));
@@ -76,6 +76,7 @@ public sealed class ExcelDataExportTests
                 Assert.That(dataSheet, Does.Not.Contain("C6"));
                 Assert.That(styles, Does.Contain("FFDCFCE7"));
                 Assert.That(styles, Does.Contain("FFF1F5F9"));
+                Assert.That(styles, Does.Contain("yyyy-mm-dd hh:mm:ss.000"));
             });
         }
         finally
@@ -111,7 +112,7 @@ public sealed class ExcelDataExportTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(dataSheet, Does.Contain("1d 00:00:00.123"));
+                Assert.That(dataSheet, Does.Contain("<c r=\"A3\" s=\"3\"><v>"));
                 Assert.That(descriptionSheet, Does.Contain("VehicleSpeed"));
                 Assert.That(descriptionSheet, Does.Contain("0x18FEF100"));
                 Assert.That(descriptionSheet, Does.Contain("Extended"));

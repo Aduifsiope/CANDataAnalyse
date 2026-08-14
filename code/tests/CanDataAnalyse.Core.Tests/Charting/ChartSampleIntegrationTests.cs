@@ -40,7 +40,8 @@ public sealed class ChartSampleIntegrationTests
             var csvSeries = csv.Single(series => series.Signal.SignalName == signalName);
             Assert.Multiple(() =>
             {
-                Assert.That(csvSeries.Timestamps, Is.EqualTo(ascSeries.Timestamps), signalName);
+                Assert.That(RelativeTimes(csvSeries.Timestamps),
+                    Is.EqualTo(RelativeTimes(ascSeries.Timestamps)), signalName);
                 Assert.That(csvSeries.Values, Is.EqualTo(ascSeries.Values), signalName);
             });
         }
@@ -49,18 +50,21 @@ public sealed class ChartSampleIntegrationTests
             source => source.Series.Signal.SignalName == "VehicleSpeed");
         var state = ascResult.Sources.Single(
             source => source.Series.Signal.SignalName == "DriveState");
+        var speedOrigin = speed.Series.Timestamps[0];
         var display = new ChartDisplayDataBuilder().Build(
             new[] { speed },
-            new ChartViewport(0, 5, 500));
+            new ChartViewport(speedOrigin, speedOrigin + 5, 500));
         var displayedSpeed = display.Series.Single();
-        var stateCursor = new ChartDisplayDataBuilder().FindNearestSample(state, 4);
+        var stateCursor = new ChartDisplayDataBuilder().FindNearestSample(
+            state,
+            state.Series.Timestamps[0] + 4);
 
         Assert.Multiple(() =>
         {
-            Assert.That(displayedSpeed.RealTimes, Is.EqualTo(ExpectedTimes));
+            Assert.That(RelativeTimes(displayedSpeed.RealTimes), Is.EqualTo(ExpectedTimes));
             Assert.That(displayedSpeed.RealValues, Is.EqualTo(new[] { 0, 12.3, 25.5, 40, 20 }));
             Assert.That(
-                displayedSpeed.LineTimes,
+                RelativeTimes(displayedSpeed.LineTimes),
                 Is.EqualTo(new[] { 0, 0.5, 1, 3, 3, 4, 5 }));
             Assert.That(
                 displayedSpeed.LineValues,
@@ -107,7 +111,7 @@ public sealed class ChartSampleIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(
-                series.Single(item => item.Signal.SignalName == "VehicleSpeed").Timestamps,
+                RelativeTimes(series.Single(item => item.Signal.SignalName == "VehicleSpeed").Timestamps),
                 Is.EqualTo(ExpectedTimes));
             Assert.That(
                 series.Single(item => item.Signal.SignalName == "VehicleSpeed").Values,
@@ -119,6 +123,12 @@ public sealed class ChartSampleIntegrationTests
                 series.Single(item => item.Signal.SignalName == "DriveState").Values,
                 Is.EqualTo(new[] { 0, 1, 1, 2, 0 }));
         });
+    }
+
+    private static double[] RelativeTimes(IReadOnlyList<double> timestamps)
+    {
+        var origin = timestamps[0];
+        return timestamps.Select(timestamp => timestamp - origin).ToArray();
     }
 
     private static SelectedSignal Select(

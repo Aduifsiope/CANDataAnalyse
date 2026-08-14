@@ -92,7 +92,7 @@ public sealed class ChartDisplayDataBuilder
             source,
             timestamps[sampleIndex],
             value,
-            ChartTimeFormatter.Format(timestamps[sampleIndex]),
+            ChartTimeFormatter.FormatTimestamp(timestamps[sampleIndex]),
             value.ToString("0.###", CultureInfo.InvariantCulture),
             enumText);
     }

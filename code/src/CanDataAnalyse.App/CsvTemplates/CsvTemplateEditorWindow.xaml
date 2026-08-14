@@ -287,25 +287,19 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="{DynamicResource CsvEditor.TemplateName}" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="TemplateNameTextBox"
                                          Grid.Column="1"
                                          Margin="0,0,0,8" />
-                                <TextBlock Grid.Row="1" Text="{DynamicResource CsvEditor.Encoding}" Style="{StaticResource FieldLabel}" />
-                                <ComboBox x:Name="EncodingComboBox"
-                                          Grid.Row="1"
-                                          Grid.Column="1"
-                                          Margin="0,0,0,8" />
-                                <TextBlock Grid.Row="2" Text="{DynamicResource CsvEditor.Delimiter}" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Grid.Row="1" Text="{DynamicResource CsvEditor.Delimiter}" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="DelimiterTextBox"
-                                         Grid.Row="2"
+                                         Grid.Row="1"
                                          Grid.Column="1"
                                          Margin="0,0,0,8" />
-                                <TextBlock Grid.Row="3" Text="{DynamicResource CsvEditor.HeaderRows}" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Grid.Row="2" Text="{DynamicResource CsvEditor.HeaderRows}" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="HeaderRowsTextBox"
-                                         Grid.Row="3"
+                                         Grid.Row="2"
                                          Grid.Column="1" />
                             </Grid>
                         </StackPanel>

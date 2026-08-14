@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -40,11 +41,6 @@ public partial class CsvTemplateEditorWindow : Window
         _localizationSubscription = new LocalizationSubscription(RefreshLocalizedText);
         Closed += (_, _) => _localizationSubscription.Dispose();
         _templateLibrary = templateLibrary ?? new CsvTemplateLibrary();
-        EncodingComboBox.ItemsSource = Choices(
-            ("UTF-8", CsvFileEncoding.Utf8),
-            ("GBK", CsvFileEncoding.Gbk));
-        EncodingComboBox.DisplayMemberPath = nameof(Choice<CsvFileEncoding>.Label);
-        EncodingComboBox.SelectedValuePath = nameof(Choice<CsvFileEncoding>.Value);
         TimeUnitComboBox.DisplayMemberPath = nameof(Choice<CsvTimeUnit>.Label);
         TimeUnitComboBox.SelectedValuePath = nameof(Choice<CsvTimeUnit>.Value);
         CanIdFormatComboBox.DisplayMemberPath = nameof(Choice<CsvCanIdFormat>.Label);
@@ -280,6 +276,7 @@ public partial class CsvTemplateEditorWindow : Window
         if (_csvPath is not null)
         {
             CsvPathText.Text = _csvPath;
+            CsvPathText.ToolTip = _csvPath;
         }
     }
 
@@ -387,7 +384,7 @@ public partial class CsvTemplateEditorWindow : Window
     {
         var template = new CsvTemplate(
             TemplateNameTextBox.Text,
-            SelectedValue(EncodingComboBox, CsvFileEncoding.Utf8),
+            CsvFileEncoding.Utf8,
             DelimiterTextBox.Text,
             ParseRequiredInt(
                 HeaderRowsTextBox.Text,
@@ -439,7 +436,6 @@ public partial class CsvTemplateEditorWindow : Window
     {
         _isLoadingTemplate = true;
         TemplateNameTextBox.Text = template.Name;
-        EncodingComboBox.SelectedValue = template.Encoding;
         DelimiterTextBox.Text = template.Delimiter;
         HeaderRowsTextBox.Text = template.HeaderRowCount.ToString();
         ChannelColumnTextBox.Text = FormatOptional(template.Columns.Channel);

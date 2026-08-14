@@ -11,8 +11,8 @@ public sealed class CsvTemplateTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(template.Name, Is.EqualTo("当前 GBK 单列 Data"));
-            Assert.That(template.Encoding, Is.EqualTo(CsvFileEncoding.Gbk));
+            Assert.That(template.Name, Is.EqualTo("当前单列 Data"));
+            Assert.That(template.Encoding, Is.EqualTo(CsvFileEncoding.Utf8));
             Assert.That(template.Delimiter, Is.EqualTo(","));
             Assert.That(template.HeaderRowCount, Is.EqualTo(1));
             Assert.That(template.Columns.Direction, Is.EqualTo(2));
@@ -62,13 +62,11 @@ public sealed class CsvTemplateTests
     }
 
     [Test]
-    public void ValidateRejectsUndefinedEnumValue()
+    public void ValidateIgnoresLegacyEncodingValue()
     {
         var template = CsvTemplate.CreateCurrentSampleTemplate() with { Encoding = (CsvFileEncoding)999 };
 
-        var exception = Assert.Throws<CsvTemplateValidationException>(template.Validate);
-
-        Assert.That(exception!.Message, Does.Contain("编码"));
+        Assert.DoesNotThrow(template.Validate);
     }
 
     [Test]

@@ -6,6 +6,10 @@ namespace CanDataAnalyse.Core.LogParsing;
 public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
 {
     private readonly LogParseAccumulator _accumulator = new();
+    private readonly LogTimestampResolver? _timestampResolver;
+
+    public AscIncrementalLogLineParser(LogTimestampResolver? timestampResolver = null) =>
+        _timestampResolver = timestampResolver;
 
     public long TotalLines => _accumulator.TotalLines;
 
@@ -22,8 +26,14 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
     private IncrementalLogLineParseResult ParseLine(ReadOnlySpan<char> line)
     {
         var trimmed = line.Trim();
+        if (trimmed.StartsWith("date ", StringComparison.OrdinalIgnoreCase))
+        {
+            _timestampResolver?.TrySetAscHeader(trimmed.ToString());
+            _accumulator.CountIgnoredLine();
+            return IncrementalLogLineParseResult.IgnoredLine;
+        }
+
         if (trimmed.Length == 0 ||
-            trimmed.StartsWith("date ", StringComparison.OrdinalIgnoreCase) ||
             trimmed.StartsWith("base ", StringComparison.OrdinalIgnoreCase) ||
             trimmed.StartsWith("//", StringComparison.Ordinal) ||
             trimmed.StartsWith("Begin Triggerblock", StringComparison.OrdinalIgnoreCase) ||
@@ -155,9 +165,12 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
                 _accumulator.CountInferredFrameFormat();
             }
 
-            var relativeTimestamp = _accumulator.AddDataFrame(timestamp);
+            var resolvedTimestamp = _timestampResolver?.ResolveAsc(timestamp) ?? timestamp;
+            var outputTimestamp = _accumulator.AddDataFrame(
+                resolvedTimestamp,
+                preserveAbsolute: _timestampResolver is not null);
             return IncrementalLogLineParseResult.DataFrame(
-                CanFrame.CreateDataFrame(relativeTimestamp, id, format, data));
+                CanFrame.CreateDataFrame(outputTimestamp, id, format, data));
         }
         catch (FormatException)
         {

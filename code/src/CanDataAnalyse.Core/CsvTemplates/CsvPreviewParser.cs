@@ -1,4 +1,5 @@
 using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.LogParsing;
 
 namespace CanDataAnalyse.Core.CsvTemplates;
 
@@ -22,9 +23,10 @@ public sealed class CsvPreviewParser
         var attempted = 0;
         var successful = 0;
         var failed = 0;
-        double? firstTimestampSeconds = null;
+        var encoding = new CsvEncodingDetector().Detect(filePath, new[] { template }).Encoding;
+        var timestampResolver = LogTimestampResolver.ForCsv(filePath, template, encoding);
 
-        using var reader = CsvTemplateFileReader.Open(filePath, template.Encoding);
+        using var reader = CsvTemplateFileReader.Open(filePath, template);
         var sourceLineNumber = SkipHeaders(reader, template.HeaderRowCount);
 
         string? line;
@@ -49,9 +51,8 @@ public sealed class CsvPreviewParser
                     continue;
                 }
 
-                firstTimestampSeconds ??= parsed.TimestampSeconds;
                 var frame = CanFrame.CreateDataFrame(
-                    parsed.TimestampSeconds - firstTimestampSeconds.Value,
+                    timestampResolver.ResolveCsv(parsed.TimestampSeconds),
                     parsed.Id,
                     parsed.Format,
                     parsed.Data);

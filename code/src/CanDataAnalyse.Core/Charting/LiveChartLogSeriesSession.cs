@@ -27,8 +27,10 @@ public sealed class LiveChartLogSeriesSession
         _filePath = request.FilePath;
         _encoding = request.CsvTemplate is null
             ? System.Text.Encoding.UTF8
-            : CsvTemplateEncoding.Resolve(request.CsvTemplate.Encoding);
-        _lineParser = CreateLineParser(request);
+            : new CsvEncodingDetector()
+                .Detect(request.FilePath, new[] { request.CsvTemplate })
+                .Encoding;
+        _lineParser = CreateLineParser(request, _encoding);
     }
 
     public async Task<ChartLogSeriesLoadResult> LoadExistingAsync(
@@ -112,15 +114,27 @@ public sealed class LiveChartLogSeriesSession
             pendingTailBytes);
     }
 
-    private static IIncrementalLogLineParser CreateLineParser(LogParseRequest request)
+    private static IIncrementalLogLineParser CreateLineParser(
+        LogParseRequest request,
+        System.Text.Encoding encoding)
     {
         var extension = Path.GetExtension(request.FilePath);
         return extension.Equals(
             ".csv",
             StringComparison.OrdinalIgnoreCase)
-            ? new CsvIncrementalLogLineParser(
-                request.CsvTemplate ??
-                throw new ArgumentException("CSV 日志跟随必须提供 CSV 模板。", nameof(request)))
-            : new AscIncrementalLogLineParser();
+            ? CreateCsvLineParser(request, encoding)
+            : new AscIncrementalLogLineParser(
+                LogTimestampResolver.ForAsc(request.FilePath, encoding));
+    }
+
+    private static CsvIncrementalLogLineParser CreateCsvLineParser(
+        LogParseRequest request,
+        System.Text.Encoding encoding)
+    {
+        var template = request.CsvTemplate ??
+            throw new ArgumentException("CSV 日志跟随必须提供 CSV 模板。", nameof(request));
+        return new CsvIncrementalLogLineParser(
+            template,
+            LogTimestampResolver.ForCsv(request.FilePath, template, encoding));
     }
 }

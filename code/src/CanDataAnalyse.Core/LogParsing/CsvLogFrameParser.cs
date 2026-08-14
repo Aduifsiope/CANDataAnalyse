@@ -20,7 +20,14 @@ public sealed class CsvLogFrameParser : ILogFrameParser
         }
 
         var template = request.CsvTemplate;
-        var lineParser = new CsvIncrementalLogLineParser(template);
+        var encoding = new CsvEncodingDetector()
+            .Detect(request.FilePath, new[] { template })
+            .Encoding;
+        var timestampResolver = LogTimestampResolver.ForCsv(
+            request.FilePath,
+            template,
+            encoding);
+        var lineParser = new CsvIncrementalLogLineParser(template, timestampResolver);
         await using var stream = new FileStream(
             request.FilePath,
             FileMode.Open,
@@ -28,7 +35,6 @@ public sealed class CsvLogFrameParser : ILogFrameParser
             FileShare.Read,
             bufferSize: 64 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var encoding = CsvFrameRowParser.ResolveEncoding(template.Encoding);
         using var reader = new StreamReader(
             stream,
             encoding,

@@ -14,7 +14,9 @@ public sealed class AscLogFrameParser : ILogFrameParser
     {
         ValidateArguments(request, frameConsumer);
 
-        var lineParser = new AscIncrementalLogLineParser();
+        var encoding = new UTF8Encoding(false, true);
+        var lineParser = new AscIncrementalLogLineParser(
+            LogTimestampResolver.ForAsc(request.FilePath, encoding));
         await using var stream = new FileStream(
             request.FilePath,
             FileMode.Open,
@@ -24,7 +26,7 @@ public sealed class AscLogFrameParser : ILogFrameParser
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         using var reader = new StreamReader(
             stream,
-            new UTF8Encoding(false, true),
+            encoding,
             detectEncodingFromByteOrderMarks: true,
             bufferSize: 64 * 1024,
             leaveOpen: true);

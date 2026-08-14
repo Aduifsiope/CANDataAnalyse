@@ -77,6 +77,11 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
         CancellationToken cancellationToken)
     {
         var entries = _library.Discover();
+        _ = new CsvEncodingDetector().Detect(
+            csvPath,
+            entries
+                .Where(entry => entry.IsValid && entry.Template is not null)
+                .Select(entry => entry.Template!));
         var candidates = new List<CsvTemplateCandidateResult>(entries.Count);
         progress?.Report(new CsvTemplateDiscoveryProgress(
             0,

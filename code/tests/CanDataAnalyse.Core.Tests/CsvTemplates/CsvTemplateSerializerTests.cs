@@ -15,9 +15,8 @@ public sealed class CsvTemplateSerializerTests
         var loaded = serializer.Load(path);
         var json = File.ReadAllText(path);
 
-        Assert.That(loaded, Is.EqualTo(template));
-        Assert.That(json, Does.Contain("\"Gbk\""));
-        Assert.That(json, Does.Not.Contain("\"Encoding\": 1"));
+        Assert.That(loaded, Is.EqualTo(template with { Encoding = CsvFileEncoding.Utf8 }));
+        Assert.That(json, Does.Not.Contain("\"Encoding\""));
     }
 
     [Test]

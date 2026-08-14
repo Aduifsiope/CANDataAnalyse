@@ -141,10 +141,15 @@ public sealed class ExcelDataExporter
             writer.Write(string.Create(
                 CultureInfo.InvariantCulture,
                 $"<row r=\"{excelRow}\">"));
-            AppendInlineStringCell(
+            AppendNumberCell(
                 writer,
                 CellReference(1, excelRow),
-                ChartTimeFormatter.Format(timestamp));
+                DateTimeOffset.UnixEpoch
+                    .AddSeconds(timestamp)
+                    .ToLocalTime()
+                    .DateTime
+                    .ToOADate(),
+                3);
 
             for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
             {
@@ -358,6 +363,7 @@ public sealed class ExcelDataExporter
     private static string StylesXml() =>
         XmlHeader() +
         "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
+        "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"yyyy-mm-dd hh:mm:ss.000\"/></numFmts>" +
         "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>" +
         "<fills count=\"4\">" +
         "<fill><patternFill patternType=\"none\"/></fill>" +
@@ -367,10 +373,11 @@ public sealed class ExcelDataExporter
         "</fills>" +
         "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>" +
         "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>" +
-        "<cellXfs count=\"3\">" +
+        "<cellXfs count=\"4\">" +
         "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>" +
         "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/>" +
         "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/>" +
+        "<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>" +
         "</cellXfs>" +
         "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>" +
         "</styleSheet>";

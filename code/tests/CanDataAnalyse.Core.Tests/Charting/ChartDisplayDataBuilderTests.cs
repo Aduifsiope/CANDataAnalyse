@@ -361,7 +361,7 @@ public sealed class ChartDisplayDataBuilderTests
             Assert.That(sample, Is.Not.Null);
             Assert.That(sample!.TimestampSeconds, Is.EqualTo(1d));
             Assert.That(sample.Value, Is.EqualTo(10d));
-            Assert.That(sample.TimeText, Is.EqualTo("00:00:01.000"));
+            Assert.That(sample.TimeText, Is.EqualTo(ChartTimeFormatter.FormatTimestamp(1)));
             Assert.That(sample.ValueText, Is.EqualTo("10"));
             Assert.That(sample.EnumText, Is.Null);
         });
@@ -463,6 +463,45 @@ public sealed class ChartDisplayDataBuilderTests
     public void FormatsRelativeTimeWithMilliseconds(double seconds, string expected)
     {
         Assert.That(ChartTimeFormatter.Format(seconds), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FormatsAbsoluteTimestampAndSingleDayAxis()
+    {
+        var local = new DateTime(2026, 8, 14, 12, 34, 56, 789, DateTimeKind.Local);
+        var timestamp = CanDataAnalyse.Core.LogParsing.LogTimestampResolver.ToUnixSeconds(
+            new DateTimeOffset(local));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ChartTimeFormatter.FormatTimestamp(timestamp),
+                Is.EqualTo("2026-08-14 12:34:56.789"));
+            Assert.That(
+                ChartTimeFormatter.FormatAxisTick(timestamp, crossesDate: false),
+                Is.EqualTo("12:34:56.789"));
+            Assert.That(
+                ChartTimeFormatter.GetAxisDateTitle(timestamp, timestamp + 1),
+                Is.EqualTo("2026-08-14"));
+        });
+    }
+
+    [Test]
+    public void CrossDayAxisUsesTwoLineLabelsAndNoSingleDateTitle()
+    {
+        var startLocal = new DateTime(2026, 8, 14, 23, 59, 59, DateTimeKind.Local);
+        var start = CanDataAnalyse.Core.LogParsing.LogTimestampResolver.ToUnixSeconds(
+            new DateTimeOffset(startLocal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ChartTimeFormatter.FormatAxisTick(start + 2, crossesDate: true),
+                Is.EqualTo("08-15\n00:00:01.000"));
+            Assert.That(
+                ChartTimeFormatter.GetAxisDateTitle(start, start + 2),
+                Is.Null);
+        });
     }
 
     private static ChartSeriesSource Source(

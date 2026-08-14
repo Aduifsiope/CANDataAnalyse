@@ -83,7 +83,7 @@ public sealed class CsvTemplateStructurePreflightTests
     }
 
     [Test]
-    public void RejectsUtf8BomWhenTemplateDeclaresGbk()
+    public void UsesDetectedEncodingInsteadOfLegacyTemplateEncoding()
     {
         var path = Path.Combine(
             TestContext.CurrentContext.WorkDirectory,
@@ -101,10 +101,8 @@ public sealed class CsvTemplateStructurePreflightTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.IsCompatible, Is.False);
-            Assert.That(
-                result.FailureCode,
-                Is.EqualTo(CsvTemplateStructureFailureCode.EncodingMismatch));
+            Assert.That(result.IsCompatible, Is.True);
+            Assert.That(result.FailureCode, Is.EqualTo(CsvTemplateStructureFailureCode.None));
         });
     }
 

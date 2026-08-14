@@ -131,7 +131,7 @@ public sealed class LiveChartLogSeriesSessionTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Sources.Single().Series.Timestamps,
+            Assert.That(RelativeTimes(result.Sources.Single().Series.Timestamps),
                 Is.EqualTo(new[] { 0d, 0.1d }).Within(0.000001));
             Assert.That(result.Sources.Single().Series.Values,
                 Is.EqualTo(new[] { 10d, 20d }));
@@ -158,8 +158,8 @@ public sealed class LiveChartLogSeriesSessionTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Sources.Single().Series.Timestamps,
-                Is.EqualTo(new[] { 50d, 100d }));
+            Assert.That(RelativeTimes(result.Sources.Single().Series.Timestamps),
+                Is.EqualTo(new[] { 0d, 50d }));
             Assert.That(result.Sources.Single().Series.Values,
                 Is.EqualTo(new[] { 20d, 30d }));
             Assert.That(result.ParseSummary.DataFrames, Is.EqualTo(3));
@@ -183,8 +183,39 @@ public sealed class LiveChartLogSeriesSessionTests
         }, TimeSpan.FromSeconds(60));
         var result = live.BuildCurrentResult(displayWindow: null);
 
-        Assert.That(result.Sources.Single().Series.Timestamps,
+        Assert.That(RelativeTimes(result.Sources.Single().Series.Timestamps),
             Is.EqualTo(new[] { 0d, 50d, 100d }));
+    }
+
+    [Test]
+    public async Task RelativeTimeBaseRemainsLockedWhenFileWriteTimeChanges()
+    {
+        var path = WriteAsc("0.000000 1 100 Rx d 1 0A\n");
+        try
+        {
+            File.SetLastWriteTime(path, new DateTime(2026, 8, 14, 12, 0, 0, DateTimeKind.Local));
+            var live = new LiveChartLogSeriesSession(
+                Database(Signal("Speed", 0, 8)),
+                new LogParseRequest(path),
+                new[] { Selected("Speed") });
+            await live.LoadExistingAsync();
+
+            File.SetLastWriteTime(path, new DateTime(2026, 8, 15, 12, 0, 0, DateTimeKind.Local));
+            var result = live.AppendLines(new[] { "1.000000 1 100 Rx d 1 14" });
+
+            Assert.That(RelativeTimes(result.Sources.Single().Series.Timestamps),
+                Is.EqualTo(new[] { 0d, 1d }).Within(0.000001));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static double[] RelativeTimes(IReadOnlyList<double> timestamps)
+    {
+        var origin = timestamps[0];
+        return timestamps.Select(timestamp => timestamp - origin).ToArray();
     }
 
     [Test]

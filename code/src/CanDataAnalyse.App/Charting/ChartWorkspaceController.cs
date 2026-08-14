@@ -695,7 +695,7 @@ public sealed class ChartWorkspaceController
             source,
             timestamp,
             value,
-            ChartTimeFormatter.Format(timestamp),
+            ChartTimeFormatter.FormatTimestamp(timestamp),
             value.ToString("0.###", CultureInfo.InvariantCulture),
             TryGetEnumText(source, sampleIndex, value));
     }

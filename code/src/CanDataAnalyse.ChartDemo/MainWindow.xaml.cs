@@ -152,12 +152,14 @@ public partial class MainWindow : Window
     private static IReadOnlyList<ChartSeriesSource> CreatePerformanceSources()
     {
         const int largePointCount = 1_000_000;
+        var origin = new DateTimeOffset(2026, 8, 14, 9, 0, 0, TimeSpan.Zero)
+            .ToUnixTimeMilliseconds() / 1000d;
         var largeTimes = new double[largePointCount];
         var largeValues = new double[largePointCount];
         for (var index = 0; index < largePointCount; index++)
         {
             var time = index * 0.01;
-            largeTimes[index] = time;
+            largeTimes[index] = origin + time;
             largeValues[index] =
                 72 +
                 (4 * Math.Sin(time * 0.03)) +
@@ -177,15 +179,22 @@ public partial class MainWindow : Window
                 "ValidSignal",
                 "V",
                 "#2563EB",
-                new[] { 0d, 1d, 2d },
+                AbsoluteTimes(0d, 1d, 2d),
                 new[] { 10d, 11d, 12d }),
             Source(
                 "DescendingTime",
                 "A",
                 "#DC2626",
-                new[] { 0d, 2d, 1d },
+                AbsoluteTimes(0d, 2d, 1d),
                 new[] { 1d, 2d, 3d })
         };
+
+    private static double[] AbsoluteTimes(params double[] offsets)
+    {
+        var origin = new DateTimeOffset(2026, 8, 14, 9, 0, 0, TimeSpan.Zero)
+            .ToUnixTimeMilliseconds() / 1000d;
+        return offsets.Select(offset => origin + offset).ToArray();
+    }
 
     private static ChartSeriesSource Source(
         string signalName,

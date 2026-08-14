@@ -50,9 +50,7 @@ public sealed class CsvTemplateStructurePreflight
         try
         {
             template.Validate();
-            using var reader = CsvTemplateFileReader.Open(
-                filePath,
-                template.Encoding);
+            using var reader = CsvTemplateFileReader.Open(filePath, template);
             for (var index = 0;
                  index < template.HeaderRowCount && !reader.EndOfStream;
                  index++)
@@ -89,12 +87,6 @@ public sealed class CsvTemplateStructurePreflight
         catch (OperationCanceledException)
         {
             throw;
-        }
-        catch (CsvTemplateEncodingMismatchException exception)
-        {
-            return CsvTemplateStructurePreflightResult.Incompatible(
-                exception.Message,
-                failureCode: CsvTemplateStructureFailureCode.EncodingMismatch);
         }
         catch (CsvTemplateValidationException exception)
         {

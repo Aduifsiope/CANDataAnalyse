@@ -21,6 +21,37 @@ namespace CanDataAnalyse.App.Tests.Charting;
 public sealed class ChartWorkspaceInteractionTests
 {
     [Test]
+    public void AdapterUsesAbsoluteSingleDayAxisLabels()
+    {
+        var local = new DateTime(2026, 8, 14, 12, 0, 0, DateTimeKind.Local);
+        var start = CanDataAnalyse.Core.LogParsing.LogTimestampResolver.ToUnixSeconds(
+            new DateTimeOffset(local));
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(
+                0x100,
+                "Message",
+                "Value",
+                new[] { start, start + 1 },
+                new[] { 1d, 2d })
+        });
+        var viewport = new ChartWorkspaceViewport(start, start + 1, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+
+        adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        var plot = adapter.Plots.Single();
+        var tickGenerator = (ScottPlot.TickGenerators.NumericAutomatic)
+            plot.Axes.Bottom.TickGenerator;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plot.Axes.Bottom.Label.Text, Is.EqualTo("2026-08-14"));
+            Assert.That(tickGenerator.LabelFormatter(start), Is.EqualTo("12:00:00.000"));
+        });
+    }
+
+    [Test]
     public void AdapterKeepsDuplicateSignalNamesIndependent()
     {
         var controller = new ChartWorkspaceController();
@@ -664,7 +695,9 @@ public sealed class ChartWorkspaceInteractionTests
         Assert.Multiple(() =>
         {
             Assert.That(ReadProperty(item, "ValueText"), Is.EqualTo("12"));
-            Assert.That(ReadProperty(item, "TimeText"), Is.EqualTo("00:00:10.000"));
+            Assert.That(
+                ReadProperty(item, "TimeText"),
+                Is.EqualTo(ChartTimeFormatter.FormatTimestamp(10)));
         });
     }
 
@@ -1344,7 +1377,9 @@ public sealed class ChartWorkspaceInteractionTests
         Assert.Multiple(() =>
         {
             Assert.That(ReadProperty(item, "ValueText"), Is.EqualTo("63.125"));
-            Assert.That(ReadProperty(item, "TimeText"), Is.EqualTo("00:00:00.000"));
+            Assert.That(
+                ReadProperty(item, "TimeText"),
+                Is.EqualTo(ChartTimeFormatter.FormatTimestamp(0)));
         });
     }
 

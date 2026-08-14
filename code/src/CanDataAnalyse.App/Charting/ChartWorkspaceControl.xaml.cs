@@ -1301,7 +1301,7 @@ public partial class ChartWorkspaceControl : UserControl
 
     private static string FormatCursorTime(double? seconds) =>
         seconds.HasValue
-            ? ChartTimeFormatter.Format(seconds.Value)
+            ? ChartTimeFormatter.FormatTimestamp(seconds.Value)
             : "--";
 
     private static bool HasSameTimeRange(

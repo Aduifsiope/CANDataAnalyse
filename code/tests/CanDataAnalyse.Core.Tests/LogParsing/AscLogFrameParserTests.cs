@@ -43,11 +43,16 @@ public sealed class AscLogFrameParserTests
                 Assert.That(summary.RemoteFrames, Is.EqualTo(1));
                 Assert.That(summary.ErrorFrames, Is.EqualTo(1));
                 Assert.That(frames, Has.Count.EqualTo(2));
-                Assert.That(frames[0].TimestampSeconds, Is.EqualTo(0).Within(0.000001));
+                var expectedStart = LogTimestampResolver.ToUnixSeconds(
+                    LogTimestampResolver.ToLocalOffset(
+                        new DateTime(2025, 8, 18, 17, 37, 40, 100)));
+                Assert.That(frames[0].TimestampSeconds, Is.EqualTo(expectedStart).Within(0.001));
                 Assert.That(frames[0].Id, Is.EqualTo(0x123));
                 Assert.That(frames[0].Format, Is.EqualTo(CanFrameFormat.Standard));
                 Assert.That(frames[0].Data, Is.EqualTo(new byte[] { 0x11, 0x22 }));
-                Assert.That(frames[1].TimestampSeconds, Is.EqualTo(0.1).Within(0.000001));
+                Assert.That(
+                    frames[1].TimestampSeconds - frames[0].TimestampSeconds,
+                    Is.EqualTo(0.1).Within(0.000001));
                 Assert.That(frames[1].Id, Is.EqualTo(0x18FF50E5));
                 Assert.That(frames[1].Format, Is.EqualTo(CanFrameFormat.Extended));
             });

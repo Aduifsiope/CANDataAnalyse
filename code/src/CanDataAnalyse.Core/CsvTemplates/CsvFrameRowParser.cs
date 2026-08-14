@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.LogParsing;
 
 namespace CanDataAnalyse.Core.CsvTemplates;
 
@@ -109,21 +110,60 @@ internal static class CsvFrameRowParser
 
     private static double ParseDateTimeTimestamp(string value, string? pattern)
     {
-        DateTime timestamp;
-        var success = string.IsNullOrWhiteSpace(pattern)
-            ? DateTime.TryParse(value.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out timestamp)
+        var normalized = value.Trim();
+        if (TryParseExplicitOffset(normalized, pattern, out var offsetTimestamp))
+        {
+            return LogTimestampResolver.ToUnixSeconds(offsetTimestamp.ToLocalTime());
+        }
+
+        DateTime localTimestamp;
+        var parsedLocal = string.IsNullOrWhiteSpace(pattern)
+            ? DateTime.TryParse(
+                normalized,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AllowWhiteSpaces,
+                out localTimestamp)
             : DateTime.TryParseExact(
-                value.Trim(),
+                normalized,
                 pattern,
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.AllowWhiteSpaces,
-                out timestamp);
-        if (!success)
+                out localTimestamp);
+        if (!parsedLocal)
         {
             throw new CsvRowParseException("时间戳", value, "无法按配置的日期时间格式解析。");
         }
 
-        return timestamp.Ticks / (double)TimeSpan.TicksPerSecond;
+        return LogTimestampResolver.ToUnixSeconds(
+            LogTimestampResolver.ToLocalOffset(localTimestamp));
+    }
+
+    private static bool TryParseExplicitOffset(
+        string value,
+        string? pattern,
+        out DateTimeOffset timestamp)
+    {
+        var hasExplicitOffset = value.EndsWith('Z') ||
+            value.LastIndexOf('+') > 7 ||
+            value.LastIndexOf('-') > 7;
+        if (!hasExplicitOffset)
+        {
+            timestamp = default;
+            return false;
+        }
+
+        return string.IsNullOrWhiteSpace(pattern)
+            ? DateTimeOffset.TryParse(
+                value,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AllowWhiteSpaces,
+                out timestamp)
+            : DateTimeOffset.TryParseExact(
+                value,
+                pattern,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AllowWhiteSpaces,
+                out timestamp);
     }
 
     private static double ParseTimeOfDayTimestamp(string value, string? pattern)

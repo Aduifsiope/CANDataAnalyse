@@ -19,8 +19,8 @@ public sealed record CsvTemplate(
 
     public static CsvTemplate CreateCurrentSampleTemplate() =>
         new(
-            "当前 GBK 单列 Data",
-            CsvFileEncoding.Gbk,
+            "当前单列 Data",
+            CsvFileEncoding.Utf8,
             ",",
             1,
             new CsvColumnMappings(
@@ -58,7 +58,7 @@ public sealed record CsvTemplate(
             throw new CsvTemplateValidationException("表头行数不能小于 0。");
         }
 
-        ValidateEnum(Encoding, "文件编码");
+        // Encoding is retained only for templates saved before M19.
         ValidateEnum(TimestampFormat, "时间格式");
         ValidateEnum(TimeUnit, "时间单位");
         ValidateEnum(CanIdFormat, "CAN ID 格式");

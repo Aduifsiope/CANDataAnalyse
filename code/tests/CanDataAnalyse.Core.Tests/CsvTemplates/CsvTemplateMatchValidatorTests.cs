@@ -172,7 +172,7 @@ public sealed class CsvTemplateMatchValidatorTests
     }
 
     [Test]
-    public void ScoringRejectsUtf8BomWhenTemplateDeclaresGbk()
+    public void ScoringUsesDetectedEncodingInsteadOfLegacyTemplateEncoding()
     {
         var path = Path.Combine(
             TestContext.CurrentContext.WorkDirectory,
@@ -190,9 +190,9 @@ public sealed class CsvTemplateMatchValidatorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Status, Is.EqualTo(CsvTemplateMatchStatus.Failed));
-            Assert.That(result.CandidateRows, Is.Zero);
-            Assert.That(result.Issues.Single().FieldName, Is.EqualTo("文件编码"));
+            Assert.That(result.Status, Is.EqualTo(CsvTemplateMatchStatus.Passed));
+            Assert.That(result.CandidateRows, Is.EqualTo(1));
+            Assert.That(result.Issues, Is.Empty);
         });
     }
 

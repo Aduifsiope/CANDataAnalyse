@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace CanDataAnalyse.Core.CsvTemplates;
@@ -17,7 +18,10 @@ public sealed class CsvTemplateSerializer
         ArgumentNullException.ThrowIfNull(template);
         template.Validate();
 
-        File.WriteAllText(filePath, JsonSerializer.Serialize(template, Options));
+        var node = JsonSerializer.SerializeToNode(template, Options)?.AsObject()
+            ?? throw new InvalidDataException("CSV template serialization failed.");
+        node.Remove(nameof(CsvTemplate.Encoding));
+        File.WriteAllText(filePath, node.ToJsonString(Options));
     }
 
     public CsvTemplate Load(string filePath)

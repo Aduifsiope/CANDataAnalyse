@@ -33,7 +33,7 @@ internal sealed class LogParseAccumulator
 
     public void CountInferredFrameFormat() => InferredFrameFormats++;
 
-    public double AddDataFrame(double timestamp)
+    public double AddDataFrame(double timestamp, bool preserveAbsolute = false)
     {
         _firstTimestamp ??= timestamp;
         if (_previousTimestamp is not null && timestamp < _previousTimestamp.Value)
@@ -43,7 +43,7 @@ internal sealed class LogParseAccumulator
 
         _previousTimestamp = timestamp;
         DataFrames++;
-        return timestamp - _firstTimestamp.Value;
+        return preserveAbsolute ? timestamp : timestamp - _firstTimestamp.Value;
     }
 
     public LogParseSummary Build(LogParseStatus status)

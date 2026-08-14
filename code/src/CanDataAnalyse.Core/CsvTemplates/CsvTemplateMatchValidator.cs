@@ -38,27 +38,7 @@ public sealed class CsvTemplateMatchValidator
         var candidateRows = 0;
         var successfulRows = 0;
 
-        StreamReader reader;
-        try
-        {
-            reader = CsvTemplateFileReader.Open(filePath, template.Encoding);
-        }
-        catch (CsvTemplateEncodingMismatchException exception)
-        {
-            return CsvTemplateMatchResult.Failed(
-                0,
-                0,
-                0,
-                new[]
-                {
-                    new CsvTemplateMatchIssue(
-                        "文件编码",
-                        exception.Message,
-                        1)
-                });
-        }
-
-        using (reader)
+        using (var reader = CsvTemplateFileReader.Open(filePath, template))
         {
             for (var headerRow = 0;
                  headerRow < template.HeaderRowCount && !reader.EndOfStream;

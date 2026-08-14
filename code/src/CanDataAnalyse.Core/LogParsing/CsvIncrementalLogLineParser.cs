@@ -6,16 +6,20 @@ namespace CanDataAnalyse.Core.LogParsing;
 public sealed class CsvIncrementalLogLineParser : IIncrementalLogLineParser
 {
     private readonly CsvTemplate _template;
+    private readonly LogTimestampResolver? _timestampResolver;
     private readonly LogParseAccumulator _accumulator = new();
     private int _remainingHeaderRows;
 
     public long TotalLines => _accumulator.TotalLines;
 
-    public CsvIncrementalLogLineParser(CsvTemplate template)
+    public CsvIncrementalLogLineParser(
+        CsvTemplate template,
+        LogTimestampResolver? timestampResolver = null)
     {
         ArgumentNullException.ThrowIfNull(template);
         template.Validate();
         _template = template;
+        _timestampResolver = timestampResolver;
         _remainingHeaderRows = template.HeaderRowCount;
     }
 
@@ -51,10 +55,14 @@ public sealed class CsvIncrementalLogLineParser : IIncrementalLogLineParser
                 return IncrementalLogLineParseResult.ErrorFrame;
             }
 
-            var relativeTimestamp = _accumulator.AddDataFrame(parsed.TimestampSeconds);
+            var timestamp = _timestampResolver?.ResolveCsv(parsed.TimestampSeconds)
+                ?? parsed.TimestampSeconds;
+            var outputTimestamp = _accumulator.AddDataFrame(
+                timestamp,
+                preserveAbsolute: _timestampResolver is not null);
             return IncrementalLogLineParseResult.DataFrame(
                 CanFrame.CreateDataFrame(
-                    relativeTimestamp,
+                    outputTimestamp,
                     parsed.Id,
                     parsed.Format,
                     parsed.Data));

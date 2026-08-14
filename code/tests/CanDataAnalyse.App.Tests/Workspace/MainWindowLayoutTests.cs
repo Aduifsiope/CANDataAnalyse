@@ -268,7 +268,10 @@ public sealed class MainWindowLayoutTests
         var exportedSeries = controller.GeneratedSources.Single().Series;
         Assert.Multiple(() =>
         {
-            Assert.That(exportedSeries.Timestamps, Is.EqualTo(new[] { 0d, 60d, 120d }));
+            var origin = exportedSeries.Timestamps[0];
+            Assert.That(
+                exportedSeries.Timestamps.Select(timestamp => timestamp - origin),
+                Is.EqualTo(new[] { 0d, 60d, 120d }));
             Assert.That(exportedSeries.Values, Is.EqualTo(new[] { 1d, 2d, 3d }));
             Assert.That(GetField<Button>(window, "ExportExcelButton").IsEnabled, Is.True);
         });

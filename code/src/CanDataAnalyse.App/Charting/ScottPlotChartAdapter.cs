@@ -484,7 +484,7 @@ public sealed class ScottPlotChartAdapter
         IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges)
     {
         var plot = new Plot();
-        ConfigurePlot(plot);
+        ConfigurePlot(plot, viewport);
         var yAxes = CreateOverlayAxes(plot, snapshot, preservedYRanges);
         foreach (var series in snapshot.Series)
         {
@@ -519,7 +519,7 @@ public sealed class ScottPlotChartAdapter
         _measurementLines.Clear();
 
         var plot = new Plot();
-        ConfigurePlot(plot);
+        ConfigurePlot(plot, viewport);
         var yAxes = CreateOverlayAxes(plot, snapshot, preservedYRanges);
         foreach (var series in snapshot.Series)
         {
@@ -567,6 +567,7 @@ public sealed class ScottPlotChartAdapter
         foreach (var plot in Plots)
         {
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
+            ConfigureTimeAxis(plot, viewport);
         }
     }
 
@@ -611,10 +612,11 @@ public sealed class ScottPlotChartAdapter
         var plots = snapshot.Series.Select((series, index) =>
         {
             var plot = new Plot();
-            ConfigurePlot(plot);
+            ConfigurePlot(plot, viewport);
             plot.Title(false);
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
+            plot.Axes.Bottom.Label.IsVisible = index == snapshot.Series.Count - 1;
             var markerSeries = AddSeries(
                 plot,
                 series,
@@ -662,10 +664,11 @@ public sealed class ScottPlotChartAdapter
         var plots = snapshot.Series.Select((series, index) =>
         {
             var plot = new Plot();
-            ConfigurePlot(plot);
+            ConfigurePlot(plot, viewport);
             plot.Title(false);
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
+            plot.Axes.Bottom.Label.IsVisible = index == snapshot.Series.Count - 1;
             var logger = AddLiveSeries(
                 plot,
                 series,
@@ -721,6 +724,8 @@ public sealed class ScottPlotChartAdapter
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
+            ConfigureTimeAxis(plot, viewport);
+            plot.Axes.Bottom.Label.IsVisible = index == snapshot.Series.Count - 1;
             ApplyYRange(
                 plot,
                 ChartPlotKey.ForSeries(series.Source.Key),
@@ -754,7 +759,7 @@ public sealed class ScottPlotChartAdapter
 
         for (var index = 0; index < plots.Count; index++)
         {
-            var bottom = index == plots.Count - 1 ? 34 : 8;
+            var bottom = index == plots.Count - 1 ? 52 : 8;
             plots[index].Layout.Fixed(new PixelPadding(
                 left,
                 right,
@@ -763,17 +768,43 @@ public sealed class ScottPlotChartAdapter
         }
     }
 
-    private static void ConfigurePlot(Plot plot)
+    private static void ConfigurePlot(
+        Plot plot,
+        ChartWorkspaceViewport? viewport = null)
     {
         plot.HideLegend();
         plot.FigureBackground.Color = Color.FromHex("#FFFFFF");
         plot.DataBackground.Color = Color.FromHex("#FFFFFF");
         plot.Grid.MajorLineColor = Color.FromHex("#E2E8F0");
         plot.Grid.MinorLineColor = Color.FromHex("#F1F5F9");
+        if (viewport is not null)
+        {
+            ConfigureTimeAxis(plot, viewport);
+        }
+        else
+        {
+            plot.Axes.Bottom.TickGenerator = new NumericAutomatic
+            {
+                LabelFormatter = ChartTimeFormatter.FormatTimestamp
+            };
+            plot.Axes.Bottom.Label.Text = string.Empty;
+        }
+    }
+
+    private static void ConfigureTimeAxis(
+        Plot plot,
+        ChartWorkspaceViewport viewport)
+    {
+        var crossesDate = ChartTimeFormatter.CrossesLocalDate(
+            viewport.StartSeconds,
+            viewport.EndSeconds);
         plot.Axes.Bottom.TickGenerator = new NumericAutomatic
         {
-            LabelFormatter = ChartTimeFormatter.Format
+            LabelFormatter = value => ChartTimeFormatter.FormatAxisTick(value, crossesDate)
         };
+        plot.Axes.Bottom.Label.Text = ChartTimeFormatter.GetAxisDateTitle(
+            viewport.StartSeconds,
+            viewport.EndSeconds) ?? string.Empty;
     }
 
     private Dictionary<ChartSeriesKey, IYAxis> CreateOverlayAxes(

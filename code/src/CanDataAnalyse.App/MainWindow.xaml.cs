@@ -657,10 +657,22 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             RefreshFollowAvailability();
 
             var selectedSignals = _controller.SelectedSignals.ToArray();
-            var liveSession = new LiveChartLogSeriesSession(
-                _controller.Database,
-                new LogParseRequest(_controller.LogPath, _controller.CsvTemplate),
-                selectedSignals);
+            var database = _controller.Database;
+            var request = new LogParseRequest(
+                _controller.LogPath,
+                _controller.CsvTemplate);
+            var liveSession = await Task.Run(
+                () => new LiveChartLogSeriesSession(
+                    database,
+                    request,
+                    selectedSignals),
+                startupCancellation.Token);
+            startupCancellation.Token.ThrowIfCancellationRequested();
+            if (!_isFollowing || _followSessionRevision != sessionRevision)
+            {
+                return;
+            }
+
             _liveSession = liveSession;
             var initialResult = await Task.Run(
                 () => liveSession.LoadExistingAsync(startupCancellation.Token),
@@ -681,7 +693,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
             var encoding = _controller.CsvTemplate is null
                 ? Encoding.UTF8
-                : CsvTemplateEncoding.Resolve(_controller.CsvTemplate.Encoding);
+                : new CsvEncodingDetector().Detect(_controller.LogPath).Encoding;
             var tailReader = new LogTailReader(
                 _controller.LogPath,
                 encoding,
@@ -1590,6 +1602,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void RefreshCsvMatchStatus(CsvTemplateMatchResult result)
     {
+        RefreshFileStatus();
         var discovery = _controller.CsvTemplateDiscovery;
         if (_controller.RequiresCsvTemplateMatch &&
             discovery.Status != CsvTemplateDiscoveryStatus.Idle &&
@@ -1745,6 +1758,17 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         var log = _controller.LogPath is null
             ? T("Common.NotSelected", "尚未选择")
             : Path.GetFileName(_controller.LogPath);
+        FileStatusText.ToolTip = null;
+        if (_controller.LogPath is not null &&
+            Path.GetExtension(_controller.LogPath).Equals(".csv", StringComparison.OrdinalIgnoreCase) &&
+            new CsvEncodingDetector().TryGetCached(_controller.LogPath, out var detection) &&
+            detection is not null)
+        {
+            log = $"{log} ({detection.DisplayName})";
+            FileStatusText.ToolTip = detection.AmbiguousCandidates.Count == 0
+                ? detection.Reason
+                : $"{detection.Reason} {string.Join(", ", detection.AmbiguousCandidates)}";
+        }
         var template = _controller.CsvTemplatePath is null
             ? T("Common.NotApplicable", "不适用")
             : Path.GetFileName(_controller.CsvTemplatePath);
