@@ -364,6 +364,63 @@ public sealed class CsvPreviewParserTests
     }
 
     [Test]
+    public void ParseFileSupportsUsbCanNumericTimestampAndSpacedHexSuffix()
+    {
+        var path = WriteGbkCsv(
+            """
+            序号,传输方向,时间标识,ID(HEX),帧格式,帧类型,数据长度,数据(HEX)
+            0,接收,7159.7841,00000330 H,标准帧,数据帧,8,05 0A 00 00 04 D6 00 00
+            1,接收,7159.9841,00000332 H,标准帧,数据帧,8,00 00 B1 00 00 00 00 00
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimeUnit = CsvTimeUnit.Seconds
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.FailureCount, Is.Zero);
+            Assert.That(result.SuccessCount, Is.EqualTo(2));
+            Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(0x330));
+            Assert.That(
+                result.Rows[1].Frame.TimestampSeconds - result.Rows[0].Frame.TimestampSeconds,
+                Is.EqualTo(0.2).Within(0.000001));
+            Assert.That(
+                result.Rows[0].Frame.Data,
+                Is.EqualTo(new byte[] { 0x05, 0x0A, 0x00, 0x00, 0x04, 0xD6, 0x00, 0x00 }));
+        });
+    }
+
+    [Test]
+    public void ParseFileCanReverseSingleColumnDataByTemplate()
+    {
+        var path = WriteUtf8Csv(
+            """
+            Time,ID,DLC,Data
+            1.5,330H,4,01 02 A0 FF
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Columns = new CsvColumnMappings(Timestamp: 1, CanId: 2, Dlc: 3, Data: 4),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            DataByteOrder = CsvDataByteOrder.ReverseWholeFrame
+        };
+
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.FailureCount, Is.Zero);
+            Assert.That(
+                result.Rows.Single().Frame.Data,
+                Is.EqualTo(new byte[] { 0xFF, 0xA0, 0x02, 0x01 }));
+        });
+    }
+
+    [Test]
     public void ParseFileReadsFirstHundredRowsFromTemp2GbkSample()
     {
         var template = CsvTemplate.CreateCurrentSampleTemplate() with
@@ -417,6 +474,14 @@ public sealed class CsvPreviewParserTests
     {
         var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.csv");
         File.WriteAllText(path, contents, new UTF8Encoding(false));
+        return path;
+    }
+
+    private static string WriteGbkCsv(string contents)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.csv");
+        File.WriteAllText(path, contents, Encoding.GetEncoding(54936));
         return path;
     }
 

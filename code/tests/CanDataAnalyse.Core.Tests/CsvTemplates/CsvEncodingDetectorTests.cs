@@ -6,6 +6,20 @@ namespace CanDataAnalyse.Core.Tests.CsvTemplates;
 public sealed class CsvEncodingDetectorTests
 {
     [Test]
+    public void DetectionApiDoesNotAcceptTemplates()
+    {
+        var detectMethods = typeof(CsvEncodingDetector)
+            .GetMethods()
+            .Where(method => method.Name == nameof(CsvEncodingDetector.Detect))
+            .ToArray();
+
+        Assert.That(detectMethods, Has.Length.EqualTo(1));
+        Assert.That(
+            detectMethods[0].GetParameters().Select(parameter => parameter.ParameterType),
+            Is.EqualTo(new[] { typeof(string) }));
+    }
+
+    [Test]
     public void MissingFileIsNotReportedAsCached()
     {
         var path = Path.Combine(

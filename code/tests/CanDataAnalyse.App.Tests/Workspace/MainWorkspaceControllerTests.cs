@@ -38,6 +38,45 @@ public sealed class MainWorkspaceControllerTests
     }
 
     [Test]
+    public void VisibleMessagesDefaultToIdOrderWithoutChangingDbcOrder()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.SignalSortMode, Is.EqualTo(SignalTreeSortMode.Id));
+            Assert.That(
+                controller.VisibleMessages.Select(message => message.Definition.Id),
+                Is.EqualTo(new uint[] { 0x100, 0x200 }));
+            Assert.That(
+                controller.Messages.Select(message => message.Definition.Id),
+                Is.EqualTo(new uint[] { 0x200, 0x100 }));
+        });
+    }
+
+    [Test]
+    public void AlphabeticalSortOnlyChangesVisibleMessageOrder()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].Signals[0].IsSelected = true;
+
+        controller.SetSignalSortMode(SignalTreeSortMode.Alphabetical);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                controller.VisibleMessages.Select(message => message.Name),
+                Is.EqualTo(new[] { "FirstMessage", "SecondMessage" }));
+            Assert.That(
+                controller.Messages.Select(message => message.Name),
+                Is.EqualTo(new[] { "SecondMessage", "FirstMessage" }));
+            Assert.That(controller.SelectedSignals.Single().SignalName, Is.EqualTo("SignalB"));
+        });
+    }
+
+    [Test]
     public void FailedDatabaseLoadPreservesCurrentDatabaseAndSelection()
     {
         var controller = new MainWorkspaceController();
@@ -159,7 +198,7 @@ public sealed class MainWorkspaceControllerTests
         {
             Assert.That(controller.ShowOnlySelectedSignals, Is.True);
             Assert.That(controller.VisibleMessages.Select(message => message.Name), Is.EqualTo(
-                new[] { "SecondMessage", "FirstMessage" }));
+                new[] { "FirstMessage", "SecondMessage" }));
             Assert.That(
                 controller.Messages[0].Signals.Where(signal => signal.IsVisible)
                     .Select(signal => signal.Name),
@@ -213,7 +252,7 @@ public sealed class MainWorkspaceControllerTests
             Assert.That(controller.SelectedSignals.Select(signal => signal.SignalName), Is.EqualTo(
                 new[] { "SignalB", "SignalC" }));
             Assert.That(controller.VisibleMessages.Select(message => message.Name), Is.EqualTo(
-                new[] { "SecondMessage", "FirstMessage" }));
+                new[] { "FirstMessage", "SecondMessage" }));
             Assert.That(controller.Messages.All(message => message.IsExpanded), Is.True);
             Assert.That(
                 controller.Messages.SelectMany(message => message.Signals)

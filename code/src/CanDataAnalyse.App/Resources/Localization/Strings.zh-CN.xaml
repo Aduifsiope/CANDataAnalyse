@@ -45,6 +45,9 @@
     <system:String x:Key="SignalPanel.Title">信号选择</system:String>
     <system:String x:Key="SignalPanel.SelectedZero">已选 0</system:String>
     <system:String x:Key="SignalPanel.OnlySelected">仅显示已选信号</system:String>
+    <system:String x:Key="SignalPanel.SortMode">信号树排序方式</system:String>
+    <system:String x:Key="SignalPanel.SortById">ID 排序</system:String>
+    <system:String x:Key="SignalPanel.SortAlphabetically">字母排序</system:String>
     <system:String x:Key="SignalPanel.SearchHint">搜索信号、报文、CAN ID 或单位</system:String>
     <system:String x:Key="SignalPanel.ClearSearch">清空搜索</system:String>
     <system:String x:Key="SignalPanel.DbcNotLoaded">DBC 尚未加载</system:String>
@@ -127,7 +130,7 @@
     <system:String x:Key="CsvEditor.ParseRulesHint">按字段分组配置</system:String>
     <system:String x:Key="CsvEditor.TimestampSection">1  时间戳</system:String>
     <system:String x:Key="CsvEditor.Time.Relative">相对时间数值</system:String>
-    <system:String x:Key="CsvEditor.Time.RelativeHint">从日志开始计时，例如 0.125、1.500、2350</system:String>
+    <system:String x:Key="CsvEditor.Time.RelativeHint">相对秒或设备启动后秒数，例如 0.125、1.500、7159.7841</system:String>
     <system:String x:Key="CsvEditor.Time.Unix">Unix 时间戳</system:String>
     <system:String x:Key="CsvEditor.Time.UnixHint">从 1970-01-01 起计时，例如 1719727512.125</system:String>
     <system:String x:Key="CsvEditor.Time.DateTime">完整日期时间</system:String>
@@ -152,8 +155,12 @@
     <system:String x:Key="CsvEditor.IdRadix">CAN ID 进制</system:String>
     <system:String x:Key="CsvEditor.DlcFormat">DLC 格式</system:String>
     <system:String x:Key="CsvEditor.DlcHint">自动识别十进制或十六进制</system:String>
-    <system:String x:Key="CsvEditor.FrameAliasesSection">3  帧文本映射</system:String>
-    <system:String x:Key="CsvEditor.FrameAliasesHint">填写 CSV 中可能出现的文本，多个别名使用逗号分隔；匹配不区分大小写。</system:String>
+    <system:String x:Key="CsvEditor.FrameAliasesSection">3  帧格式与帧类型映射</system:String>
+    <system:String x:Key="CsvEditor.FrameAliasesHint">分别填写 CSV 两个字段中可能出现的文本；多个别名使用逗号分隔，匹配不区分大小写。</system:String>
+    <system:String x:Key="CsvEditor.FrameFormatAliasesTitle">帧格式（CAN ID 格式）</system:String>
+    <system:String x:Key="CsvEditor.FrameFormatAliasesHint">对应“帧格式”列，用于区分标准帧和扩展帧。</system:String>
+    <system:String x:Key="CsvEditor.FrameKindAliasesTitle">帧类型（帧用途）</system:String>
+    <system:String x:Key="CsvEditor.FrameKindAliasesHint">对应“帧类型”列，用于区分数据帧、远程帧和错误帧。</system:String>
     <system:String x:Key="CsvEditor.Alias.Standard">标准帧</system:String>
     <system:String x:Key="CsvEditor.Alias.Extended">扩展帧</system:String>
     <system:String x:Key="CsvEditor.Alias.Data">数据帧</system:String>
@@ -164,6 +171,9 @@
     <system:String x:Key="CsvEditor.Data.Single">单列 Data</system:String>
     <system:String x:Key="CsvEditor.Data.Multiple">多列 Data0–Data7</system:String>
     <system:String x:Key="CsvEditor.DataColumn">Data 所在列</system:String>
+    <system:String x:Key="CsvEditor.DataByteOrder">字节顺序</system:String>
+    <system:String x:Key="CsvEditor.DataOrder.AsWritten">按文件顺序</system:String>
+    <system:String x:Key="CsvEditor.DataOrder.Reverse">整帧字节反转</system:String>
     <system:String x:Key="CsvEditor.DataModeHint">切换模式时，仅显示当前模式需要填写的列映射。</system:String>
     <system:String x:Key="CsvEditor.SelectCsv">选择 CSV</system:String>
     <system:String x:Key="CsvEditor.CsvNotSelected">尚未选择 CSV</system:String>
@@ -204,11 +214,13 @@
     <system:String x:Key="CsvDiscovery.StructurePassed">通过</system:String>
     <system:String x:Key="CsvDiscovery.StructureFailed">未通过</system:String>
     <system:String x:Key="CsvDiscovery.Structure.EncodingMismatch">编码不匹配</system:String>
+    <system:String x:Key="CsvDiscovery.Structure.FileUnreadable">文件无法解码</system:String>
     <system:String x:Key="CsvDiscovery.Structure.InvalidTemplate">模板无效</system:String>
     <system:String x:Key="CsvDiscovery.Structure.DirectoryUnavailable">目录不可用</system:String>
     <system:String x:Key="CsvDiscovery.Failure.None">匹配通过</system:String>
     <system:String x:Key="CsvDiscovery.Failure.InvalidTemplate">模板文件无效或无法读取。</system:String>
     <system:String x:Key="CsvDiscovery.Failure.EncodingMismatch">文件编码与模板声明不一致。</system:String>
+    <system:String x:Key="CsvDiscovery.Failure.FileUnreadable">CSV 文件编码无法识别或文件内容无法解码。</system:String>
     <system:String x:Key="CsvDiscovery.Failure.ColumnCountFormat">CSV 数据行有 {0} 列，模板需要第 {1} 列。</system:String>
     <system:String x:Key="CsvDiscovery.Failure.StructureMismatch">CSV 结构与模板不一致，或没有可验证的数据行。</system:String>
     <system:String x:Key="CsvDiscovery.Failure.MatchRateFormat">样本匹配率 {0:P1}，低于 95%。</system:String>
@@ -241,6 +253,8 @@
     <system:String x:Key="CsvEditor.Status.OpenedFormat">已打开模板：{0}</system:String>
     <system:String x:Key="CsvEditor.Status.CsvSelected">已选择 CSV，点击“测试解析”开始预览。</system:String>
     <system:String x:Key="CsvEditor.Status.PreviewCompleteFormat">预览完成，共处理 {0} 行。</system:String>
+    <system:String x:Key="CsvEditor.Status.PreviewRunning">正在后台测试解析，可继续操作窗口。</system:String>
+    <system:String x:Key="CsvEditor.Status.PreviewCanceled">测试解析已取消。</system:String>
     <system:String x:Key="CsvEditor.Status.SavedFormat">模板已保存：{0}</system:String>
     <system:String x:Key="CsvEditor.DateTimePatternHint">可选。示例：yyyy/MM/dd HH:mm:ss.fff；通常留空即可。</system:String>
     <system:String x:Key="CsvEditor.TimePatternHint">可选。示例：hh\:mm\:ss\.fff；通常留空即可。</system:String>

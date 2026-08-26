@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Domain;
@@ -37,29 +36,33 @@ internal static class LogTimestampTailScanner
 
     public static double? FindLastAscTimestamp(string filePath, Encoding encoding)
     {
-        foreach (var line in ReadTailLines(filePath, encoding))
-        {
-            if (new AscIncrementalLogLineParser().ParseLine(line).Frame is null)
-            {
-                continue;
-            }
+        var parser = new AscIncrementalLogLineParser(emitFrames: false);
+        using var stream = new FileStream(
+            filePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite,
+            bufferSize: 64 * 1024,
+            FileOptions.SequentialScan);
+        using var reader = new StreamReader(
+            stream,
+            encoding,
+            detectEncodingFromByteOrderMarks: true,
+            bufferSize: 64 * 1024,
+            leaveOpen: false);
 
-            var firstSeparator = line.AsSpan().IndexOfAny(' ', '\t');
-            var token = firstSeparator < 0
-                ? line.AsSpan().Trim()
-                : line.AsSpan(0, firstSeparator).Trim();
-            if (double.TryParse(
-                    token,
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out var value) &&
-                double.IsFinite(value))
+        double? lastTimestamp = null;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            parser.ParseLine(line);
+            if (parser.LastParsedDataTimestampSeconds is not null)
             {
-                return value;
+                lastTimestamp = parser.LastParsedDataTimestampSeconds;
             }
         }
 
-        return null;
+        return lastTimestamp;
     }
 
     private static IEnumerable<string> ReadTailLines(string filePath, Encoding encoding)

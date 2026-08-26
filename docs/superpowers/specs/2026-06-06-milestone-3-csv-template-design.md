@@ -239,6 +239,28 @@ The window uses the approved two-column layout:
 - right center: parsed frame table;
 - right bottom: diagnostic summary and detailed failures.
 
+### 7.1 Interaction and terminology rules
+
+Rounded drop-down controls use a consistent field-and-popup geometry. The
+opened popup is exactly as wide as its owning control, each option stretches
+across the full popup row, and option text uses the same horizontal padding as
+the selected value. Short option labels must not produce a narrow menu attached
+to one side of a wider field. Object-backed choices render their localized
+label and must never expose an internal type or record representation.
+
+Frame format and frame type are separate concepts and must not be presented as
+one undifferentiated list:
+
+- **Frame Format (CAN ID format)** contains Standard and Extended aliases and
+  maps values from the configured Frame Format column.
+- **Frame Type (frame purpose)** contains Data, Remote, and Error aliases and
+  maps values from the configured Frame Type column.
+
+The editor groups and labels these mappings separately while retaining one
+numbered configuration section. Explanatory text identifies the source CSV
+column for each group. This terminology is used consistently in preview
+columns, diagnostics, localization resources, and template documentation.
+
 The toolbar provides New, Open Template, Copy Built-in Template, Save As, and
 Save Template commands. Open Template uses the application template selection
 window. Save and Save As write only to the application template directory;

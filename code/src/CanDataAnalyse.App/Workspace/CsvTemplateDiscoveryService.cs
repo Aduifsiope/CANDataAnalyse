@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.Core.CsvTemplates;
 
@@ -42,6 +43,22 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
         {
             return CsvTemplateDiscoveryResult.Canceled();
         }
+        catch (DecoderFallbackException exception)
+        {
+            var failure = new CsvTemplateCandidateResult(
+                csvPath,
+                Path.GetFileName(csvPath),
+                null,
+                false,
+                null,
+                exception.Message,
+                CsvTemplateCandidateFailureKind.CsvFileUnreadable);
+            return new CsvTemplateDiscoveryResult(
+                CsvTemplateDiscoveryStatus.NoMatch,
+                null,
+                Array.Empty<CsvTemplateCandidateResult>(),
+                new[] { failure });
+        }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
             InvalidDataException or NotSupportedException)
@@ -77,11 +94,19 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
         CancellationToken cancellationToken)
     {
         var entries = _library.Discover();
-        _ = new CsvEncodingDetector().Detect(
+        var validTemplates = entries
+            .Where(entry => entry.IsValid && entry.Template is not null)
+            .Select(entry => entry.Template!)
+            .ToArray();
+        var detection = new CsvEncodingDetector().Detect(csvPath);
+        var sample = CsvTemplateSample.Load(
             csvPath,
-            entries
-                .Where(entry => entry.IsValid && entry.Template is not null)
-                .Select(entry => entry.Template!));
+            detection.Encoding,
+            validTemplates.Length == 0
+                ? 0
+                : validTemplates.Max(template => template.HeaderRowCount),
+            candidateRowLimit: 1000,
+            cancellationToken);
         var candidates = new List<CsvTemplateCandidateResult>(entries.Count);
         progress?.Report(new CsvTemplateDiscoveryProgress(
             0,
@@ -112,7 +137,7 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
             else
             {
                 var structure = _preflight.Check(
-                    csvPath,
+                    sample,
                     entry.Template,
                     cancellationToken);
                 if (!structure.IsCompatible)
@@ -134,7 +159,7 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
                 else
                 {
                     var match = _validator.Validate(
-                        csvPath,
+                        sample,
                         entry.Template,
                         candidateRowLimit: 1000,
                         cancellationToken);

@@ -27,9 +27,7 @@ public sealed class LiveChartLogSeriesSession
         _filePath = request.FilePath;
         _encoding = request.CsvTemplate is null
             ? System.Text.Encoding.UTF8
-            : new CsvEncodingDetector()
-                .Detect(request.FilePath, new[] { request.CsvTemplate })
-                .Encoding;
+            : new CsvEncodingDetector().Detect(request.FilePath).Encoding;
         _lineParser = CreateLineParser(request, _encoding);
     }
 

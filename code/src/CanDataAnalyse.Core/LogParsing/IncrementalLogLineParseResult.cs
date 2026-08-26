@@ -9,6 +9,9 @@ public sealed record IncrementalLogLineParseResult(
     public static IncrementalLogLineParseResult DataFrame(CanFrame frame) =>
         new(IncrementalLogLineParseKind.DataFrame, frame);
 
+    internal static IncrementalLogLineParseResult DataFrameWithoutPayload { get; } =
+        new(IncrementalLogLineParseKind.DataFrame);
+
     public static IncrementalLogLineParseResult ErrorLine { get; } =
         new(IncrementalLogLineParseKind.ErrorLine);
 

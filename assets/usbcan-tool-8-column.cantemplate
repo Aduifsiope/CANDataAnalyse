@@ -1,0 +1,23 @@
+{
+  "Name": "USB-CAN Tool 8列导出",
+  "Delimiter": ",",
+  "HeaderRowCount": 1,
+  "Columns": {
+    "Timestamp": 3,
+    "CanId": 4,
+    "Dlc": 7,
+    "Data": 8,
+    "DataColumns": [],
+    "Channel": null,
+    "Direction": 2,
+    "FrameFormat": 5,
+    "FrameKind": 6
+  },
+  "TimestampFormat": "RelativeNumber",
+  "CanIdFormat": "Hexadecimal",
+  "DlcFormat": "DecimalOrHexadecimal",
+  "DataFormat": "SingleColumnHexBytes",
+  "TimeUnit": "Seconds",
+  "TimestampPattern": null,
+  "DataByteOrder": "AsWritten"
+}

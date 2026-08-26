@@ -12,7 +12,8 @@ public sealed record CsvTemplate(
     CsvDataFormat DataFormat,
     CsvTimeUnit TimeUnit = CsvTimeUnit.Seconds,
     string? TimestampPattern = null,
-    CsvFrameTextMappings? FrameTextMappings = null)
+    CsvFrameTextMappings? FrameTextMappings = null,
+    CsvDataByteOrder DataByteOrder = CsvDataByteOrder.AsWritten)
 {
     public CsvFrameTextMappings EffectiveFrameTextMappings =>
         FrameTextMappings ?? CsvFrameTextMappings.Default;
@@ -64,7 +65,15 @@ public sealed record CsvTemplate(
         ValidateEnum(CanIdFormat, "CAN ID 格式");
         ValidateEnum(DlcFormat, "DLC 格式");
         ValidateEnum(DataFormat, "Data 格式");
+        ValidateEnum(DataByteOrder, "Data 字节顺序");
         EffectiveFrameTextMappings.Validate();
+
+        if (DataFormat != CsvDataFormat.SingleColumnHexBytes &&
+            DataByteOrder != CsvDataByteOrder.AsWritten)
+        {
+            throw new CsvTemplateValidationException(
+                "整帧字节反转只适用于单列 Data 模式。");
+        }
 
         ArgumentNullException.ThrowIfNull(Columns);
 

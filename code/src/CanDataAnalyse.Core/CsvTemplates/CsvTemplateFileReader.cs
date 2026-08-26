@@ -7,7 +7,13 @@ internal static class CsvTemplateFileReader
     public static StreamReader Open(string filePath, CsvTemplate template)
     {
         ArgumentNullException.ThrowIfNull(template);
-        var detected = Detector.Detect(filePath, new[] { template });
+        var detected = Detector.Detect(filePath);
+        return Open(filePath, detected.Encoding);
+    }
+
+    public static StreamReader Open(string filePath, System.Text.Encoding encoding)
+    {
+        ArgumentNullException.ThrowIfNull(encoding);
         var stream = new FileStream(
             filePath,
             FileMode.Open,
@@ -15,7 +21,7 @@ internal static class CsvTemplateFileReader
             FileShare.ReadWrite);
         return new StreamReader(
             stream,
-            detected.Encoding,
+            encoding,
             detectEncodingFromByteOrderMarks: true,
             bufferSize: 64 * 1024,
             leaveOpen: false);

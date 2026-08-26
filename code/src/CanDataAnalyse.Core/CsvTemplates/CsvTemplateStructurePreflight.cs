@@ -50,39 +50,14 @@ public sealed class CsvTemplateStructurePreflight
         try
         {
             template.Validate();
-            using var reader = CsvTemplateFileReader.Open(filePath, template);
-            for (var index = 0;
-                 index < template.HeaderRowCount && !reader.EndOfStream;
-                 index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                reader.ReadLine();
-            }
-
-            while (!reader.EndOfStream)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var line = reader.ReadLine();
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    continue;
-                }
-
-                var fields = CsvRecordReader.Parse(line, template.Delimiter[0]);
-                var detectedColumns = fields.Count;
-                var requiredColumn = MaximumConfiguredColumn(template);
-                return detectedColumns >= requiredColumn
-                    ? CsvTemplateStructurePreflightResult.Compatible(detectedColumns)
-                    : CsvTemplateStructurePreflightResult.Incompatible(
-                        $"CSV 数据行只有 {detectedColumns} 列，模板需要第 {requiredColumn} 列。",
-                        detectedColumns,
-                        CsvTemplateStructureFailureCode.ColumnCountMismatch,
-                        requiredColumn);
-            }
-
-            return CsvTemplateStructurePreflightResult.Incompatible(
-                "没有可用于结构预检的数据行。",
-                failureCode: CsvTemplateStructureFailureCode.NoCandidateRows);
+            var detection = new CsvEncodingDetector().Detect(filePath);
+            var sample = CsvTemplateSample.Load(
+                filePath,
+                detection.Encoding,
+                template.HeaderRowCount,
+                candidateRowLimit: 1,
+                cancellationToken);
+            return Check(sample, template, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -102,6 +77,55 @@ public sealed class CsvTemplateStructurePreflight
         {
             return CsvTemplateStructurePreflightResult.Incompatible(
                 exception.Message);
+        }
+    }
+
+    public CsvTemplateStructurePreflightResult Check(
+        CsvTemplateSample sample,
+        CsvTemplate template,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        ArgumentNullException.ThrowIfNull(template);
+
+        try
+        {
+            template.Validate();
+            var line = sample.Lines
+                .Skip(template.HeaderRowCount)
+                .FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
+            cancellationToken.ThrowIfCancellationRequested();
+            if (line is null)
+            {
+                return CsvTemplateStructurePreflightResult.Incompatible(
+                    "没有可用于结构预检的数据行。",
+                    failureCode: CsvTemplateStructureFailureCode.NoCandidateRows);
+            }
+
+            var fields = CsvRecordReader.Parse(line, template.Delimiter[0]);
+            var detectedColumns = fields.Count;
+            var requiredColumn = MaximumConfiguredColumn(template);
+            return detectedColumns >= requiredColumn
+                ? CsvTemplateStructurePreflightResult.Compatible(detectedColumns)
+                : CsvTemplateStructurePreflightResult.Incompatible(
+                    $"CSV 数据行只有 {detectedColumns} 列，模板需要第 {requiredColumn} 列。",
+                    detectedColumns,
+                    CsvTemplateStructureFailureCode.ColumnCountMismatch,
+                    requiredColumn);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (CsvTemplateValidationException exception)
+        {
+            return CsvTemplateStructurePreflightResult.Incompatible(
+                exception.Message,
+                failureCode: CsvTemplateStructureFailureCode.InvalidTemplate);
+        }
+        catch (FormatException exception)
+        {
+            return CsvTemplateStructurePreflightResult.Incompatible(exception.Message);
         }
     }
 

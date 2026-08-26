@@ -60,6 +60,9 @@ public sealed class MainWorkspaceController
 
     public bool ShowOnlySelectedSignals { get; private set; }
 
+    public SignalTreeSortMode SignalSortMode { get; private set; } =
+        SignalTreeSortMode.Id;
+
     public bool IsSignalPanelCollapsed { get; private set; }
 
     public IReadOnlyList<ChartSeriesSource> GeneratedSources { get; private set; } =
@@ -127,6 +130,18 @@ public sealed class MainWorkspaceController
         RefreshVisibleMessages();
     }
 
+    public void SetSignalSortMode(SignalTreeSortMode sortMode)
+    {
+        if (sortMode is not SignalTreeSortMode.Id and
+            not SignalTreeSortMode.Alphabetical)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sortMode));
+        }
+
+        SignalSortMode = sortMode;
+        RefreshVisibleMessages();
+    }
+
     public void SetSignalPanelCollapsed(bool isCollapsed)
     {
         IsSignalPanelCollapsed = isCollapsed;
@@ -166,7 +181,8 @@ public sealed class MainWorkspaceController
                 }
             }
 
-            _visibleMessages = _messages.Where(message => message.IsVisible).ToArray();
+            _visibleMessages = SortVisibleMessages(
+                _messages.Where(message => message.IsVisible));
             return;
         }
 
@@ -194,8 +210,24 @@ public sealed class MainWorkspaceController
             message.IsExpanded = message.IsVisible;
         }
 
-        _visibleMessages = _messages.Where(message => message.IsVisible).ToArray();
+        _visibleMessages = SortVisibleMessages(
+            _messages.Where(message => message.IsVisible));
     }
+
+    private IReadOnlyList<SignalTreeMessageItem> SortVisibleMessages(
+        IEnumerable<SignalTreeMessageItem> messages) =>
+        SignalSortMode switch
+        {
+            SignalTreeSortMode.Id => messages
+                .OrderBy(message => message.Definition.Id)
+                .ThenBy(message => message.Name, StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
+            SignalTreeSortMode.Alphabetical => messages
+                .OrderBy(message => message.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(message => message.Definition.Id)
+                .ToArray(),
+            _ => throw new InvalidOperationException("Unsupported signal tree sort mode.")
+        };
 
     public void ClearSelection()
     {

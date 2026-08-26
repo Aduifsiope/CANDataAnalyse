@@ -13,7 +13,7 @@ namespace CanDataAnalyse.App.CsvTemplates;
 public partial class CsvTemplateEditorWindow : Window
 {
     private readonly CsvTemplateLibrary _templateLibrary;
-    private readonly CsvPreviewParser _previewParser = new();
+    private readonly CsvPreviewExecutionService _previewExecutionService;
     private readonly ObservableCollection<CsvPreviewRowViewModel> _previewRows = new();
     private readonly ObservableCollection<CsvPreviewFailure> _failures = new();
     private string? _currentTemplatePath;
@@ -27,24 +27,34 @@ public partial class CsvTemplateEditorWindow : Window
     private string _statusKey = "CsvEditor.Status.Loaded";
     private string _statusFallback = "已加载当前 CSV 内置模板。";
     private object?[] _statusArguments = Array.Empty<object?>();
+    private CancellationTokenSource? _previewCancellation;
+    private int _previewRunId;
 
     public CsvTemplateEditorWindow(
         CsvTemplateLibrary? templateLibrary = null,
         CsvTemplate? initialTemplate = null,
         string? initialTemplatePath = null,
-        string? initialCsvPath = null)
+        string? initialCsvPath = null,
+        CsvPreviewExecutionService? previewExecutionService = null)
     {
         InitializeComponent();
+        _previewExecutionService = previewExecutionService ?? new CsvPreviewExecutionService();
         _localization = LocalizationRuntime.IsInitialized
             ? LocalizationRuntime.Current
             : null;
         _localizationSubscription = new LocalizationSubscription(RefreshLocalizedText);
-        Closed += (_, _) => _localizationSubscription.Dispose();
+        Closed += (_, _) =>
+        {
+            CancelPreview();
+            _localizationSubscription.Dispose();
+        };
         _templateLibrary = templateLibrary ?? new CsvTemplateLibrary();
         TimeUnitComboBox.DisplayMemberPath = nameof(Choice<CsvTimeUnit>.Label);
         TimeUnitComboBox.SelectedValuePath = nameof(Choice<CsvTimeUnit>.Value);
         CanIdFormatComboBox.DisplayMemberPath = nameof(Choice<CsvCanIdFormat>.Label);
         CanIdFormatComboBox.SelectedValuePath = nameof(Choice<CsvCanIdFormat>.Value);
+        DataByteOrderComboBox.DisplayMemberPath = nameof(Choice<CsvDataByteOrder>.Label);
+        DataByteOrderComboBox.SelectedValuePath = nameof(Choice<CsvDataByteOrder>.Value);
         RefreshLocalizedChoices();
         _dataColumnTextBoxes =
         [
@@ -195,7 +205,7 @@ public partial class CsvTemplateEditorWindow : Window
         TrySelectPreviewCsv(files, showError: true);
     }
 
-    private void Preview_Click(object sender, RoutedEventArgs e)
+    private async void Preview_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_csvPath))
         {
@@ -208,11 +218,31 @@ public partial class CsvTemplateEditorWindow : Window
             return;
         }
 
+        CancelPreview();
+        var runId = ++_previewRunId;
+        var cancellation = new CancellationTokenSource();
+        _previewCancellation = cancellation;
+        var csvPath = _csvPath;
+        StartPreviewTestButton.IsEnabled = false;
+        SetStatus(
+            "CsvEditor.Status.PreviewRunning",
+            "正在后台测试解析，可继续操作窗口。");
+
         try
         {
             var template = CreateTemplateFromEditor();
             var limit = (int)(PreviewLimitComboBox.SelectedItem ?? 100);
-            var result = _previewParser.ParseFile(_csvPath, template, limit);
+            var result = await _previewExecutionService.ParseAsync(
+                csvPath,
+                template,
+                limit,
+                cancellation.Token);
+            if (runId != _previewRunId ||
+                cancellation.IsCancellationRequested ||
+                !string.Equals(csvPath, _csvPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
 
             _previewRows.Clear();
             foreach (var row in result.Rows)
@@ -239,12 +269,33 @@ public partial class CsvTemplateEditorWindow : Window
                 "预览完成，共处理 {0} 行。",
                 result.AttemptedRowCount);
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (runId == _previewRunId)
+            {
+                SetStatus("CsvEditor.Status.PreviewCanceled", "测试解析已取消。");
+            }
+        }
         catch (Exception exception)
         {
+            if (runId != _previewRunId)
+            {
+                return;
+            }
+
             ClearPreview();
             ShowBlockingError(
                 T("CsvEditor.PreviewFailedTitle", "CSV 预览失败"),
                 exception);
+        }
+        finally
+        {
+            if (runId == _previewRunId)
+            {
+                StartPreviewTestButton.IsEnabled = true;
+                _previewCancellation?.Dispose();
+                _previewCancellation = null;
+            }
         }
     }
 
@@ -272,12 +323,22 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void SetCsvPath(string? csvPath)
     {
+        CancelPreview();
         _csvPath = string.IsNullOrWhiteSpace(csvPath) ? null : csvPath;
         if (_csvPath is not null)
         {
             CsvPathText.Text = _csvPath;
             CsvPathText.ToolTip = _csvPath;
         }
+    }
+
+    private void CancelPreview()
+    {
+        _previewRunId++;
+        _previewCancellation?.Cancel();
+        _previewCancellation?.Dispose();
+        _previewCancellation = null;
+        StartPreviewTestButton.IsEnabled = true;
     }
 
     private void UpdateCsvDropOverlay(DragEventArgs e)
@@ -426,7 +487,10 @@ public partial class CsvTemplateEditorWindow : Window
             _selectedDataFormat,
             SelectedValue(TimeUnitComboBox, CsvTimeUnit.Seconds),
             GetTimestampPattern(),
-            CreateFrameTextMappings());
+            CreateFrameTextMappings(),
+            _selectedDataFormat == CsvDataFormat.SingleColumnHexBytes
+                ? SelectedValue(DataByteOrderComboBox, CsvDataByteOrder.AsWritten)
+                : CsvDataByteOrder.AsWritten);
         ValidateTimestampPatternForSave();
         template.Validate();
         return template;
@@ -463,6 +527,7 @@ public partial class CsvTemplateEditorWindow : Window
         RemoteFrameAliasesTextBox.Text = JoinAliases(mappings.RemoteFrameAliases);
         ErrorFrameAliasesTextBox.Text = JoinAliases(mappings.ErrorFrameAliases);
         CanIdFormatComboBox.SelectedValue = template.CanIdFormat;
+        DataByteOrderComboBox.SelectedValue = template.DataByteOrder;
         SetTimestampFormat(template.TimestampFormat);
         SetDataFormat(template.DataFormat);
         _currentTemplatePath = filePath;
@@ -772,6 +837,9 @@ public partial class CsvTemplateEditorWindow : Window
         MultipleDataMappingPanel.Visibility = isMultipleColumns
             ? Visibility.Visible
             : Visibility.Collapsed;
+        SingleDataOrderPanel.Visibility = isMultipleColumns
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
     private static string FormatOptional(int? value) => value?.ToString() ?? string.Empty;
@@ -813,6 +881,9 @@ public partial class CsvTemplateEditorWindow : Window
         var selectedCanIdFormat = SelectedValue(
             CanIdFormatComboBox,
             CsvCanIdFormat.Hexadecimal);
+        var selectedDataByteOrder = SelectedValue(
+            DataByteOrderComboBox,
+            CsvDataByteOrder.AsWritten);
         TimeUnitComboBox.ItemsSource = Choices(
             (T("CsvEditor.TimeUnit.Seconds", "秒，例如 1.5 表示 1.5 秒"), CsvTimeUnit.Seconds),
             (T("CsvEditor.TimeUnit.Milliseconds", "毫秒，例如 1500 表示 1.5 秒"), CsvTimeUnit.Milliseconds),
@@ -822,6 +893,10 @@ public partial class CsvTemplateEditorWindow : Window
             (T("CsvEditor.Id.Hex", "十六进制"), CsvCanIdFormat.Hexadecimal),
             (T("CsvEditor.Id.Decimal", "十进制"), CsvCanIdFormat.Decimal));
         CanIdFormatComboBox.SelectedValue = selectedCanIdFormat;
+        DataByteOrderComboBox.ItemsSource = Choices(
+            (T("CsvEditor.DataOrder.AsWritten", "按文件顺序"), CsvDataByteOrder.AsWritten),
+            (T("CsvEditor.DataOrder.Reverse", "整帧字节反转"), CsvDataByteOrder.ReverseWholeFrame));
+        DataByteOrderComboBox.SelectedValue = selectedDataByteOrder;
     }
 
     private void SetStatus(string key, string chineseFallback, params object?[] arguments)

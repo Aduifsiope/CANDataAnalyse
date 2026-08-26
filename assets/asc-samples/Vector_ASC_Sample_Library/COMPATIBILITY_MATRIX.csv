@@ -1,0 +1,14 @@
+node,kind,version_header,key_feature,representative_file
+pre-7.0,synthetic,none,legacy short classic plus trigger extended RTR error,synthetic/by_version/pre-7.0/pre_7_0_classic_trigger.asc
+7.0,synthetic,7.0.0,version comment introduced,synthetic/by_version/7.0/v7_0_version_header.asc
+7.1,synthetic,7.1.0,split previous log file plus relative timestamps,synthetic/by_version/7.1/v7_1_split_relative.asc
+7.2,synthetic,7.2.0,decimal relative legacy short format,synthetic/by_version/7.2/v7_2_decimal_relative.asc
+7.5,synthetic,7.5.0,Length and BitCount without numeric ID tail,synthetic/by_version/7.5/v7_5_length_bitcount.asc
+8.0,synthetic,8.0.0,numeric ID tail,synthetic/by_version/8.0/v8_0_numeric_id.asc
+8.1,synthetic,8.1.0,CAN FD with BRS and 12-byte payload,synthetic/by_version/8.1/v8_1_canfd_brs.asc
+8.2,synthetic,8.2.1,millisecond header time,synthetic/by_version/8.2/v8_2_millisecond_header.asc
+8.5,synthetic,8.5.0,ISO CAN FD extended timing 64 bytes and RTR DLC,synthetic/by_version/8.5/v8_5_iso_canfd_ext_timing_rtr.asc
+9.0,public_fixture,9.0.0,mixed classic CAN FD RTR error split and trigger,real/python-can/test_data/logfile.asc
+10.0,synthetic,10.0.0,TriggerEvent replacement pattern,synthetic/by_version/10.0/v10_0_trigger_condition.asc
+10.0.1,public_fixture,10.0.1,large classic fixture,real/python-can/test_data/issue_1256.asc
+12.0,public_fixture,12.0.0,higher-version classic edge-DLC fixture,real/python-can/test_data/issue_1299.asc

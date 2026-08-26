@@ -32,49 +32,71 @@ public sealed class CsvTemplateMatchValidator
                 new[] { new CsvTemplateMatchIssue("模板", exception.Message, 1) });
         }
 
+        var detection = new CsvEncodingDetector().Detect(filePath);
+        var sample = CsvTemplateSample.Load(
+            filePath,
+            detection.Encoding,
+            template.HeaderRowCount,
+            candidateRowLimit,
+            cancellationToken);
+        return Validate(sample, template, candidateRowLimit, cancellationToken);
+    }
+
+    public CsvTemplateMatchResult Validate(
+        CsvTemplateSample sample,
+        CsvTemplate template,
+        int candidateRowLimit = 1000,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        ArgumentNullException.ThrowIfNull(template);
+        if (candidateRowLimit < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(candidateRowLimit), "候选行数量上限必须大于 0。");
+        }
+
+        try
+        {
+            template.Validate();
+        }
+        catch (CsvTemplateValidationException exception)
+        {
+            return CsvTemplateMatchResult.Failed(
+                0,
+                0,
+                0,
+                new[] { new CsvTemplateMatchIssue("模板", exception.Message, 1) });
+        }
+
         var issues = new Dictionary<
             (string FieldName, string Message, string? RawValue),
             int>();
         var candidateRows = 0;
         var successfulRows = 0;
 
-        using (var reader = CsvTemplateFileReader.Open(filePath, template))
+        foreach (var line in sample.Lines
+                     .Skip(template.HeaderRowCount)
+                     .Where(line => !string.IsNullOrWhiteSpace(line))
+                     .Take(candidateRowLimit))
         {
-            for (var headerRow = 0;
-                 headerRow < template.HeaderRowCount && !reader.EndOfStream;
-                 headerRow++)
+            cancellationToken.ThrowIfCancellationRequested();
+            candidateRows++;
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                reader.ReadLine();
+                _ = CsvFrameRowParser.Parse(line, template);
+                successfulRows++;
             }
-
-            while (!reader.EndOfStream && candidateRows < candidateRowLimit)
+            catch (CsvRowParseException exception)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var line = reader.ReadLine();
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    continue;
-                }
-
-                candidateRows++;
-                try
-                {
-                    _ = CsvFrameRowParser.Parse(line, template);
-                    successfulRows++;
-                }
-                catch (CsvRowParseException exception)
-                {
-                    AddIssue(
-                        issues,
-                        exception.FieldName,
-                        exception.Message,
-                        exception.RawValue);
-                }
-                catch (FormatException exception)
-                {
-                    AddIssue(issues, "CSV 行", exception.Message, null);
-                }
+                AddIssue(
+                    issues,
+                    exception.FieldName,
+                    exception.Message,
+                    exception.RawValue);
+            }
+            catch (FormatException exception)
+            {
+                AddIssue(issues, "CSV 行", exception.Message, null);
             }
         }
 

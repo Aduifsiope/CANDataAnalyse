@@ -80,6 +80,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         _csvTemplateMatchService.MatchChanged += (_, result) =>
             Dispatcher.Invoke(() => RefreshCsvMatchStatus(result));
 
+        SignalSortModeComboBox.SelectedIndex = 0;
         SignalTree.ItemsSource = _controller.VisibleMessages;
         ChartWorkspace.ExportAvailabilityChanged +=
             (_, _) => RefreshExportAvailability();
@@ -127,7 +128,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void MainWindow_StateChanged(object? sender, EventArgs e)
     {
-        if (WindowState == WindowState.Normal)
+        if (WindowState == WindowState.Maximized)
+        {
+            MaxWidth = double.PositiveInfinity;
+            MaxHeight = double.PositiveInfinity;
+        }
+        else if (WindowState == WindowState.Normal)
         {
             Dispatcher.BeginInvoke(ConstrainToCurrentWorkArea);
         }
@@ -1213,6 +1219,20 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private void OnlySelectedSignals_Changed(object sender, RoutedEventArgs e)
     {
         _controller.SetShowOnlySelectedSignals(OnlySelectedSignalsCheckBox.IsChecked == true);
+        RefreshSignalTree();
+    }
+
+    private void SignalSortModeComboBox_SelectionChanged(
+        object sender,
+        SelectionChangedEventArgs e)
+    {
+        if (SignalSortModeComboBox.SelectedItem is not ComboBoxItem item ||
+            !Enum.TryParse<SignalTreeSortMode>(item.Tag?.ToString(), out var sortMode))
+        {
+            return;
+        }
+
+        _controller.SetSignalSortMode(sortMode);
         RefreshSignalTree();
     }
 

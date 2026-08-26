@@ -20,9 +20,7 @@ public sealed class CsvLogFrameParser : ILogFrameParser
         }
 
         var template = request.CsvTemplate;
-        var encoding = new CsvEncodingDetector()
-            .Detect(request.FilePath, new[] { template })
-            .Encoding;
+        var encoding = new CsvEncodingDetector().Detect(request.FilePath).Encoding;
         var timestampResolver = LogTimestampResolver.ForCsv(
             request.FilePath,
             template,

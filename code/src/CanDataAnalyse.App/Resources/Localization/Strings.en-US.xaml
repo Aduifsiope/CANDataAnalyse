@@ -45,6 +45,9 @@
     <system:String x:Key="SignalPanel.Title">Signal Selection</system:String>
     <system:String x:Key="SignalPanel.SelectedZero">Selected 0</system:String>
     <system:String x:Key="SignalPanel.OnlySelected">Show selected signals only</system:String>
+    <system:String x:Key="SignalPanel.SortMode">Signal tree sort order</system:String>
+    <system:String x:Key="SignalPanel.SortById">Sort by ID</system:String>
+    <system:String x:Key="SignalPanel.SortAlphabetically">Sort A-Z</system:String>
     <system:String x:Key="SignalPanel.SearchHint">Search signals, messages, CAN ID, or units</system:String>
     <system:String x:Key="SignalPanel.ClearSearch">Clear search</system:String>
     <system:String x:Key="SignalPanel.DbcNotLoaded">DBC not loaded</system:String>
@@ -127,7 +130,7 @@
     <system:String x:Key="CsvEditor.ParseRulesHint">Configure by field group</system:String>
     <system:String x:Key="CsvEditor.TimestampSection">1  Timestamp</system:String>
     <system:String x:Key="CsvEditor.Time.Relative">Relative Numeric Time</system:String>
-    <system:String x:Key="CsvEditor.Time.RelativeHint">Elapsed from log start, e.g. 0.125, 1.500, 2350</system:String>
+    <system:String x:Key="CsvEditor.Time.RelativeHint">Elapsed seconds or seconds since device start, e.g. 0.125, 1.500, 7159.7841</system:String>
     <system:String x:Key="CsvEditor.Time.Unix">Unix Timestamp</system:String>
     <system:String x:Key="CsvEditor.Time.UnixHint">Elapsed since 1970-01-01, e.g. 1719727512.125</system:String>
     <system:String x:Key="CsvEditor.Time.DateTime">Full Date and Time</system:String>
@@ -152,8 +155,12 @@
     <system:String x:Key="CsvEditor.IdRadix">CAN ID Radix</system:String>
     <system:String x:Key="CsvEditor.DlcFormat">DLC Format</system:String>
     <system:String x:Key="CsvEditor.DlcHint">Automatically detects decimal or hexadecimal</system:String>
-    <system:String x:Key="CsvEditor.FrameAliasesSection">3  Frame Text Mapping</system:String>
-    <system:String x:Key="CsvEditor.FrameAliasesHint">Enter text found in the CSV. Separate aliases with commas; matching is case-insensitive.</system:String>
+    <system:String x:Key="CsvEditor.FrameAliasesSection">3  Frame Format and Type Mapping</system:String>
+    <system:String x:Key="CsvEditor.FrameAliasesHint">Enter text found in the two corresponding CSV fields. Separate aliases with commas; matching is case-insensitive.</system:String>
+    <system:String x:Key="CsvEditor.FrameFormatAliasesTitle">Frame Format (CAN ID Format)</system:String>
+    <system:String x:Key="CsvEditor.FrameFormatAliasesHint">Maps the Frame Format column to standard or extended frames.</system:String>
+    <system:String x:Key="CsvEditor.FrameKindAliasesTitle">Frame Type (Frame Purpose)</system:String>
+    <system:String x:Key="CsvEditor.FrameKindAliasesHint">Maps the Frame Type column to data, remote, or error frames.</system:String>
     <system:String x:Key="CsvEditor.Alias.Standard">Standard Frame</system:String>
     <system:String x:Key="CsvEditor.Alias.Extended">Extended Frame</system:String>
     <system:String x:Key="CsvEditor.Alias.Data">Data Frame</system:String>
@@ -164,6 +171,9 @@
     <system:String x:Key="CsvEditor.Data.Single">Single Data Column</system:String>
     <system:String x:Key="CsvEditor.Data.Multiple">Multiple Data0–Data7 Columns</system:String>
     <system:String x:Key="CsvEditor.DataColumn">Data Column</system:String>
+    <system:String x:Key="CsvEditor.DataByteOrder">Byte Order</system:String>
+    <system:String x:Key="CsvEditor.DataOrder.AsWritten">As Written</system:String>
+    <system:String x:Key="CsvEditor.DataOrder.Reverse">Reverse Whole Frame</system:String>
     <system:String x:Key="CsvEditor.DataModeHint">Only mappings required by the current mode are shown.</system:String>
     <system:String x:Key="CsvEditor.SelectCsv">Select CSV</system:String>
     <system:String x:Key="CsvEditor.CsvNotSelected">No CSV selected</system:String>
@@ -204,11 +214,13 @@
     <system:String x:Key="CsvDiscovery.StructurePassed">Passed</system:String>
     <system:String x:Key="CsvDiscovery.StructureFailed">Failed</system:String>
     <system:String x:Key="CsvDiscovery.Structure.EncodingMismatch">Encoding mismatch</system:String>
+    <system:String x:Key="CsvDiscovery.Structure.FileUnreadable">File cannot be decoded</system:String>
     <system:String x:Key="CsvDiscovery.Structure.InvalidTemplate">Invalid template</system:String>
     <system:String x:Key="CsvDiscovery.Structure.DirectoryUnavailable">Directory unavailable</system:String>
     <system:String x:Key="CsvDiscovery.Failure.None">Match passed</system:String>
     <system:String x:Key="CsvDiscovery.Failure.InvalidTemplate">The template file is invalid or cannot be read.</system:String>
     <system:String x:Key="CsvDiscovery.Failure.EncodingMismatch">The file encoding does not match the template declaration.</system:String>
+    <system:String x:Key="CsvDiscovery.Failure.FileUnreadable">The CSV encoding could not be identified or its content could not be decoded.</system:String>
     <system:String x:Key="CsvDiscovery.Failure.ColumnCountFormat">The CSV row has {0} columns, but the template requires column {1}.</system:String>
     <system:String x:Key="CsvDiscovery.Failure.StructureMismatch">The CSV structure does not match the template, or there are no rows to validate.</system:String>
     <system:String x:Key="CsvDiscovery.Failure.MatchRateFormat">The sample match rate is {0:P1}, below 95%.</system:String>
@@ -241,6 +253,8 @@
     <system:String x:Key="CsvEditor.Status.OpenedFormat">Opened template: {0}</system:String>
     <system:String x:Key="CsvEditor.Status.CsvSelected">CSV selected. Click “Test Parse” to preview.</system:String>
     <system:String x:Key="CsvEditor.Status.PreviewCompleteFormat">Preview complete. Processed {0} lines.</system:String>
+    <system:String x:Key="CsvEditor.Status.PreviewRunning">Testing the CSV in the background. You can continue using this window.</system:String>
+    <system:String x:Key="CsvEditor.Status.PreviewCanceled">CSV preview test canceled.</system:String>
     <system:String x:Key="CsvEditor.Status.SavedFormat">Template saved: {0}</system:String>
     <system:String x:Key="CsvEditor.DateTimePatternHint">Optional. Example: yyyy/MM/dd HH:mm:ss.fff; usually leave blank.</system:String>
     <system:String x:Key="CsvEditor.TimePatternHint">Optional. Example: hh\:mm\:ss\.fff; usually leave blank.</system:String>

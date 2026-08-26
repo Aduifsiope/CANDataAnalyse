@@ -410,12 +410,29 @@
                                 ToolTip="{DynamicResource SignalPanel.Collapse}"
                                 Click="CollapseSignalPanel_Click" />
                     </Grid>
-                    <CheckBox x:Name="OnlySelectedSignalsCheckBox"
-                              Grid.Row="1"
-                              Content="{DynamicResource SignalPanel.OnlySelected}"
-                              Margin="9,0,9,6"
-                              Checked="OnlySelectedSignals_Changed"
-                              Unchecked="OnlySelectedSignals_Changed" />
+                    <Grid Grid.Row="1"
+                          Margin="9,0,9,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox x:Name="OnlySelectedSignalsCheckBox"
+                                  Content="{DynamicResource SignalPanel.OnlySelected}"
+                                  VerticalAlignment="Center"
+                                  Checked="OnlySelectedSignals_Changed"
+                                  Unchecked="OnlySelectedSignals_Changed" />
+                        <ComboBox x:Name="SignalSortModeComboBox"
+                                  Grid.Column="1"
+                                  Width="88"
+                                  Margin="6,0,0,0"
+                                  ToolTip="{DynamicResource SignalPanel.SortMode}"
+                                  SelectionChanged="SignalSortModeComboBox_SelectionChanged">
+                            <ComboBoxItem Content="{DynamicResource SignalPanel.SortById}"
+                                          Tag="Id" />
+                            <ComboBoxItem Content="{DynamicResource SignalPanel.SortAlphabetically}"
+                                          Tag="Alphabetical" />
+                        </ComboBox>
+                    </Grid>
                     <Grid Grid.Row="2"
                           Margin="9,0,9,8">
                         <Grid.ColumnDefinitions>

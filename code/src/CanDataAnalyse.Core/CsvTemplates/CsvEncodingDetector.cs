@@ -48,68 +48,6 @@ public sealed class CsvEncodingDetector
         return Cache.TryGetValue(signature, out result);
     }
 
-    public CsvEncodingDetectionResult Detect(
-        string filePath,
-        IEnumerable<CsvTemplate> templates)
-    {
-        ArgumentNullException.ThrowIfNull(templates);
-        var initial = Detect(filePath);
-        var candidates = new[] { initial.DisplayName }
-            .Concat(initial.AmbiguousCandidates)
-            .Distinct(StringComparer.Ordinal)
-            .Select(name => (Name: name, Encoding: ResolveDisplayEncoding(name)))
-            .Where(candidate => candidate.Encoding is not null)
-            .Select(candidate => (candidate.Name, Encoding: candidate.Encoding!))
-            .ToArray();
-        if (candidates.Length <= 1 ||
-            initial.Reason == "BOM" ||
-            initial.Reason == "Content is valid strict UTF-8.")
-        {
-            return initial;
-        }
-
-        var templateArray = templates.ToArray();
-        if (templateArray.Length == 0)
-        {
-            return initial;
-        }
-
-        var sample = ReadSample(filePath, new FileInfo(filePath).Length);
-        var ranked = candidates
-            .Select(candidate => new
-            {
-                candidate.Name,
-                candidate.Encoding,
-                Score = ScoreTemplates(sample, candidate.Encoding, templateArray)
-            })
-            .OrderByDescending(candidate => candidate.Score)
-            .ThenBy(candidate => candidate.Name == initial.DisplayName ? 0 : 1)
-            .ToArray();
-        if (ranked[0].Score <= 0)
-        {
-            return initial;
-        }
-
-        var selected = ranked[0];
-        var refined = initial with
-        {
-            Encoding = selected.Encoding,
-            DisplayName = selected.Name,
-            Reason = "Selected by CSV structure and template sample parsing.",
-            AmbiguousCandidates = ranked
-                .Skip(1)
-                .Where(candidate => Math.Abs(selected.Score - candidate.Score) < 0.0001)
-                .Select(candidate => candidate.Name)
-                .ToArray()
-        };
-        var signature = new FileSignature(
-            Path.GetFullPath(filePath),
-            refined.FileLength,
-            refined.LastWriteTimeUtc);
-        Cache[signature] = refined;
-        return refined;
-    }
-
     internal static void ClearCache() => Cache.Clear();
 
     private static CsvEncodingDetectionResult DetectCore(FileSignature signature)
@@ -251,69 +189,6 @@ public sealed class CsvEncodingDetector
 
         return new EncodingCandidate(name, encoding, false, double.MinValue);
     }
-
-    private static double ScoreTemplates(
-        byte[] bytes,
-        Encoding encoding,
-        IReadOnlyList<CsvTemplate> templates)
-    {
-        string text;
-        try
-        {
-            text = encoding.GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            return double.MinValue;
-        }
-
-        var best = 0d;
-        foreach (var template in templates)
-        {
-            var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-                .Skip(template.HeaderRowCount)
-                .Take(100)
-                .ToArray();
-            if (lines.Length == 0)
-            {
-                continue;
-            }
-
-            var successful = 0;
-            foreach (var line in lines)
-            {
-                try
-                {
-                    _ = CsvFrameRowParser.Parse(line, template);
-                    successful++;
-                }
-                catch (CsvRowParseException)
-                {
-                }
-                catch (FormatException)
-                {
-                }
-            }
-
-            best = Math.Max(best, successful / (double)lines.Length);
-        }
-
-        return best;
-    }
-
-    private static Encoding? ResolveDisplayEncoding(string name) => name switch
-    {
-        "UTF-8" or "UTF-8 BOM" => StrictUtf8(),
-        "UTF-16 LE" => StrictUnicode(bigEndian: false),
-        "UTF-16 BE" => StrictUnicode(bigEndian: true),
-        "UTF-32 LE" => new UTF32Encoding(false, false, true),
-        "UTF-32 BE" => new UTF32Encoding(true, false, true),
-        "GB18030" => StrictCodePage(54936),
-        "Big5" => StrictCodePage(950),
-        "Shift-JIS" => StrictCodePage(932),
-        "Windows-1252" => StrictCodePage(1252),
-        _ => null
-    };
 
     private static double ScoreText(string text, string name)
     {

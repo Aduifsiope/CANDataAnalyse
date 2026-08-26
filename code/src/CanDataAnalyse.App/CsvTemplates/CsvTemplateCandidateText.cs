@@ -21,6 +21,8 @@ internal static class CsvTemplateCandidateText
                 T("CsvDiscovery.Structure.InvalidTemplate", "模板无效"),
             CsvTemplateCandidateFailureKind.TemplateDirectoryUnavailable =>
                 T("CsvDiscovery.Structure.DirectoryUnavailable", "目录不可用"),
+            CsvTemplateCandidateFailureKind.CsvFileUnreadable =>
+                T("CsvDiscovery.Structure.FileUnreadable", "文件无法解码"),
             _ => T("CsvDiscovery.StructureFailed", "未通过")
         };
     }
@@ -56,6 +58,10 @@ internal static class CsvTemplateCandidateText
                 T(
                     "CsvDiscovery.Failure.DirectoryUnavailable",
                     "模板目录不可用或无法读取。"),
+            CsvTemplateCandidateFailureKind.CsvFileUnreadable =>
+                T(
+                    "CsvDiscovery.Failure.FileUnreadable",
+                    "CSV 文件编码无法识别或文件内容无法解码。"),
             _ => T("CsvDiscovery.Failure.Unknown", "模板匹配失败。")
         };
 

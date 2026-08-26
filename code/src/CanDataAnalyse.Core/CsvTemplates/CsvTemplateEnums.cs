@@ -38,3 +38,9 @@ public enum CsvDataFormat
     SingleColumnHexBytes = 0,
     MultipleColumnsHexBytes = 1
 }
+
+public enum CsvDataByteOrder
+{
+    AsWritten = 0,
+    ReverseWholeFrame = 1
+}

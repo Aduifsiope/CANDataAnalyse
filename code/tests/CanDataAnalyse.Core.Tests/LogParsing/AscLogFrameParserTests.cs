@@ -64,6 +64,144 @@ public sealed class AscLogFrameParserTests
     }
 
     [Test]
+    public async Task ParsesClassicDataFrameWithVectorMetadataTail()
+    {
+        var path = WriteTempFile(
+            "0.003040 1 123 Tx d 2 00 01 Length = 768000 BitCount = 67 ID = 291");
+        var frames = new List<CanFrame>();
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.DataFrames, Is.EqualTo(1));
+                Assert.That(summary.ErrorLines, Is.EqualTo(0));
+                Assert.That(frames, Has.Count.EqualTo(1));
+                Assert.That(frames[0].Id, Is.EqualTo(0x123));
+                Assert.That(frames[0].Data, Is.EqualTo(new byte[] { 0x00, 0x01 }));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task ParsesRemoteFrameVariantsWithOptionalDlcAndMetadataTail()
+    {
+        var path = WriteTempFile(
+            """
+            2.510001 2 100 Rx r
+            2.520002 3 200 Tx r Length = 1704000 BitCount = 145 ID = 88888888x
+            2.584921 4 300 Rx r 8 Length = 1704000 BitCount = 145 ID = 88888888x
+            """);
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (_, _) => ValueTask.CompletedTask);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.RemoteFrames, Is.EqualTo(3));
+                Assert.That(summary.ErrorLines, Is.EqualTo(0));
+                Assert.That(summary.DataFrames, Is.EqualTo(0));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task UsesDecimalBaseForCanIdAndDataBytes()
+    {
+        var path = WriteTempFile(
+            """
+            base dec timestamps absolute
+            0.1000 1 291 Rx d 4 17 34 51 68
+            0.1250 1 1752286x Tx d 2 170 85
+            """);
+        var frames = new List<CanFrame>();
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.DataFrames, Is.EqualTo(2));
+                Assert.That(summary.ErrorLines, Is.EqualTo(0));
+                Assert.That(frames[0].Id, Is.EqualTo(0x123));
+                Assert.That(frames[0].Data, Is.EqualTo(new byte[] { 0x11, 0x22, 0x33, 0x44 }));
+                Assert.That(frames[1].Id, Is.EqualTo(0x1ABCDE));
+                Assert.That(frames[1].Format, Is.EqualTo(CanFrameFormat.Extended));
+                Assert.That(frames[1].Data, Is.EqualTo(new byte[] { 0xAA, 0x55 }));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task AccumulatesRelativeTimestampsAcrossAllTimedEvents()
+    {
+        var path = WriteTempFile(
+            """
+            date Fri Aug 14 23:05:06.000 2026
+            base hex timestamps relative
+            0.100 1 123 Rx d 1 11
+            0.025 TriggerEvent: SyntheticCondition
+            0.010 1 124 Rx d 1 22
+            """);
+        var frames = new List<CanFrame>();
+
+        try
+        {
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.DataFrames, Is.EqualTo(2));
+                Assert.That(summary.ErrorLines, Is.EqualTo(0));
+                Assert.That(summary.IgnoredLines, Is.EqualTo(3));
+                Assert.That(
+                    frames[1].TimestampSeconds - frames[0].TimestampSeconds,
+                    Is.EqualTo(0.035).Within(0.000001));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
     public async Task ReportsProgressAndSupportsCancellation()
     {
         var path = WriteTempFile(string.Join(

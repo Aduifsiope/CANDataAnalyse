@@ -89,4 +89,24 @@ public sealed class CsvTemplateTests
 
         Assert.DoesNotThrow(template.Validate);
     }
+
+    [Test]
+    public void ValidateRejectsWholeFrameReversalForMultipleDataColumns()
+    {
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Columns = new CsvColumnMappings(
+                Timestamp: 1,
+                CanId: 2,
+                Dlc: 3,
+                Data: null,
+                DataColumns: new[] { 4, 5 }),
+            DataFormat = CsvDataFormat.MultipleColumnsHexBytes,
+            DataByteOrder = CsvDataByteOrder.ReverseWholeFrame
+        };
+
+        var exception = Assert.Throws<CsvTemplateValidationException>(template.Validate);
+
+        Assert.That(exception!.Message, Does.Contain("单列 Data"));
+    }
 }

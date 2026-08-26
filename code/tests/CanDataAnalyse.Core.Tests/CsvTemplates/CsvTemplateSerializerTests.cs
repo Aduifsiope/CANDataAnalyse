@@ -32,6 +32,41 @@ public sealed class CsvTemplateSerializerTests
     }
 
     [Test]
+    public void OlderTemplateWithoutDataByteOrderDefaultsToFileOrder()
+    {
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "legacy-order.cantemplate");
+        var template = CsvTemplate.CreateCurrentSampleTemplate();
+        var serializer = new CsvTemplateSerializer();
+        serializer.Save(path, template);
+        File.WriteAllText(
+            path,
+            File.ReadAllText(path).Replace(
+                ",\n  \"DataByteOrder\": \"AsWritten\"",
+                string.Empty,
+                StringComparison.Ordinal));
+
+        var loaded = serializer.Load(path);
+
+        Assert.That(loaded.DataByteOrder, Is.EqualTo(CsvDataByteOrder.AsWritten));
+    }
+
+    [Test]
+    public void SaveAndLoadPreservesReversedSingleColumnData()
+    {
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "reverse-order.cantemplate");
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            DataByteOrder = CsvDataByteOrder.ReverseWholeFrame
+        };
+        var serializer = new CsvTemplateSerializer();
+
+        serializer.Save(path, template);
+        var loaded = serializer.Load(path);
+
+        Assert.That(loaded.DataByteOrder, Is.EqualTo(CsvDataByteOrder.ReverseWholeFrame));
+    }
+
+    [Test]
     public void SaveAndLoadPreservesExtendedTemplateConfiguration()
     {
         var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "extended.cantemplate");

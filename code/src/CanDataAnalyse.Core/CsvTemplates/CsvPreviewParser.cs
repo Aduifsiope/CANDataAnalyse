@@ -7,7 +7,11 @@ public sealed class CsvPreviewParser
 {
     private const int MaxFailureDetails = 20;
 
-    public CsvPreviewResult ParseFile(string filePath, CsvTemplate template, int rowLimit)
+    public CsvPreviewResult ParseFile(
+        string filePath,
+        CsvTemplate template,
+        int rowLimit,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(template);
@@ -23,15 +27,16 @@ public sealed class CsvPreviewParser
         var attempted = 0;
         var successful = 0;
         var failed = 0;
-        var encoding = new CsvEncodingDetector().Detect(filePath, new[] { template }).Encoding;
+        var encoding = new CsvEncodingDetector().Detect(filePath).Encoding;
         var timestampResolver = LogTimestampResolver.ForCsv(filePath, template, encoding);
 
-        using var reader = CsvTemplateFileReader.Open(filePath, template);
+        using var reader = CsvTemplateFileReader.Open(filePath, encoding);
         var sourceLineNumber = SkipHeaders(reader, template.HeaderRowCount);
 
         string? line;
         while (attempted < rowLimit && (line = reader.ReadLine()) is not null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             sourceLineNumber++;
             if (string.IsNullOrWhiteSpace(line))
             {

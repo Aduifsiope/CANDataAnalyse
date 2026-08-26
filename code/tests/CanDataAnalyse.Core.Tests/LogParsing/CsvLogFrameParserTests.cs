@@ -63,6 +63,52 @@ public sealed class CsvLogFrameParserTests
     }
 
     [Test]
+    public async Task FormalParserMatchesPreviewWhenSingleColumnDataIsReversed()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.csv");
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimeUnit = CsvTimeUnit.Seconds,
+            DataByteOrder = CsvDataByteOrder.ReverseWholeFrame
+        };
+        File.WriteAllText(
+            path,
+            "序号,传输方向,时间戳,ID,帧格式,帧类型,长度,数据\n" +
+            "1,接收,7159.7841,00000330 H,标准帧,数据帧,4,01 02 A0 FF\n",
+            new UTF8Encoding(false));
+
+        try
+        {
+            var frames = new List<CanFrame>();
+            var summary = await new CsvLogFrameParser().ParseAsync(
+                new LogParseRequest(path, template),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+            var preview = new CsvPreviewParser().ParseFile(path, template, 100);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.Status, Is.EqualTo(LogParseStatus.Completed));
+                Assert.That(summary.DataFrames, Is.EqualTo(1));
+                Assert.That(summary.ErrorLines, Is.EqualTo(0));
+                Assert.That(frames, Has.Count.EqualTo(1));
+                Assert.That(frames[0].Id, Is.EqualTo(0x330));
+                Assert.That(frames[0].Data.ToArray(), Is.EqualTo(new byte[] { 0xFF, 0xA0, 0x02, 0x01 }));
+                Assert.That(frames[0].Data.ToArray(), Is.EqualTo(preview.Rows[0].Frame.Data.ToArray()));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
     public void RequiresCsvTemplate()
     {
         var request = new LogParseRequest("sample.csv");

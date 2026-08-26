@@ -220,7 +220,7 @@ internal static class CsvFrameRowParser
         }
         else if (normalized.EndsWith('h') || normalized.EndsWith('H'))
         {
-            normalized = normalized[..^1];
+            normalized = normalized[..^1].TrimEnd();
         }
 
         if (!uint.TryParse(normalized, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var id) ||
@@ -322,6 +322,11 @@ internal static class CsvFrameRowParser
         if (data.Length != dlc)
         {
             throw new CsvRowParseException("Data", value, $"Data 字节数 {data.Length} 与 DLC {dlc} 不一致。");
+        }
+
+        if (template.DataByteOrder == CsvDataByteOrder.ReverseWholeFrame)
+        {
+            Array.Reverse(data);
         }
 
         return data;

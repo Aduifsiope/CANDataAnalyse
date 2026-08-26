@@ -130,6 +130,30 @@ public sealed class CsvTemplateDiscoveryServiceTests
     }
 
     [Test]
+    public async Task DiscoversEightColumnUsbCanToolDialectWithGbkAndHexSuffix()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        File.WriteAllText(
+            _csvPath,
+            """
+            序号,传输方向,时间标识,ID(HEX),帧格式,帧类型,数据长度,数据(HEX)
+            0,接收,7159.7841,00000330 H,标准帧,数据帧,8,05 0A 00 00 04 D6 00 00
+            1,接收,7159.9841,00000332 H,标准帧,数据帧,8,00 00 B1 00 00 00 00 00
+            """,
+            Encoding.GetEncoding(54936));
+        SaveTemplate("usbcan-tool.cantemplate", UsbCanToolEightColumnTemplate());
+
+        var result = await CreateService().DiscoverAsync(_csvPath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(CsvTemplateDiscoveryStatus.Matched));
+            Assert.That(result.SelectedCandidate?.TemplateName, Is.EqualTo("USB-CAN Tool 8列导出"));
+            Assert.That(result.SelectedCandidate?.Match?.SuccessfulRows, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
     public async Task MissingCsvReturnsNoMatchInsteadOfFaultingUiTask()
     {
         SaveTemplate("valid.cantemplate", RelativeTemplate("valid"));
@@ -142,6 +166,28 @@ public sealed class CsvTemplateDiscoveryServiceTests
         {
             Assert.That(result.Status, Is.EqualTo(CsvTemplateDiscoveryStatus.NoMatch));
             Assert.That(result.Candidates, Has.Count.EqualTo(1));
+            Assert.That(result.Candidates[0].FailureReason, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public async Task UndecodableCsvReturnsExplicitFailureInsteadOfFaultingUiTask()
+    {
+        SaveTemplate("valid.cantemplate", RelativeTemplate("valid"));
+        File.WriteAllBytes(
+            _csvPath,
+            new byte[] { 0xFF, 0xFE, 0x00, 0x00, 0x41 });
+        var service = CreateService();
+
+        var result = await service.DiscoverAsync(_csvPath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(CsvTemplateDiscoveryStatus.NoMatch));
+            Assert.That(result.Candidates, Has.Count.EqualTo(1));
+            Assert.That(
+                result.Candidates[0].FailureKind,
+                Is.EqualTo(CsvTemplateCandidateFailureKind.CsvFileUnreadable));
             Assert.That(result.Candidates[0].FailureReason, Is.Not.Empty);
         });
     }
@@ -329,6 +375,14 @@ public sealed class CsvTemplateDiscoveryServiceTests
                 ["data"],
                 ["remote", "rtr"],
                 ["error"]));
+
+    private static CsvTemplate UsbCanToolEightColumnTemplate() =>
+        CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Name = "USB-CAN Tool 8列导出",
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimeUnit = CsvTimeUnit.Seconds
+        };
 
     private void WriteKindCsv(IEnumerable<string> kinds)
     {

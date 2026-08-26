@@ -336,6 +336,83 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void RoundedComboBoxesRenderLabelsInFullWidthDropDowns()
+    {
+        var document = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(),
+            "code",
+            "src",
+            "CanDataAnalyse.App",
+            "App.xaml"));
+        var selectedItemPresenter = document
+            .Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ContentPresenter" &&
+                ((string?)element.Attribute("Content"))?.Contains(
+                    "SelectionBoxItem",
+                    StringComparison.Ordinal) == true);
+
+        Assert.That(
+            (string?)selectedItemPresenter.Attribute("ContentTemplate"),
+            Does.Contain("SelectionBoxItemTemplate"));
+
+        var popup = document
+            .Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Popup" &&
+                (string?)element.Attribute(
+                    XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "PART_Popup");
+        var popupBorder = popup.Elements().Single(element => element.Name.LocalName == "Border");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                (string?)popupBorder.Attribute("Width"),
+                Does.Contain("ActualWidth"));
+            Assert.That(
+                (string?)popupBorder.Attribute("HorizontalAlignment"),
+                Is.EqualTo("Stretch"));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorSeparatesFrameFormatAndFrameTypeMappings()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(),
+            "code",
+            "src",
+            "CanDataAnalyse.App",
+            "CsvTemplates",
+            "CsvTemplateEditorWindow.xaml"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(source, Does.Contain("CsvEditor.FrameFormatAliasesTitle"));
+            Assert.That(source, Does.Contain("CsvEditor.FrameFormatAliasesHint"));
+            Assert.That(source, Does.Contain("CsvEditor.FrameKindAliasesTitle"));
+            Assert.That(source, Does.Contain("CsvEditor.FrameKindAliasesHint"));
+        });
+    }
+
+    [Test]
+    public void SignalPanelExposesIdAndAlphabeticalSortModes()
+    {
+        var window = new MainWindow();
+        var sortMode = GetField<ComboBox>(window, "SignalSortModeComboBox");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sortMode.Items, Has.Count.EqualTo(2));
+            Assert.That(sortMode.SelectedIndex, Is.Zero);
+            Assert.That(
+                sortMode.Items.Cast<ComboBoxItem>().Select(item => item.Tag),
+                Is.EqualTo(new[] { "Id", "Alphabetical" }));
+        });
+    }
+
+    [Test]
     public void SelectingSignalInNormalModeDoesNotReplaceTreeItemsSource()
     {
         var window = new MainWindow();
@@ -914,6 +991,25 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void MaximizingMainWindowReleasesNormalWorkAreaSizeLimits()
+    {
+        var window = new MainWindow
+        {
+            MaxWidth = 1280,
+            MaxHeight = 720,
+            WindowState = WindowState.Maximized
+        };
+
+        InvokePrivate(window, "MainWindow_StateChanged", window, EventArgs.Empty);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(window.MaxWidth, Is.EqualTo(double.PositiveInfinity));
+            Assert.That(window.MaxHeight, Is.EqualTo(double.PositiveInfinity));
+        });
+    }
+
+    [Test]
     public void BottomCsvTemplateEditorUsesTheMatchedCsvForPreview()
     {
         var window = new MainWindow();
@@ -1071,12 +1167,14 @@ public sealed class MainWindowLayoutTests
         var single = GetField<RadioButton>(window, "SingleDataFormatRadioButton");
         var multiple = GetField<RadioButton>(window, "MultipleDataFormatRadioButton");
         var singlePanel = GetField<FrameworkElement>(window, "SingleDataMappingPanel");
+        var byteOrderPanel = GetField<FrameworkElement>(window, "SingleDataOrderPanel");
         var multiplePanel = GetField<FrameworkElement>(window, "MultipleDataMappingPanel");
 
         single.IsChecked = true;
         Assert.Multiple(() =>
         {
             Assert.That(singlePanel.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(byteOrderPanel.Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(multiplePanel.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(window.Resources["EditorSectionCardStyle"], Is.TypeOf<Style>());
         });
@@ -1085,6 +1183,7 @@ public sealed class MainWindowLayoutTests
         Assert.Multiple(() =>
         {
             Assert.That(singlePanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(byteOrderPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(multiplePanel.Visibility, Is.EqualTo(Visibility.Visible));
         });
     }
@@ -1137,6 +1236,8 @@ public sealed class MainWindowLayoutTests
         GetField<RadioButton>(window, "SingleDataFormatRadioButton").IsChecked = true;
         GetField<TextBox>(window, "DataColumnTextBox").Text = "20";
         GetField<TextBox>(window, "Data0ColumnTextBox").Text = "21";
+        GetField<ComboBox>(window, "DataByteOrderComboBox").SelectedValue =
+            CsvDataByteOrder.ReverseWholeFrame;
 
         var singleTemplate = (CsvTemplate)typeof(CsvTemplateEditorWindow)
             .GetMethod(
@@ -1168,11 +1269,15 @@ public sealed class MainWindowLayoutTests
             Assert.That(singleTemplate.TimestampPattern, Is.Null);
             Assert.That(singleTemplate.Columns.Data, Is.EqualTo(20));
             Assert.That(singleTemplate.Columns.DataColumns, Is.Empty);
+            Assert.That(
+                singleTemplate.DataByteOrder,
+                Is.EqualTo(CsvDataByteOrder.ReverseWholeFrame));
             Assert.That(multipleTemplate.TimestampFormat, Is.EqualTo(CsvTimestampFormat.DateTimeText));
             Assert.That(
                 multipleTemplate.TimestampPattern,
                 Is.EqualTo("yyyy/MM/dd HH:mm:ss.fff"));
             Assert.That(multipleTemplate.Columns.Data, Is.Null);
+            Assert.That(multipleTemplate.DataByteOrder, Is.EqualTo(CsvDataByteOrder.AsWritten));
             Assert.That(
                 multipleTemplate.Columns.DataColumns,
                 Is.EqualTo(Enumerable.Range(20, 8)));
