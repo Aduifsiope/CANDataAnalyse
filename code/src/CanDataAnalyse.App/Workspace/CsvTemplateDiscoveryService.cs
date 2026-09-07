@@ -10,6 +10,7 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
     private readonly CsvTemplateLibrary _library;
     private readonly CsvTemplateStructurePreflight _preflight;
     private readonly CsvTemplateMatchValidator _validator;
+    private readonly object _cancellationSync = new();
     private CancellationTokenSource? _activeCancellation;
 
     public CsvTemplateDiscoveryService(
@@ -28,15 +29,21 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(csvPath);
-        Cancel();
-        _activeCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+        var operationCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken);
-        var token = _activeCancellation.Token;
+        lock (_cancellationSync)
+        {
+            _activeCancellation?.Cancel();
+            _activeCancellation = operationCancellation;
+        }
 
         try
         {
             return await Task.Run(
-                () => DiscoverCore(csvPath, progress, token),
+                () => DiscoverCore(
+                    csvPath,
+                    progress,
+                    operationCancellation.Token),
                 CancellationToken.None);
         }
         catch (OperationCanceledException)
@@ -77,13 +84,29 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
                 Array.Empty<CsvTemplateCandidateResult>(),
                 new[] { failure });
         }
+        finally
+        {
+            lock (_cancellationSync)
+            {
+                if (ReferenceEquals(
+                        _activeCancellation,
+                        operationCancellation))
+                {
+                    _activeCancellation = null;
+                }
+            }
+
+            operationCancellation.Dispose();
+        }
     }
 
     public void Cancel()
     {
-        _activeCancellation?.Cancel();
-        _activeCancellation?.Dispose();
-        _activeCancellation = null;
+        lock (_cancellationSync)
+        {
+            _activeCancellation?.Cancel();
+            _activeCancellation = null;
+        }
     }
 
     public void Dispose() => Cancel();
@@ -93,12 +116,27 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
         IProgress<CsvTemplateDiscoveryProgress>? progress,
         CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return CsvTemplateDiscoveryResult.Canceled();
+        }
+
         var entries = _library.Discover();
         var validTemplates = entries
             .Where(entry => entry.IsValid && entry.Template is not null)
             .Select(entry => entry.Template!)
             .ToArray();
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return CsvTemplateDiscoveryResult.Canceled();
+        }
+
         var detection = new CsvEncodingDetector().Detect(csvPath);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return CsvTemplateDiscoveryResult.Canceled();
+        }
+
         var sample = CsvTemplateSample.Load(
             csvPath,
             detection.Encoding,
@@ -106,7 +144,12 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
                 ? 0
                 : validTemplates.Max(template => template.HeaderRowCount),
             candidateRowLimit: 1000,
-            cancellationToken);
+            CancellationToken.None);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return CsvTemplateDiscoveryResult.Canceled();
+        }
+
         var candidates = new List<CsvTemplateCandidateResult>(entries.Count);
         progress?.Report(new CsvTemplateDiscoveryProgress(
             0,
@@ -115,12 +158,20 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
 
         for (var index = 0; index < entries.Count; index++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return CsvTemplateDiscoveryResult.Canceled();
+            }
+
             var entry = entries[index];
             progress?.Report(new CsvTemplateDiscoveryProgress(
                 index,
                 entries.Count,
                 entry.Name));
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return CsvTemplateDiscoveryResult.Canceled();
+            }
 
             CsvTemplateCandidateResult candidate;
             if (!entry.IsValid || entry.Template is null)
@@ -139,7 +190,7 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
                 var structure = _preflight.Check(
                     sample,
                     entry.Template,
-                    cancellationToken);
+                    CancellationToken.None);
                 if (!structure.IsCompatible)
                 {
                     candidate = new CsvTemplateCandidateResult(
@@ -162,7 +213,7 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
                         sample,
                         entry.Template,
                         candidateRowLimit: 1000,
-                        cancellationToken);
+                        CancellationToken.None);
                     candidate = new CsvTemplateCandidateResult(
                         entry.FilePath,
                         entry.Name,
@@ -178,11 +229,21 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
                 }
             }
 
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return CsvTemplateDiscoveryResult.Canceled();
+            }
+
             candidates.Add(candidate);
             progress?.Report(new CsvTemplateDiscoveryProgress(
                 index + 1,
                 entries.Count,
                 entry.Name));
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return CsvTemplateDiscoveryResult.Canceled();
         }
 
         var matches = candidates

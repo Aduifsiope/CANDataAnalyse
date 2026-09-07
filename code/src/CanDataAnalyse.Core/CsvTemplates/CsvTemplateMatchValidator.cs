@@ -81,22 +81,21 @@ public sealed class CsvTemplateMatchValidator
         {
             cancellationToken.ThrowIfCancellationRequested();
             candidateRows++;
-            try
+            if (CsvFrameRowParser.TryParse(
+                    line,
+                    template,
+                    out _,
+                    out var failure))
             {
-                _ = CsvFrameRowParser.Parse(line, template);
                 successfulRows++;
             }
-            catch (CsvRowParseException exception)
+            else
             {
                 AddIssue(
                     issues,
-                    exception.FieldName,
-                    exception.Message,
-                    exception.RawValue);
-            }
-            catch (FormatException exception)
-            {
-                AddIssue(issues, "CSV 行", exception.Message, null);
+                    failure.FieldName,
+                    failure.Message,
+                    failure.RawValue);
             }
         }
 

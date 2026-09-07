@@ -151,7 +151,7 @@ public sealed class ChartDisplayDataBuilderTests
     }
 
     [Test]
-    public void DenseSeriesIsDecimatedByPixelBucketsAndPreservesSpike()
+    public void DenseSeriesPreservesEveryOriginalPointRegardlessOfPixelWidth()
     {
         var timestamps = Enumerable.Range(0, 1_000).Select(index => (double)index).ToArray();
         var values = Enumerable.Repeat(0d, timestamps.Length).ToArray();
@@ -165,10 +165,8 @@ public sealed class ChartDisplayDataBuilderTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Diagnostics, Is.Empty);
-            Assert.That(result.Series[0].RealTimes.Count, Is.LessThanOrEqualTo(80));
-            Assert.That(result.Series[0].RealValues, Does.Contain(100d));
-            Assert.That(result.Series[0].RealTimes[0], Is.EqualTo(0d));
-            Assert.That(result.Series[0].RealTimes[^1], Is.EqualTo(999d));
+            Assert.That(result.Series[0].RealTimes, Is.EqualTo(timestamps));
+            Assert.That(result.Series[0].RealValues, Is.EqualTo(values));
             Assert.That(result.Series[0].ShowMarkers, Is.False);
         });
     }
@@ -195,9 +193,9 @@ public sealed class ChartDisplayDataBuilderTests
     }
 
     [Test]
-    public void MillionPointDisplayOutputScalesWithPixelWidth()
+    public void LargeSeriesPreservesEveryOriginalPoint()
     {
-        var count = 1_000_000;
+        var count = 100_000;
         var timestamps = Enumerable.Range(0, count).Select(index => index / 10d).ToArray();
         var values = timestamps.Select(time => Math.Sin(time)).ToArray();
         var source = Source("Large", timestamps, values);
@@ -209,15 +207,16 @@ public sealed class ChartDisplayDataBuilderTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Diagnostics, Is.Empty);
-            Assert.That(result.Series[0].RealTimes.Count, Is.LessThanOrEqualTo(2_000));
+            Assert.That(result.Series[0].RealTimes, Is.EqualTo(timestamps));
+            Assert.That(result.Series[0].RealValues, Is.EqualTo(values));
             Assert.That(result.Series[0].ShowMarkers, Is.False);
         });
     }
 
     [Test]
-    public void MillionPointGappedSeriesDisplayOutputScalesWithPixelWidth()
+    public void GappedSeriesPreservesEveryOriginalPointAndBreaksEveryLongGap()
     {
-        const int count = 1_000_000;
+        const int count = 10_000;
         var timestamps = Enumerable.Range(0, count)
             .Select(index => index * 3d)
             .ToArray();
@@ -233,8 +232,9 @@ public sealed class ChartDisplayDataBuilderTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Diagnostics, Is.Empty);
-            Assert.That(result.Series[0].RealTimes.Count, Is.LessThanOrEqualTo(2_000));
-            Assert.That(result.Series[0].LineTimes.Count, Is.LessThanOrEqualTo(8_000));
+            Assert.That(result.Series[0].RealTimes, Is.EqualTo(timestamps));
+            Assert.That(result.Series[0].RealValues, Is.EqualTo(values));
+            Assert.That(result.Series[0].LineValues.Count(double.IsNaN), Is.EqualTo(count - 1));
             Assert.That(result.Series[0].ShowMarkers, Is.False);
         });
     }
@@ -301,10 +301,10 @@ public sealed class ChartDisplayDataBuilderTests
     }
 
     [Test]
-    public void DecimatedGapUsesActualSamplesAroundGap()
+    public void FullDataGapUsesActualSamplesAroundGap()
     {
         var source = Source(
-            "DecimatedGap",
+            "FullDataGap",
             new[] { 0d, 1d, 100d, 101d, 102d },
             new[] { 10d, 11d, 20d, 21d, 22d });
 
@@ -320,7 +320,7 @@ public sealed class ChartDisplayDataBuilderTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(series.RealTimes, Is.EqualTo(new[] { 0d, 102d }));
+            Assert.That(series.RealTimes, Is.EqualTo(new[] { 0d, 1d, 100d, 101d, 102d }));
             Assert.That(series.LineTimes[breakIndex - 1], Is.EqualTo(3d));
             Assert.That(series.LineValues[breakIndex - 1], Is.EqualTo(11d));
             Assert.That(series.LineTimes[breakIndex + 1], Is.EqualTo(100d));

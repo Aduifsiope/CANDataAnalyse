@@ -34,15 +34,12 @@ public sealed class ChartDisplayDataBuilder
             var showMarkers = selectedIndexes.Count <= Math.Max(
                 1,
                 viewport.PixelWidth / MarkerSpacingPixels);
-            var displayIndexes = selectedIndexes.Count <= 2 * viewport.PixelWidth
-                ? selectedIndexes
-                : DecimateIndexes(timestamps, values, selectedIndexes, viewport);
-            var realTimes = CopyIndexedValues(timestamps, displayIndexes);
-            var realValues = CopyIndexedValues(values, displayIndexes);
+            var realTimes = CopyIndexedValues(timestamps, selectedIndexes);
+            var realValues = CopyIndexedValues(values, selectedIndexes);
             var (lineTimes, lineValues) = BuildHoldLine(
                 timestamps,
                 values,
-                displayIndexes);
+                selectedIndexes);
 
             displaySeries.Add(new ChartDisplaySeries(
                 source,
@@ -134,52 +131,6 @@ public sealed class ChartDisplayDataBuilder
         }
 
         return Array.AsReadOnly(indexes);
-    }
-
-    private static IReadOnlyList<int> DecimateIndexes(
-        IReadOnlyList<double> timestamps,
-        IReadOnlyList<double> values,
-        IReadOnlyList<int> selectedIndexes,
-        ChartViewport viewport)
-    {
-        var buckets = new List<int>[viewport.PixelWidth];
-        foreach (var index in selectedIndexes)
-        {
-            var bucketIndex = GetBucketIndex(timestamps[index], viewport);
-            (buckets[bucketIndex] ??= new List<int>()).Add(index);
-        }
-
-        var output = new SortedSet<int>();
-        foreach (var bucket in buckets)
-        {
-            if (bucket is null || bucket.Count == 0)
-            {
-                continue;
-            }
-
-            output.Add(bucket[0]);
-            output.Add(bucket[^1]);
-
-            var minIndex = bucket[0];
-            var maxIndex = bucket[0];
-            foreach (var index in bucket)
-            {
-                if (values[index] < values[minIndex])
-                {
-                    minIndex = index;
-                }
-
-                if (values[index] > values[maxIndex])
-                {
-                    maxIndex = index;
-                }
-            }
-
-            output.Add(minIndex);
-            output.Add(maxIndex);
-        }
-
-        return output.ToArray();
     }
 
     private static double[] CopyIndexedValues(
@@ -313,19 +264,6 @@ public sealed class ChartDisplayDataBuilder
         return source.ValueDescriptions
             .FirstOrDefault(description => description.RawValue == rawValue)
             ?.Text;
-    }
-
-    private static int GetBucketIndex(double timestamp, ChartViewport viewport)
-    {
-        var duration = viewport.EndSeconds - viewport.StartSeconds;
-        if (duration <= 0)
-        {
-            return 0;
-        }
-
-        var normalized = (timestamp - viewport.StartSeconds) / duration;
-        var index = (int)Math.Floor(normalized * viewport.PixelWidth);
-        return Math.Clamp(index, 0, viewport.PixelWidth - 1);
     }
 
     private static int LowerBound(IReadOnlyList<double> values, double target)

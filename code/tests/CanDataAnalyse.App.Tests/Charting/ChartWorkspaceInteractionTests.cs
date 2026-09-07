@@ -268,6 +268,37 @@ public sealed class ChartWorkspaceInteractionTests
         timer.Stop();
     }
 
+    [TestCase(1e-8)]
+    [TestCase(1d / 2147483647d)]
+    [TestCase(double.Epsilon)]
+    [Timeout(3000)]
+    public void TinyAlignmentStepsProduceBoundedTicks(double step)
+    {
+        var ticks = (double[])typeof(ScottPlotChartAdapter).GetMethod("GenerateAlignedTicks", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, new object[] { new CoordinateRange(0, 1), 0d, step })!;
+        Assert.That(ticks.Length, Is.InRange(2, 240));
+        Assert.That(ticks, Does.Contain(0d));
+        Assert.That(ticks.All(double.IsFinite), Is.True);
+    }
+
+    [Test]
+    public void SupplementalAlignmentTicksHaveOneRegularSpacing()
+    {
+        var ticks = (double[])typeof(ScottPlotChartAdapter).GetMethod("GenerateAlignedTicks", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, new object[] { new CoordinateRange(0, 1), 0d, 0.4d })!;
+        for (var i = 2; i < ticks.Length; i++)
+            Assert.That(ticks[i] - ticks[i - 1], Is.EqualTo(ticks[1] - ticks[0]).Within(1e-12));
+    }
+
+    [Test]
+    public void SmallTickLabelsRemainDistinct()
+    {
+        var method = typeof(ScottPlotChartAdapter).GetMethod("FormatYAxisTickLabel", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var labels = new[] { 0.0001, 0.0002, 0.0003 }.Select(x => (string)method.Invoke(null, new object[] { x })!).ToArray();
+        Assert.That(labels.Distinct().Count(), Is.EqualTo(3));
+        Assert.That(labels, Does.Not.Contain("0"));
+    }
+
     [Test]
     public void AdapterCanToggleRealPointMarkersWithoutRebuildingPlot()
     {
@@ -288,14 +319,18 @@ public sealed class ChartWorkspaceInteractionTests
         adapter.Render(snapshot, new ChartWorkspaceViewport(0, 99, 800));
         var plot = adapter.Plots.Single();
         var marker = plot.GetPlottables<Scatter>().Single(plottable => plottable.MarkerSize > 0);
+        var markerPointsBeforeZoom = marker.Data.GetScatterPoints().ToArray();
         Assert.That(marker.IsVisible, Is.False);
 
         adapter.UpdateMarkerVisibility(new ChartWorkspaceViewport(10, 12, 800));
+        var markerPointsAfterZoom = marker.Data.GetScatterPoints().ToArray();
 
         Assert.Multiple(() =>
         {
             Assert.That(marker.IsVisible, Is.True);
             Assert.That(plot.GetPlottables<Scatter>().Single(plottable => plottable.MarkerSize > 0), Is.SameAs(marker));
+            Assert.That(markerPointsBeforeZoom, Has.Length.EqualTo(100));
+            Assert.That(markerPointsAfterZoom, Is.EqualTo(markerPointsBeforeZoom));
         });
     }
 
@@ -403,6 +438,33 @@ public sealed class ChartWorkspaceInteractionTests
             Assert.That(item.LineWidth, Is.EqualTo(3d));
             Assert.That(item.LineWidthText, Is.EqualTo("3"));
             Assert.That(item.LineWidthPreviewHeight, Is.EqualTo(3d));
+        });
+    }
+
+    [Test]
+    public void SignalValueItemShowsExplicitPlaceholderWhenDbcUnitIsEmpty()
+    {
+        var withoutUnit = new ChartSignalValueItem(new ChartLegendItem(
+            Source(0x100, "Message", "NoUnit", new[] { 1d }).Key,
+            "NoUnit",
+            "NoUnit",
+            string.Empty,
+            "#2563EB",
+            true,
+            "1 point"));
+        var withUnit = new ChartSignalValueItem(new ChartLegendItem(
+            Source(0x100, "Message", "Current", new[] { 1d }).Key,
+            "Current",
+            "Current",
+            "A",
+            "#2563EB",
+            true,
+            "1 point"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withoutUnit.UnitDisplayText, Is.EqualTo("--"));
+            Assert.That(withUnit.UnitDisplayText, Is.EqualTo("A"));
         });
     }
 
@@ -1232,6 +1294,107 @@ public sealed class ChartWorkspaceInteractionTests
         {
             Assert.That(GetMajorTickPositions(GetOverlayAxis(adapter, first.Key)), Does.Contain(12.5d));
             Assert.That(GetMajorTickPositions(GetOverlayAxis(adapter, second.Key)), Does.Contain(0d));
+        });
+    }
+
+    [Test]
+    public void MeasurementStatusConsistentlyUsesDeltaTSymbol()
+    {
+        var control = new ChartWorkspaceControl();
+        control.SetSources(new[]
+        {
+            Source(0x100, "Message", "Signal", new[] { 1d, 2d })
+        });
+        typeof(ChartWorkspaceControl)
+            .GetField("_cursorASeconds", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(control, 1d);
+        typeof(ChartWorkspaceControl)
+            .GetField("_cursorBSeconds", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(control, 2d);
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "RefreshMeasurementCursorValues",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { false });
+
+        var status = GetField<TextBlock>(control, "MeasurementCursorStatusText").Text;
+        Assert.That(status, Does.Contain("ΔT:").And.Not.Contain("DT:"));
+    }
+
+    [Test]
+    public void ApplyingDefaultAlignmentKeepsUsefulTicksForSubUnitYAxisRange()
+    {
+        var control = new ChartWorkspaceControl();
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ChartWorkspaceControl_Loaded",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { control, new RoutedEventArgs() });
+        var voltage = Source(
+            0x100,
+            "Battery",
+            "CellVoltage",
+            new[] { 3.5d, 3.61d, 3.7d });
+        control.SetSources(new[] { voltage });
+        var controller = GetField<ChartWorkspaceController>(control, "_controller");
+        controller.ToggleDedicatedYAxis(voltage.Key);
+        controller.SetYAxisTickReference(voltage.Key);
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "RefreshSignalItems",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { false });
+        var item = GetTickAlignmentItems(control).Single();
+        item.IsYAxisAlignmentParticipant = true;
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ApplyYAxisTickAlignmentFromSignalItems",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, Array.Empty<object>());
+
+        var adapter = GetField<ScottPlotChartAdapter>(control, "_adapter");
+        var axis = GetOverlayAxis(adapter, voltage.Key);
+        var range = adapter.CaptureYRanges()[ChartPlotKey.ForSeries(voltage.Key)];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetMajorTickPositions(axis), Has.Length.GreaterThanOrEqualTo(7));
+            Assert.That(GetMajorTickPositions(axis), Does.Contain(3.6d));
+            Assert.That(range.Span, Is.LessThanOrEqualTo(0.21d));
+        });
+    }
+
+    [Test]
+    public void PreservedAlignedYAxisRangeKeepsReadableMajorTickDensity()
+    {
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var controller = new ChartWorkspaceController();
+        var voltage = Source(
+            0x100,
+            "Battery",
+            "CellVoltage",
+            new[] { 3.5d, 3.61d, 3.7d });
+        controller.SetSources(new[] { voltage });
+        controller.ToggleDedicatedYAxis(voltage.Key);
+        controller.SetYAxisTickReference(voltage.Key);
+        controller.SetYAxisTickAlignment(voltage.Key, 3.6d, 1d, true);
+        var viewport = new ChartWorkspaceViewport(0d, 2d, 800);
+
+        adapter.Render(
+            controller.BuildSnapshot(viewport),
+            viewport,
+            new Dictionary<ChartPlotKey, CoordinateRange>
+            {
+                [ChartPlotKey.ForSeries(voltage.Key)] = new(3.5d, 3.7d)
+            });
+
+        var ticks = GetMajorTickPositions(GetOverlayAxis(adapter, voltage.Key));
+        Assert.Multiple(() =>
+        {
+            Assert.That(ticks, Has.Length.GreaterThanOrEqualTo(7));
+            Assert.That(ticks, Does.Contain(3.6d));
         });
     }
 

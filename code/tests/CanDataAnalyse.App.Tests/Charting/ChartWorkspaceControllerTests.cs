@@ -9,6 +9,29 @@ namespace CanDataAnalyse.App.Tests.Charting;
 public sealed class ChartWorkspaceControllerTests
 {
     [Test]
+    public void DefaultTickAlignmentScalesValueAndStepToSubUnitRange()
+    {
+        var controller = new ChartWorkspaceController();
+        var voltage = Source(
+            "CellVoltage",
+            "V",
+            new[] { 0d, 1d, 2d },
+            new[] { 3.5d, 3.61d, 3.7d });
+        controller.SetSources(new[] { voltage });
+
+        controller.SetYAxisTickReference(voltage.Key);
+        var alignment = controller
+            .BuildSnapshot(new ChartWorkspaceViewport(0d, 2d, 800))
+            .YAxisTickAlignments[voltage.Key];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(alignment.Value, Is.EqualTo(3.6d).Within(1e-12));
+            Assert.That(alignment.Step, Is.EqualTo(0.025d).Within(1e-12));
+        });
+    }
+
+    [Test]
     public void TickAlignmentRejectsInvalidValues()
     {
         var key = Source("Voltage", "V", new[] { 0d }, new[] { 12.5d }).Key;
@@ -380,6 +403,28 @@ public sealed class ChartWorkspaceControllerTests
         var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(400, 410, 100));
 
         Assert.That(snapshot.Series.Single().RealTimes, Has.Count.EqualTo(1_000));
+    }
+
+    [Test]
+    public void SnapshotKeepsSeriesBeyondLegacyDisplayCap()
+    {
+        const int count = 500_001;
+        var timestamps = Enumerable.Range(0, count)
+            .Select(index => (double)index)
+            .ToArray();
+        var controller = new ChartWorkspaceController();
+        controller.SetSources(new[]
+        {
+            Source(
+                "Speed",
+                "km/h",
+                timestamps,
+                timestamps)
+        });
+
+        var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, count - 1, 800));
+
+        Assert.That(snapshot.Series.Single().RealTimes, Has.Count.EqualTo(count));
     }
 
     [Test]

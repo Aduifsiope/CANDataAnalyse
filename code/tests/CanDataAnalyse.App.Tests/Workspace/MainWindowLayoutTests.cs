@@ -289,10 +289,70 @@ public sealed class MainWindowLayoutTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(column.Width.Value, Is.EqualTo(280));
-            Assert.That(column.MinWidth, Is.EqualTo(230));
-            Assert.That(column.MaxWidth, Is.EqualTo(360));
+            Assert.That(column.Width.Value, Is.EqualTo(310));
+            Assert.That(column.MinWidth, Is.EqualTo(260));
+            Assert.That(column.MaxWidth, Is.EqualTo(420));
         });
+    }
+
+    [Test]
+    public void ChartWorkspaceSignalRowsGiveNamesFullWidthAndPlaceUnitAboveLineWidth()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var document = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(),
+            "code",
+            "src",
+            "CanDataAnalyse.App",
+            "Charting",
+            "ChartWorkspaceControl.xaml"));
+        var namedElements = document
+            .Descendants()
+            .Where(element => element.Attribute(x + "Name") is not null)
+            .ToDictionary(element => (string)element.Attribute(x + "Name")!);
+        var signalName = namedElements["SignalDisplayNameText"];
+        var signalNameViewbox = namedElements["SignalDisplayNameViewbox"];
+        var unit = namedElements["SignalUnitText"];
+        var lineWidth = namedElements["SignalLineWidthButton"];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)signalName.Attribute("TextWrapping"), Is.EqualTo("NoWrap"));
+            Assert.That((string?)signalName.Attribute("TextTrimming"), Is.EqualTo("None"));
+            Assert.That((string?)signalNameViewbox.Attribute("StretchDirection"), Is.EqualTo("DownOnly"));
+            Assert.That((string?)signalNameViewbox.Attribute("HorizontalAlignment"), Is.EqualTo("Left"));
+            Assert.That(
+                (string?)unit.Attribute("Grid.Column"),
+                Is.EqualTo((string?)lineWidth.Attribute("Grid.Column")));
+            Assert.That((string?)unit.Attribute("Grid.ColumnSpan"), Is.EqualTo("2"));
+            Assert.That((string?)unit.Attribute("Grid.Row"), Is.EqualTo("0"));
+            Assert.That((string?)lineWidth.Attribute("Grid.Row"), Is.EqualTo("1"));
+            Assert.That((string?)unit.Attribute("HorizontalAlignment"), Is.EqualTo("Stretch"));
+        });
+    }
+
+    [Test]
+    public void TickAlignmentRowsStretchToMatchHeaderColumns()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var document = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(),
+            "code",
+            "src",
+            "CanDataAnalyse.App",
+            "Charting",
+            "ChartWorkspaceControl.xaml"));
+        var listBox = document
+            .Descendants()
+            .Single(element =>
+                (string?)element.Attribute(x + "Name") == "YAxisTickAlignmentItemsControl");
+        var stretchSetter = listBox
+            .Descendants()
+            .FirstOrDefault(element =>
+                element.Name.LocalName == "Setter" &&
+                (string?)element.Attribute("Property") == "HorizontalContentAlignment");
+
+        Assert.That((string?)stretchSetter?.Attribute("Value"), Is.EqualTo("Stretch"));
     }
 
     [Test]

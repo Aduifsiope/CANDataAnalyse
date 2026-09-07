@@ -1235,7 +1235,7 @@ public partial class ChartWorkspaceControl : UserControl
         MeasurementCursorStatusText.Text =
             $"A: {FormatCursorTime(_cursorASeconds)}   " +
             $"B: {FormatCursorTime(_cursorBSeconds)}   " +
-            $"DT: {measurement.DeltaTimeText}";
+            $"ΔT: {measurement.DeltaTimeText}";
         if (updatePlot)
         {
             _adapter?.ShowMeasurementCursors(_cursorASeconds, _cursorBSeconds);

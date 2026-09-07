@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Workspace;
@@ -258,19 +259,92 @@ public sealed class CsvTemplateDiscoveryServiceTests
         SaveTemplate("valid.cantemplate", RelativeTemplate("valid"));
         using var service = CreateService();
         using var progress = new BlockingProgress();
+        var firstChanceCancellationCount = 0;
+        EventHandler<FirstChanceExceptionEventArgs> handler = (_, args) =>
+        {
+            if (args.Exception is OperationCanceledException &&
+                args.Exception.StackTrace?.Contains(
+                    "CanDataAnalyse",
+                    StringComparison.Ordinal) == true)
+            {
+                Interlocked.Increment(ref firstChanceCancellationCount);
+            }
+        };
+        AppDomain.CurrentDomain.FirstChanceException += handler;
 
-        var older = service.DiscoverAsync(_csvPath, progress);
-        Assert.That(progress.Entered.Wait(TimeSpan.FromSeconds(5)), Is.True);
+        CsvTemplateDiscoveryResult newerResult;
+        CsvTemplateDiscoveryResult olderResult;
+        try
+        {
+            var older = service.DiscoverAsync(_csvPath, progress);
+            Assert.That(progress.Entered.Wait(TimeSpan.FromSeconds(5)), Is.True);
 
-        var newer = service.DiscoverAsync(_csvPath);
-        var newerResult = await newer;
-        progress.Release.Set();
-        var olderResult = await older;
+            var newer = service.DiscoverAsync(_csvPath);
+            newerResult = await newer;
+            progress.Release.Set();
+            olderResult = await older;
+        }
+        finally
+        {
+            progress.Release.Set();
+            AppDomain.CurrentDomain.FirstChanceException -= handler;
+        }
 
         Assert.Multiple(() =>
         {
             Assert.That(newerResult.Status, Is.EqualTo(CsvTemplateDiscoveryStatus.Matched));
             Assert.That(olderResult.Status, Is.EqualTo(CsvTemplateDiscoveryStatus.Canceled));
+            Assert.That(firstChanceCancellationCount, Is.Zero);
+        });
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task RepositoryTemp2DiscoveryDoesNotThrowForExpectedCandidateMismatches()
+    {
+        var assets = Path.Combine(FindRepositoryRoot(), "assets");
+        using var service = new CsvTemplateDiscoveryService(
+            new CsvTemplateLibrary(assets));
+        var firstChanceExceptions = new List<Exception>();
+        EventHandler<FirstChanceExceptionEventArgs> handler = (_, args) =>
+        {
+            if (args.Exception.StackTrace?.Contains(
+                    "CanDataAnalyse",
+                    StringComparison.Ordinal) == true)
+            {
+                lock (firstChanceExceptions)
+                {
+                    firstChanceExceptions.Add(args.Exception);
+                }
+            }
+        };
+        AppDomain.CurrentDomain.FirstChanceException += handler;
+
+        CsvTemplateDiscoveryResult result;
+        try
+        {
+            result = await service.DiscoverAsync(
+                Path.Combine(assets, "temp2.csv"));
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= handler;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(CsvTemplateDiscoveryStatus.Matched));
+            Assert.That(
+                result.SelectedCandidate?.TemplateName,
+                Is.EqualTo("temp2 GBK 多列 Data"));
+            Assert.That(
+                firstChanceExceptions,
+                Is.Empty,
+                string.Join(
+                    Environment.NewLine,
+                    firstChanceExceptions
+                        .GroupBy(exception => exception.GetType().Name)
+                        .Select(group => $"{group.Key}: {group.Count()}")));
         });
     }
 
@@ -421,6 +495,23 @@ public sealed class CsvTemplateDiscoveryServiceTests
                 dataAliases,
                 ["remote"],
                 ["error"]));
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "code", "CANDataAnalyse.sln")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "assets")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Repository root was not found.");
+    }
 
     private sealed class BlockingProgress : IProgress<CsvTemplateDiscoveryProgress>, IDisposable
     {

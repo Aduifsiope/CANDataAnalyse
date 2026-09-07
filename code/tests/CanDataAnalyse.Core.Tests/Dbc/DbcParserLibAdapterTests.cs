@@ -118,6 +118,105 @@ public sealed class DbcParserLibAdapterTests
 
         var result = parser.ParseFile(filePath);
 
-        Assert.That(result.Diagnostics.Any(x => x.Severity == DbcDiagnosticSeverity.Warning && x.Code == "DBC_MULTIPLEXED_SIGNAL"), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Diagnostics.Any(x =>
+                x.Severity == DbcDiagnosticSeverity.Warning &&
+                x.Code == "DBC_MULTIPLEXED_SIGNAL"), Is.True);
+            Assert.That(result.Database.Messages.Single().Signals, Is.Empty,
+                "Unsupported multiplexed signals must not be decoded as ordinary signals.");
+        });
+    }
+
+    [Test]
+    public void ParseFileSupportsScientificNotationInSignalNumbers()
+    {
+        var filePath = WriteDbc(
+            "scientific-numbers.dbc",
+            """
+            BO_ 100 ScientificMessage: 8 ECU
+             SG_ Voltage : 0|16@1+ (1e-3,-2.5E+1) [-1e2|1E3] "V" ECU
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+        var signal = result.Database.Messages.Single().Signals.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(signal.Factor, Is.EqualTo(0.001d));
+            Assert.That(signal.Offset, Is.EqualTo(-25d));
+            Assert.That(signal.Minimum, Is.EqualTo(-100d));
+            Assert.That(signal.Maximum, Is.EqualTo(1000d));
+            Assert.That(result.Diagnostics, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void ParseFileAppliesValDescriptionsDeclaredAfterSignal()
+    {
+        var filePath = WriteDbc(
+            "value-descriptions.dbc",
+            """
+            BO_ 100 StatusMessage: 8 ECU
+             SG_ Status : 0|8@1+ (1,0) [0|255] "" ECU
+            VAL_ 100 Status 0 "Off" 1 "On" 2 "Fault";
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+        var descriptions = result.Database.Messages.Single().Signals.Single().ValueDescriptions;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(descriptions.Select(item => item.RawValue), Is.EqualTo(new long[] { 0, 1, 2 }));
+            Assert.That(descriptions.Select(item => item.Text), Is.EqualTo(new[] { "Off", "On", "Fault" }));
+            Assert.That(result.Diagnostics, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void ParseFileReportsUnsupportedSignalDeclarationInsteadOfDroppingItSilently()
+    {
+        var filePath = WriteDbc(
+            "unsupported-signal.dbc",
+            """
+            BO_ 100 UnsupportedMessage: 8 ECU
+             SG_ Broken : this is not a supported signal definition
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Database.Messages.Single().Signals, Is.Empty);
+            Assert.That(result.Diagnostics, Has.Some.Matches<DbcParseDiagnostic>(item =>
+                item.Severity == DbcDiagnosticSeverity.Error &&
+                item.Code == "DBC_SIGNAL_UNSUPPORTED" &&
+                item.LineNumber == 2));
+        });
+    }
+
+    [Test]
+    public void BrokenMessageClearsPreviousSignalOwner()
+    {
+        var path = WriteDbc("broken-message.dbc", """
+            BO_ 100 First: 8 ECU
+             SG_ A : 0|8@1+ (1,0) [0|255] "" ECU
+            BO_ invalid Second: 8 ECU
+             SG_ B : 0|8@1+ (1,0) [0|255] "" ECU
+            BO_ 200 Third: 8 ECU
+             SG_ C : 0|8@1+ (1,0) [0|255] "" ECU
+            """);
+        var result = new DbcParserLibAdapter().ParseFile(path);
+        Assert.That(result.Database.Messages.First().Signals.Select(x => x.Name), Is.EqualTo(new[] { "A" }));
+        Assert.That(result.Database.Messages.Last().Signals.Select(x => x.Name), Is.EqualTo(new[] { "C" }));
+        Assert.That(result.Diagnostics.Any(x => x.Code == "DBC_MESSAGE_UNSUPPORTED" && x.LineNumber == 3), Is.True);
+        Assert.That(result.Diagnostics.Any(x => x.Code == "DBC_SIGNAL_WITHOUT_MESSAGE" && x.LineNumber == 4), Is.True);
+    }
+
+    private static string WriteDbc(string fileName, string content)
+    {
+        var filePath = Path.Combine(TestContext.CurrentContext.WorkDirectory, fileName);
+        File.WriteAllText(filePath, content);
+        return filePath;
     }
 }

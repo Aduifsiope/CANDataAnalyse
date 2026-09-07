@@ -27,6 +27,8 @@ packages/
 project.assets.json
 
 # Logs and temporary files
+__pycache__/
+*.pyc
 *.log
 *.tmp
 *.temp

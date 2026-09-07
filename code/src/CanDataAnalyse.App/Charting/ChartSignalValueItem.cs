@@ -53,6 +53,8 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
 
     public string Unit { get; }
 
+    public string UnitDisplayText => string.IsNullOrWhiteSpace(Unit) ? "--" : Unit;
+
     public string Color { get; }
 
     public string StatisticsText

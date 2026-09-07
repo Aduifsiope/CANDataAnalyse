@@ -536,9 +536,14 @@ public sealed class ChartWorkspaceController
         }
 
         var range = GetYAxisRange(key);
-        var span = Math.Max(range.Maximum - range.Minimum, 1d);
+        var span = range.Maximum - range.Minimum;
+        if (!double.IsFinite(span) || span <= 0d)
+        {
+            span = 1d;
+        }
+
         var value = range.Minimum + span / 2d;
-        var step = Math.Max(span / 8d, 1d);
+        var step = Math.Max(span / 8d, double.Epsilon);
         var isReference = _yAxisTickReferenceKey.HasValue &&
             _yAxisTickReferenceKey.Value.Equals(key);
         return new ChartYAxisTickAlignment(
@@ -573,7 +578,7 @@ public sealed class ChartWorkspaceController
 
         var displayPixelWidth = Math.Max(
             fallback.PixelWidth,
-            Math.Min(250_000, validSources.Max(source => source.Series.Timestamps.Count)));
+            validSources.Max(source => source.Series.Timestamps.Count));
         return new ChartWorkspaceViewport(start, end, displayPixelWidth);
     }
 

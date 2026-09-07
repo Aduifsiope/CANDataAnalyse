@@ -16,9 +16,9 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SignalValueColumn"
-                              Width="280"
-                              MinWidth="230"
-                              MaxWidth="360" />
+                              Width="310"
+                              MinWidth="260"
+                              MaxWidth="420" />
             <ColumnDefinition Width="5" />
             <ColumnDefinition Width="*" MinWidth="0" />
         </Grid.ColumnDefinitions>
@@ -140,7 +140,7 @@
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
-                                    <Grid Margin="8,0,4,4">
+                                    <Grid Margin="5,0,5,4">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="76" />
@@ -150,11 +150,13 @@
                                                    Text="{DynamicResource Chart.YAxisAlignment.Value}"
                                                    Foreground="#64748B"
                                                    FontSize="11"
+                                                   Margin="6,0,0,0"
                                                    HorizontalAlignment="Center" />
                                         <TextBlock Grid.Column="2"
                                                    Text="{DynamicResource Chart.YAxisAlignment.Step}"
                                                    Foreground="#64748B"
                                                    FontSize="11"
+                                                   Margin="6,0,0,0"
                                                    HorizontalAlignment="Center" />
                                     </Grid>
                                     <ListBox x:Name="YAxisTickAlignmentItemsControl"
@@ -162,6 +164,12 @@
                                              BorderBrush="#E2E8F0"
                                              BorderThickness="1"
                                              ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                <Setter Property="Padding" Value="0" />
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>
                                                 <Grid Margin="4">
@@ -250,11 +258,12 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="18" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="72" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Button Click="SignalVisibility_Click"
@@ -269,6 +278,7 @@
                                              VerticalAlignment="Center" />
                                 </Button>
                                 <Button Grid.Column="1"
+                                        Grid.RowSpan="2"
                                         Click="SignalButton_Click"
                                         HorizontalContentAlignment="Stretch"
                                         Background="Transparent"
@@ -276,36 +286,30 @@
                                         Padding="2,3"
                                                 ToolTip="{DynamicResource Chart.ToggleVisibility}">
                                     <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Margin="0,0,6,0">
-                                            <TextBlock Text="{Binding DisplayName}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Unit}"
-                                                           Foreground="#64748B"
-                                                           FontSize="11" />
-                                                <TextBlock Text="{Binding YAxisRangeModeText}"
-                                                           FontSize="11"
-                                                           Margin="6,0,0,0">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="FontWeight" Value="Normal" />
-                                                            <Setter Property="Foreground" Value="#64748B" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsManualYAxisRange}" Value="True">
-                                                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                                                    <Setter Property="Foreground" Value="#2563EB" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1"
+                                        <Viewbox x:Name="SignalDisplayNameViewbox"
+                                                 Grid.ColumnSpan="2"
+                                                 Stretch="Uniform"
+                                                 StretchDirection="DownOnly"
+                                                 HorizontalAlignment="Left"
+                                                 Margin="0,0,6,0">
+                                            <TextBlock x:Name="SignalDisplayNameText"
+                                                       Text="{Binding DisplayName}"
+                                                       TextWrapping="NoWrap"
+                                                       TextTrimming="None"
+                                                       HorizontalAlignment="Left" />
+                                        </Viewbox>
+                                        <StackPanel Grid.Row="1"
+                                                    Grid.Column="1"
+                                                    Orientation="Horizontal"
                                                     HorizontalAlignment="Right">
                                             <StackPanel Orientation="Horizontal"
                                                         HorizontalAlignment="Right">
@@ -314,11 +318,32 @@
                                                 <TextBlock Text="{Binding EnumText}"
                                                            FontWeight="SemiBold" />
                                             </StackPanel>
-                                            <TextBlock Text="{Binding TimeText}"
-                                                       Foreground="#64748B"
-                                                       FontSize="10"
-                                                       HorizontalAlignment="Right" />
                                         </StackPanel>
+                                        <TextBlock Grid.Row="1"
+                                                   Grid.Column="0"
+                                                   Text="{Binding YAxisRangeModeText}"
+                                                   FontSize="11"
+                                                   Margin="0,2,6,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontWeight" Value="Normal" />
+                                                    <Setter Property="Foreground" Value="#64748B" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsManualYAxisRange}" Value="True">
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                            <Setter Property="Foreground" Value="#2563EB" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Grid.Row="2"
+                                                   Grid.ColumnSpan="2"
+                                                   Text="{Binding TimeText}"
+                                                   Foreground="#64748B"
+                                                   FontSize="10"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   HorizontalAlignment="Right" />
                                     </Grid>
                                     <Button.Style>
                                         <Style TargetType="Button"
@@ -335,12 +360,27 @@
                                         </Style>
                                     </Button.Style>
                                 </Button>
-                                <StackPanel Grid.Row="1"
-                                            Grid.Column="1"
-                                            Orientation="Horizontal"
-                                            VerticalAlignment="Center"
-                                            Margin="2,5,0,0"
-                                            Visibility="{Binding IsMeasurementVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock x:Name="SignalUnitText"
+                                           Grid.Row="0"
+                                           Grid.Column="2"
+                                           Grid.ColumnSpan="2"
+                                           Text="{Binding UnitDisplayText}"
+                                           ToolTip="{Binding UnitDisplayText}"
+                                           Foreground="#475569"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           TextAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           HorizontalAlignment="Stretch"
+                                           VerticalAlignment="Center"
+                                           Margin="5,0,0,2" />
+                                <StackPanel Grid.Row="2"
+                                             Grid.Column="1"
+                                             Grid.ColumnSpan="3"
+                                             Orientation="Horizontal"
+                                             VerticalAlignment="Center"
+                                             Margin="2,5,0,0"
+                                             Visibility="{Binding IsMeasurementVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <Border Background="#EAF2FF"
                                             CornerRadius="4"
                                             Padding="4,1"
@@ -368,7 +408,8 @@
                                         </TextBlock>
                                     </Border>
                                 </StackPanel>
-                                <Button Grid.Column="2"
+                                <Button x:Name="SignalLineWidthButton"
+                                        Grid.Column="2"
                                         Grid.Row="1"
                                         ToolTip="{Binding LineWidthText}"
                                         Padding="6,1"
@@ -387,7 +428,7 @@
                                                    Margin="0,0,5,0" />
                                         <TextBlock FontSize="11"
                                                    VerticalAlignment="Center">
-                                                        <Run Text="{DynamicResource Chart.LineWidth}" />
+                                            <Run Text="{DynamicResource Chart.LineWidth}" />
                                             <Run Text="{Binding LineWidthText, Mode=OneWay}" />
                                         </TextBlock>
                                     </StackPanel>

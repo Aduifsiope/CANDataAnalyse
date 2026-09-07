@@ -463,7 +463,7 @@ Rules:
 
 - Missing file returns empty `CanDatabase` and error diagnostic code `DBC_FILE_NOT_FOUND`.
 - Parser exception returns empty `CanDatabase` and error diagnostic code `DBC_PARSE_FAILED`.
-- Unsupported multiplexing returns warning diagnostic code `DBC_MULTIPLEXED_SIGNAL`.
+- Unsupported multiplexing returns warning diagnostic code `DBC_MULTIPLEXED_SIGNAL` and the marked signal is skipped rather than decoded as an ordinary signal.
 
 - [ ] **Step 4: Run test to verify GREEN**
 

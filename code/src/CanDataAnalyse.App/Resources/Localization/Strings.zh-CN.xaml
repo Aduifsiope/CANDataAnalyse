@@ -274,6 +274,15 @@
     <system:String x:Key="Main.Generate.ToolTip">生成曲线 (Ctrl+G)</system:String>
     <system:String x:Key="CsvEditor.TimestampValidation.SampleOptional">精确格式已启用；实际时间样例为可选，填写后才会校验。</system:String>
     <system:String x:Key="Excel.Legend">颜色说明：浅绿色=真实采样点；浅灰色=插值点；空白=无可用值</system:String>
+    <system:String x:Key="Excel.Legend.PerSecond">颜色说明：浅绿色=该秒真实采样点；浅灰色=3 秒内历史值；空白=无可用值</system:String>
+    <system:String x:Key="ExcelExport.Title">导出 Excel</system:String>
+    <system:String x:Key="ExcelExport.SelectMode">选择数据生成方式</system:String>
+    <system:String x:Key="ExcelExport.SelectMode.Description">所有已选信号都会导出到同一张数据表。</system:String>
+    <system:String x:Key="ExcelExport.SampleTimeline.Title">按原始采样时间导出（原有方式）</system:String>
+    <system:String x:Key="ExcelExport.SampleTimeline.Description">保留真实采样时间点，并沿用当前的补值规则。</system:String>
+    <system:String x:Key="ExcelExport.PerSecond.Title">每秒汇总</system:String>
+    <system:String x:Key="ExcelExport.PerSecond.Description">每秒一行；每个信号只使用该时刻之前最近的值，历史值最多沿用 3 秒，禁止使用未来值。</system:String>
+    <system:String x:Key="ExcelExport.Export">继续导出</system:String>
     <system:String x:Key="Excel.Time">时间</system:String>
     <system:String x:Key="Excel.MessageName">报文名</system:String>
     <system:String x:Key="Excel.FrameFormat">帧格式</system:String>

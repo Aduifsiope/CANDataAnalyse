@@ -274,6 +274,15 @@
     <system:String x:Key="Main.Generate.ToolTip">Generate chart (Ctrl+G)</system:String>
     <system:String x:Key="CsvEditor.TimestampValidation.SampleOptional">An exact format is enabled. The timestamp sample is optional and is validated only when provided.</system:String>
     <system:String x:Key="Excel.Legend">Color legend: light green = real samples; light gray = interpolated values; blank = unavailable</system:String>
+    <system:String x:Key="Excel.Legend.PerSecond">Color legend: light green = sample at this second; light gray = historical value within 3 seconds; blank = unavailable</system:String>
+    <system:String x:Key="ExcelExport.Title">Export Excel</system:String>
+    <system:String x:Key="ExcelExport.SelectMode">Select Data Generation Method</system:String>
+    <system:String x:Key="ExcelExport.SelectMode.Description">All selected signals are exported to the same data sheet.</system:String>
+    <system:String x:Key="ExcelExport.SampleTimeline.Title">Original sample timeline (existing method)</system:String>
+    <system:String x:Key="ExcelExport.SampleTimeline.Description">Keep real sample timestamps and use the existing fill rule.</system:String>
+    <system:String x:Key="ExcelExport.PerSecond.Title">One row per second</system:String>
+    <system:String x:Key="ExcelExport.PerSecond.Description">Write one row per second. Each signal uses only its nearest previous value, carried for no more than 3 seconds. Future values are never used.</system:String>
+    <system:String x:Key="ExcelExport.Export">Continue</system:String>
     <system:String x:Key="Excel.Time">Time</system:String>
     <system:String x:Key="Excel.MessageName">Message Name</system:String>
     <system:String x:Key="Excel.FrameFormat">Frame Format</system:String>

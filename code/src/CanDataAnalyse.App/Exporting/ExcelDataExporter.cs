@@ -13,6 +13,7 @@ public sealed class ExcelDataExporter
     public const int ExcelSingleSheetRowLimit = 1_048_576;
     public const int ExcelMaximumDataColumns = 16_383;
     private const double MaximumHoldSeconds = 2d;
+    private const double MaximumPerSecondCarrySeconds = 3d;
     private readonly int _maxSheetRows;
     private readonly ILocalizationService? _localization;
 
@@ -27,9 +28,16 @@ public sealed class ExcelDataExporter
     }
 
     public void Export(string path, IEnumerable<ChartSeriesSource> sources)
+        => Export(path, sources, ExcelExportOptions.Default);
+
+    public void Export(
+        string path,
+        IEnumerable<ChartSeriesSource> sources,
+        ExcelExportOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(options);
 
         var exportSources = sources
             .Where(source =>
@@ -50,7 +58,7 @@ public sealed class ExcelDataExporter
                     "导出信号数量超过 Excel 单 Sheet 列数上限，请减少信号数量后重试。"));
         }
 
-        var timeline = BuildTimeline(exportSources);
+        var timeline = BuildTimeline(exportSources, options.Mode);
         if (timeline.Count == 0)
         {
             throw new InvalidOperationException(
@@ -63,28 +71,53 @@ public sealed class ExcelDataExporter
             Directory.CreateDirectory(directory);
         }
 
-        if (File.Exists(path))
+        path = Path.GetFullPath(path);
+        var temporaryPath = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        try
         {
-            File.Delete(path);
+            using (var archive = ZipFile.Open(temporaryPath, ZipArchiveMode.Create))
+            {
+                WriteEntry(archive, "[Content_Types].xml", ContentTypesXml());
+                WriteEntry(archive, "_rels/.rels", RootRelationshipsXml());
+                WriteEntry(archive, "xl/workbook.xml", WorkbookXml());
+                WriteEntry(archive, "xl/_rels/workbook.xml.rels", WorkbookRelationshipsXml());
+                WriteEntry(archive, "xl/styles.xml", StylesXml());
+                WriteEntry(
+                    archive,
+                    "xl/worksheets/sheet1.xml",
+                    writer => WriteDataSheetXml(writer, exportSources, timeline, options.Mode));
+                WriteEntry(
+                    archive,
+                    "xl/worksheets/sheet2.xml",
+                    writer => WriteDescriptionSheetXml(writer, exportSources));
+            }
+            if (File.Exists(path))
+            {
+                File.Replace(temporaryPath, path, null);
+            }
+            else
+            {
+                File.Move(temporaryPath, path);
+            }
         }
-
-        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
-        WriteEntry(archive, "[Content_Types].xml", ContentTypesXml());
-        WriteEntry(archive, "_rels/.rels", RootRelationshipsXml());
-        WriteEntry(archive, "xl/workbook.xml", WorkbookXml());
-        WriteEntry(archive, "xl/_rels/workbook.xml.rels", WorkbookRelationshipsXml());
-        WriteEntry(archive, "xl/styles.xml", StylesXml());
-        WriteEntry(
-            archive,
-            "xl/worksheets/sheet1.xml",
-            writer => WriteDataSheetXml(writer, exportSources, timeline));
-        WriteEntry(
-            archive,
-            "xl/worksheets/sheet2.xml",
-            writer => WriteDescriptionSheetXml(writer, exportSources));
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
     }
 
-    private IReadOnlyList<double> BuildTimeline(IReadOnlyList<ChartSeriesSource> sources)
+    private IReadOnlyList<double> BuildTimeline(
+        IReadOnlyList<ChartSeriesSource> sources,
+        ExcelExportMode mode) => mode switch
+        {
+            ExcelExportMode.SampleTimeline => BuildSampleTimeline(sources),
+            ExcelExportMode.PerSecondSummary => BuildPerSecondTimeline(sources),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null)
+        };
+
+    private IReadOnlyList<double> BuildSampleTimeline(
+        IReadOnlyList<ChartSeriesSource> sources)
     {
         var timeline = new SortedSet<double>();
         foreach (var source in sources)
@@ -107,20 +140,60 @@ public sealed class ExcelDataExporter
         return timeline.ToArray();
     }
 
+    private IReadOnlyList<double> BuildPerSecondTimeline(
+        IReadOnlyList<ChartSeriesSource> sources)
+    {
+        var minimum = double.PositiveInfinity;
+        var maximum = double.NegativeInfinity;
+        foreach (var source in sources)
+        {
+            foreach (var timestamp in source.Series.Timestamps)
+            {
+                if (!double.IsFinite(timestamp))
+                {
+                    continue;
+                }
+
+                minimum = Math.Min(minimum, timestamp);
+                maximum = Math.Max(maximum, timestamp);
+            }
+        }
+
+        if (!double.IsFinite(minimum) || !double.IsFinite(maximum))
+        {
+            return Array.Empty<double>();
+        }
+
+        var firstSecond = Math.Ceiling(minimum);
+        var lastSecond = Math.Ceiling(maximum);
+        var rowCount = lastSecond - firstSecond + 1d;
+        if (rowCount > _maxSheetRows - 2d)
+        {
+            throw new InvalidOperationException(
+                T(
+                    "Excel.RowLimit",
+                    "导出行数超过 Excel 单 Sheet 行数上限，请减少信号数量或时间点后重试。"));
+        }
+
+        var timeline = new double[checked((int)rowCount)];
+        for (var index = 0; index < timeline.Length; index++)
+        {
+            timeline[index] = firstSecond + index;
+        }
+
+        return timeline;
+    }
+
     private void WriteDataSheetXml(
         TextWriter writer,
         IReadOnlyList<ChartSeriesSource> sources,
-        IReadOnlyList<double> timeline)
+        IReadOnlyList<double> timeline,
+        ExcelExportMode mode)
     {
         writer.Write(XmlHeader());
         writer.Write("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
         writer.Write("<row r=\"1\">");
-        AppendInlineStringCell(
-            writer,
-            "A1",
-            T(
-                "Excel.Legend",
-                "颜色说明：浅绿色=真实采样点；浅灰色=插值点；空白=无可用值"));
+        AppendInlineStringCell(writer, "A1", GetLegend(mode));
         writer.Write("</row>");
         writer.Write("<row r=\"2\">");
         AppendInlineStringCell(writer, "A2", T("Excel.Time", "时间"));
@@ -154,7 +227,12 @@ public sealed class ExcelDataExporter
             for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
             {
                 var source = sources[sourceIndex];
-                var value = GetExportValue(source, timestamp);
+                var value = GetExportValue(
+                    source,
+                    timestamp,
+                    mode == ExcelExportMode.PerSecondSummary
+                        ? MaximumPerSecondCarrySeconds
+                        : MaximumHoldSeconds);
                 if (value is null)
                 {
                     continue;
@@ -210,7 +288,8 @@ public sealed class ExcelDataExporter
 
     private static ExportCellValue? GetExportValue(
         ChartSeriesSource source,
-        double timestamp)
+        double timestamp,
+        double maximumHoldSeconds)
     {
         var timestamps = source.Series.Timestamps;
         var values = source.Series.Values;
@@ -223,13 +302,24 @@ public sealed class ExcelDataExporter
         var sampleIndex = upper - 1;
         var sampleTime = timestamps[sampleIndex];
         var isRealSample = sampleTime.Equals(timestamp);
-        if (!isRealSample && timestamp - sampleTime > MaximumHoldSeconds)
+        if (!isRealSample && timestamp - sampleTime > maximumHoldSeconds)
         {
             return null;
         }
 
         return new ExportCellValue(values[sampleIndex], isRealSample);
     }
+
+    private string GetLegend(ExcelExportMode mode) => mode switch
+    {
+        ExcelExportMode.SampleTimeline => T(
+            "Excel.Legend",
+            "颜色说明：浅绿色=真实采样点；浅灰色=插值点；空白=无可用值"),
+        ExcelExportMode.PerSecondSummary => T(
+            "Excel.Legend.PerSecond",
+            "颜色说明：浅绿色=该秒真实采样点；浅灰色=3 秒内历史值；空白=无可用值"),
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null)
+    };
 
     private static int UpperBound(IReadOnlyList<double> values, double target)
     {

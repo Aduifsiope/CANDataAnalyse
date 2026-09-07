@@ -11,10 +11,10 @@ namespace CanDataAnalyse.App.Charting;
 public sealed class ScottPlotChartAdapter
 {
     private const int MarkerSpacingPixels = 12;
-    private const int MaximumMarkerCount = 150;
     private const float MarkerLineClearancePixels = 4;
     private const double AlignmentAnchorFractionFromBottom = 0.44d;
     private const double MinimumTickCountAroundAnchor = 8d;
+    private const int MinimumReadableAlignedTickCount = 7;
     private const int MaximumAlignedTickCount = 240;
 
     private readonly WpfPlot _plotControl;
@@ -217,16 +217,8 @@ public sealed class ScottPlotChartAdapter
                 viewport.EndSeconds);
             var shouldShow = markerSeries.SeriesIsVisible &&
                 visibleCount > 0 &&
-                visibleCount <= markerThreshold &&
-                visibleCount <= MaximumMarkerCount;
+                visibleCount <= markerThreshold;
             markerSeries.Marker.IsVisible = shouldShow;
-            if (shouldShow)
-            {
-                FillMarkerPoints(
-                    markerSeries,
-                    viewport.StartSeconds,
-                    visibleCount);
-            }
         }
 
         _plotControl.Refresh();
@@ -917,9 +909,10 @@ public sealed class ScottPlotChartAdapter
             return;
         }
 
-        axis.SetTicks(
-            ticks,
-            ticks.Select(FormatYAxisTickLabel).ToArray());
+        var labels = ticks.Select(FormatYAxisTickLabel).ToArray();
+        if (labels.Distinct().Count() != ticks.Length)
+            labels = ticks.Select(value => value.ToString("G17", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        axis.SetTicks(ticks, labels);
         using var paint = Paint.NewDisposablePaint();
         axis.RegenerateTicks(new PixelLength(300), paint);
     }
@@ -938,10 +931,55 @@ public sealed class ScottPlotChartAdapter
             return Array.Empty<double>();
         }
 
+        var requestedTicks = GenerateAlignedTicksAtStep(
+            range,
+            alignmentValue,
+            step);
+        if (requestedTicks.Length >= MinimumReadableAlignedTickCount)
+        {
+            return requestedTicks;
+        }
+
+        var supplementalStep = Math.Abs(range.Span) / MinimumTickCountAroundAnchor;
+        if (!double.IsFinite(supplementalStep) || supplementalStep <= 0d)
+        {
+            return requestedTicks;
+        }
+
+        var subdivisions = Math.Ceiling(step / supplementalStep);
+        var effectiveStep = double.IsFinite(subdivisions)
+            ? step / Math.Max(1d, subdivisions)
+            : supplementalStep;
+        return GenerateAlignedTicksAtStep(range, alignmentValue, effectiveStep);
+    }
+
+    private static double[] GenerateAlignedTicksAtStep(
+        CoordinateRange range,
+        double alignmentValue,
+        double step)
+    {
+        if (!double.IsFinite(step) || step <= 0d)
+        {
+            return Array.Empty<double>();
+        }
+
         var min = Math.Min(range.Min, range.Max);
         var max = Math.Max(range.Min, range.Max);
-        var firstIndex = (int)Math.Ceiling((min - alignmentValue) / step);
-        var lastIndex = (int)Math.Floor((max - alignmentValue) / step);
+        var span = max - min;
+        if (!double.IsFinite(span) || span < 0)
+            return Array.Empty<double>();
+        var minimumStep = span / (MaximumAlignedTickCount - 1d);
+        if (step < minimumStep)
+        {
+            var multiplier = Math.Ceiling(minimumStep / step);
+            step = double.IsFinite(multiplier) ? step * multiplier : minimumStep;
+        }
+        if (!double.IsFinite(step) || step <= 0)
+            return Array.Empty<double>();
+        var firstIndex = Math.Ceiling((min - alignmentValue) / step);
+        var lastIndex = Math.Floor((max - alignmentValue) / step);
+        if (!double.IsFinite(firstIndex) || !double.IsFinite(lastIndex))
+            return Array.Empty<double>();
         if (lastIndex < firstIndex)
         {
             return alignmentValue >= min && alignmentValue <= max
@@ -949,46 +987,35 @@ public sealed class ScottPlotChartAdapter
                 : Array.Empty<double>();
         }
 
-        var count = lastIndex - firstIndex + 1;
-        var stride = Math.Max(
-            1,
-            (int)Math.Ceiling(count / (double)MaximumAlignedTickCount));
-        var ticks = new List<double>(Math.Min(count, MaximumAlignedTickCount + 1));
+        var count = (int)Math.Min(MaximumAlignedTickCount, lastIndex - firstIndex + 1d);
+        var ticks = new List<double>(count);
 
-        for (var index = firstIndex; index <= lastIndex; index++)
+        for (var offset = 0; offset < count; offset++)
         {
-            if (index != 0 && (index - firstIndex) % stride != 0)
-            {
-                continue;
-            }
-
+            var index = firstIndex + offset;
             var value = alignmentValue + index * step;
-            if (value < min || value > max)
+            if (!double.IsFinite(value) || value < min || value > max ||
+                (ticks.Count > 0 && value <= ticks[^1]))
             {
                 continue;
             }
 
-            ticks.Add(NormalizeTickValue(value));
+            ticks.Add(value == 0d ? 0d : value);
         }
 
-        if (alignmentValue >= min &&
+        if (ticks.Count < MaximumAlignedTickCount && alignmentValue >= min &&
             alignmentValue <= max &&
             !ticks.Any(value => Math.Abs(value - alignmentValue) <= step * 1e-9))
         {
-            ticks.Add(NormalizeTickValue(alignmentValue));
+            ticks.Add(alignmentValue);
             ticks.Sort();
         }
 
         return ticks.ToArray();
     }
 
-    private static double NormalizeTickValue(double value) =>
-        Math.Abs(value) < 1e-12 ? 0d : value;
-
     private static string FormatYAxisTickLabel(double value) =>
-        Math.Abs(value - Math.Round(value)) < 0.0005
-            ? Math.Round(value).ToString("0", System.Globalization.CultureInfo.InvariantCulture)
-            : value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        value.ToString("G12", System.Globalization.CultureInfo.InvariantCulture);
 
     private MarkerSeries AddSeries(
         Plot plot,
@@ -1010,14 +1037,9 @@ public sealed class ScottPlotChartAdapter
         line.IsVisible = isVisible;
         _signalPlotsBySeries[series.Source.Key] = line;
 
-        var markerTimes = Enumerable.Range(0, MaximumMarkerCount)
-            .Select(index => (double)index)
-            .ToArray();
-        var markerValues = Enumerable.Repeat(double.NaN, MaximumMarkerCount)
-            .ToArray();
         var marker = plot.Add.ScatterPoints(
-            markerTimes,
-            markerValues,
+            series.RealTimesArray,
+            series.RealValuesArray,
             color);
         marker.Axes.YAxis = yAxis;
         marker.MarkerSize = Math.Max(
@@ -1028,10 +1050,7 @@ public sealed class ScottPlotChartAdapter
 
         return new MarkerSeries(
             marker,
-            markerTimes,
-            markerValues,
             series.RealTimesArray,
-            series.RealValuesArray,
             isVisible);
     }
 
@@ -1278,27 +1297,6 @@ public sealed class ScottPlotChartAdapter
         return Math.Max(0, lastExclusive - first);
     }
 
-    private static void FillMarkerPoints(
-        MarkerSeries markerSeries,
-        double start,
-        int visibleCount)
-    {
-        var first = LowerBound(markerSeries.RealTimes, start);
-        for (var index = 0; index < MaximumMarkerCount; index++)
-        {
-            if (index < visibleCount)
-            {
-                markerSeries.MarkerTimes[index] = markerSeries.RealTimes[first + index];
-                markerSeries.MarkerValues[index] = markerSeries.RealValues[first + index];
-            }
-            else
-            {
-                markerSeries.MarkerTimes[index] = index;
-                markerSeries.MarkerValues[index] = double.NaN;
-            }
-        }
-    }
-
     private static int LowerBound(double[] values, double target)
     {
         var low = 0;
@@ -1343,29 +1341,17 @@ public sealed class ScottPlotChartAdapter
     {
         public MarkerSeries(
             Scatter marker,
-            double[] markerTimes,
-            double[] markerValues,
             double[] realTimes,
-            double[] realValues,
             bool seriesIsVisible)
         {
             Marker = marker;
-            MarkerTimes = markerTimes;
-            MarkerValues = markerValues;
             RealTimes = realTimes;
-            RealValues = realValues;
             SeriesIsVisible = seriesIsVisible;
         }
 
         public Scatter Marker { get; }
 
-        public double[] MarkerTimes { get; }
-
-        public double[] MarkerValues { get; }
-
         public double[] RealTimes { get; }
-
-        public double[] RealValues { get; }
 
         public bool SeriesIsVisible { get; set; }
     }

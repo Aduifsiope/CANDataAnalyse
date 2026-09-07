@@ -32,6 +32,7 @@ public sealed partial class CustomDbcParser : IDbcParser
     private static DbcParseResult ParseLines(IReadOnlyList<string> lines)
     {
         var valueTables = new Dictionary<string, IReadOnlyList<CanValueDescription>>(StringComparer.Ordinal);
+        var signalValueDescriptions = new List<SignalValueDescriptions>();
         var diagnostics = new List<DbcParseDiagnostic>();
         var messages = new List<MutableMessage>();
         MutableMessage? currentMessage = null;
@@ -64,20 +65,78 @@ public sealed partial class CustomDbcParser : IDbcParser
                 continue;
             }
 
-            var signalMatch = SignalRegex().Match(line);
-            if (signalMatch.Success && currentMessage is not null)
+            if (line == "BO_" || (line.StartsWith("BO_", StringComparison.Ordinal) &&
+                line.Length > 3 && char.IsWhiteSpace(line[3])))
             {
+                currentMessage = null;
+                diagnostics.Add(new DbcParseDiagnostic(
+                    DbcDiagnosticSeverity.Error, "DBC_MESSAGE_UNSUPPORTED",
+                    "Invalid message declaration; message context was cleared.", index + 1));
+                continue;
+            }
+
+            var signalMatch = SignalRegex().Match(line);
+            if (signalMatch.Success)
+            {
+                if (currentMessage is null)
+                {
+                    diagnostics.Add(new DbcParseDiagnostic(
+                        DbcDiagnosticSeverity.Error,
+                        "DBC_SIGNAL_WITHOUT_MESSAGE",
+                        $"Signal '{signalMatch.Groups["name"].Value}' is not inside a message definition.",
+                        index + 1));
+                    continue;
+                }
+
                 var multiplexMarker = signalMatch.Groups["multiplex"].Value;
                 if (!string.IsNullOrWhiteSpace(multiplexMarker))
                 {
                     diagnostics.Add(new DbcParseDiagnostic(
                         DbcDiagnosticSeverity.Warning,
                         "DBC_MULTIPLEXED_SIGNAL",
-                        $"Multiplexed signal '{signalMatch.Groups["name"].Value}' is not decoded specially in milestone 2.",
+                        $"Multiplexed signal '{signalMatch.Groups["name"].Value}' is unsupported and was skipped.",
                         index + 1));
+                    continue;
                 }
 
                 currentMessage.Signals.Add(CreateSignal(signalMatch, valueTables));
+                continue;
+            }
+
+            if (line.Length > 3 &&
+                line.StartsWith("SG_", StringComparison.Ordinal) &&
+                char.IsWhiteSpace(line[3]))
+            {
+                diagnostics.Add(new DbcParseDiagnostic(
+                    DbcDiagnosticSeverity.Error,
+                    "DBC_SIGNAL_UNSUPPORTED",
+                    "Signal declaration uses an unsupported or invalid format and was skipped.",
+                    index + 1));
+                continue;
+            }
+
+            var signalValueMatch = SignalValueRegex().Match(line);
+            if (signalValueMatch.Success)
+            {
+                signalValueDescriptions.Add(new SignalValueDescriptions(
+                    ParseUnsigned(signalValueMatch.Groups["id"].Value),
+                    signalValueMatch.Groups["signal"].Value,
+                    ParseValueDescriptions(signalValueMatch.Groups["body"].Value),
+                    index + 1));
+            }
+        }
+
+        foreach (var assignment in signalValueDescriptions)
+        {
+            var message = messages.FirstOrDefault(item => item.Id == assignment.MessageId);
+            if (message is null ||
+                !message.TrySetValueDescriptions(assignment.SignalName, assignment.Descriptions))
+            {
+                diagnostics.Add(new DbcParseDiagnostic(
+                    DbcDiagnosticSeverity.Warning,
+                    "DBC_VALUE_DESCRIPTION_TARGET_NOT_FOUND",
+                    $"Value descriptions for signal '{assignment.SignalName}' could not be assigned.",
+                    assignment.LineNumber));
             }
         }
 
@@ -167,8 +226,17 @@ public sealed partial class CustomDbcParser : IDbcParser
     [GeneratedRegex(@"^BO_\s+(?<id>\d+)\s+(?<name>[^:]+):\s+(?<dlc>\d+)\s+(?<transmitter>\S+)")]
     private static partial Regex MessageRegex();
 
-    [GeneratedRegex(@"^SG_\s+(?<name>\w+)(?:\s+(?<multiplex>M|m\d+M?|m\d+))?\s*:\s*(?<startBit>\d+)\|(?<length>\d+)@(?<byteOrder>[01])(?<sign>[+-])\s+\((?<factor>[-+]?\d+(?:\.\d+)?),(?<offset>[-+]?\d+(?:\.\d+)?)\)\s+\[(?<minimum>[-+]?\d+(?:\.\d+)?)\|(?<maximum>[-+]?\d+(?:\.\d+)?)\]\s+""(?<unit>[^""]*)""\s+(?<receivers>.*)$")]
+    [GeneratedRegex(@"^VAL_\s+(?<id>\d+)\s+(?<signal>\w+)\s+(?<body>.+)\s*;$")]
+    private static partial Regex SignalValueRegex();
+
+    [GeneratedRegex(@"^SG_\s+(?<name>\w+)(?:\s+(?<multiplex>M|m\d+M?|m\d+))?\s*:\s*(?<startBit>\d+)\|(?<length>\d+)@(?<byteOrder>[01])(?<sign>[+-])\s+\((?<factor>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?),(?<offset>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\)\s+\[(?<minimum>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\|(?<maximum>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\]\s+""(?<unit>[^""]*)""\s+(?<receivers>.*)$")]
     private static partial Regex SignalRegex();
+
+    private sealed record SignalValueDescriptions(
+        uint MessageId,
+        string SignalName,
+        IReadOnlyList<CanValueDescription> Descriptions,
+        int LineNumber);
 
     private sealed class MutableMessage
     {
@@ -192,6 +260,42 @@ public sealed partial class CustomDbcParser : IDbcParser
         public string Transmitter { get; }
 
         public List<CanSignalDefinition> Signals { get; } = new();
+
+        public bool TrySetValueDescriptions(
+            string signalName,
+            IReadOnlyList<CanValueDescription> descriptions)
+        {
+            var index = Signals.FindIndex(signal =>
+                string.Equals(signal.Name, signalName, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var signal = Signals[index];
+            var replacementRawValues = descriptions
+                .Select(description => description.RawValue)
+                .ToHashSet();
+            var mergedDescriptions = signal.ValueDescriptions
+                .Where(description => !replacementRawValues.Contains(description.RawValue))
+                .Concat(descriptions)
+                .OrderBy(description => description.RawValue)
+                .ToArray();
+            Signals[index] = new CanSignalDefinition(
+                signal.Name,
+                signal.StartBit,
+                signal.Length,
+                signal.ByteOrder,
+                signal.IsSigned,
+                signal.Factor,
+                signal.Offset,
+                signal.Minimum,
+                signal.Maximum,
+                signal.Unit,
+                signal.Receivers,
+                mergedDescriptions);
+            return true;
+        }
 
         public CanMessageDefinition ToDefinition()
         {

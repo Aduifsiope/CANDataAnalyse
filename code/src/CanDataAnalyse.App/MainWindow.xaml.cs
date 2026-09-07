@@ -439,6 +439,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             return;
         }
 
+        var optionsWindow = new ExcelExportWindow
+        {
+            Owner = this
+        };
+        if (optionsWindow.ShowDialog() != true ||
+            optionsWindow.SelectedOptions is null)
+        {
+            return;
+        }
+
         var defaults = ExcelExportFileDefaults.Create(
             _controller.LogPath,
             DateTimeOffset.Now);
@@ -465,7 +475,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         {
             new ExcelDataExporter().Export(
                 dialog.FileName,
-                _controller.GeneratedSources);
+                _controller.GeneratedSources,
+                optionsWindow.SelectedOptions);
             DiagnosticSummaryText.Text =
                 F("Status.ExcelExportedFormat", "Excel 已导出：{0}", dialog.FileName);
         }

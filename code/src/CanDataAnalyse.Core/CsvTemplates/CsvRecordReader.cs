@@ -6,7 +6,21 @@ internal static class CsvRecordReader
 {
     public static IReadOnlyList<string> Parse(string line, char delimiter)
     {
-        var fields = new List<string>();
+        if (TryParse(line, delimiter, out var fields, out var errorMessage))
+        {
+            return fields;
+        }
+
+        throw new FormatException(errorMessage);
+    }
+
+    public static bool TryParse(
+        string line,
+        char delimiter,
+        out IReadOnlyList<string> fields,
+        out string? errorMessage)
+    {
+        var parsedFields = new List<string>();
         var field = new StringBuilder();
         var insideQuotes = false;
 
@@ -30,7 +44,7 @@ internal static class CsvRecordReader
 
             if (character == delimiter && !insideQuotes)
             {
-                fields.Add(field.ToString());
+                parsedFields.Add(field.ToString());
                 field.Clear();
                 continue;
             }
@@ -40,10 +54,14 @@ internal static class CsvRecordReader
 
         if (insideQuotes)
         {
-            throw new FormatException("CSV 行包含未闭合的引号。");
+            fields = Array.Empty<string>();
+            errorMessage = "CSV 行包含未闭合的引号。";
+            return false;
         }
 
-        fields.Add(field.ToString());
-        return fields;
+        parsedFields.Add(field.ToString());
+        fields = parsedFields;
+        errorMessage = null;
+        return true;
     }
 }

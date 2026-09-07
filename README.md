@@ -4,6 +4,16 @@ CANDataAnalyse is a Windows desktop tool for offline CAN log analysis. It loads 
 
 The project is built with .NET 8, WPF, NUnit, and ScottPlot 5.
 
+## Current Milestone
+
+M20: Excel per-second summaries and analysis reliability (2026-09-07).
+This version adds a three-second previous-value limit for per-second Excel
+exports, preserves full chart samples with visibility-only markers, improves DBC
+and CSV handling, and hardens aligned Y-axis ticks and Excel file replacement.
+See [M20 scope and verification](docs/superpowers/plans/2026-09-07-milestone-20-analysis-reliability.md).
+The scoped code review has passed; live following is excluded from this
+acceptance, and million-point WPF interaction performance remains to be verified.
+
 ## Highlights
 
 - Load DBC files and browse messages/signals in a searchable tree.
@@ -138,4 +148,3 @@ The project is suitable for engineering experimentation and internal analysis wo
 - CSV compatibility is handled through templates rather than hard-coded formats.
 - Large-file work is designed around streaming parsers and bounded UI rendering paths.
 - Real-time follow mode is intended for growing log files, not direct CAN hardware capture.
-
