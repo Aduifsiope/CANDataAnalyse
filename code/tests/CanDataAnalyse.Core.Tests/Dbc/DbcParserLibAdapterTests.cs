@@ -18,7 +18,10 @@ public sealed class DbcParserLibAdapterTests
         Assert.That(message.Id, Is.EqualTo(577));
         Assert.That(message.Dlc, Is.EqualTo(7));
         Assert.That(message.Signals.Select(x => x.Name), Does.Contain("Volt"));
-        Assert.That(message.Signals.Select(x => x.Name), Does.Contain("current"));
+        Assert.That(message.Signals.Select(x => x.Name), Does.Not.Contain("current"));
+        Assert.That(result.Diagnostics, Has.Some.Matches<DbcParseDiagnostic>(diagnostic =>
+            diagnostic.Code == "DBC_SIGNAL_OUT_OF_RANGE" &&
+            diagnostic.LineNumber == 76));
     }
 
     [Test]
@@ -31,9 +34,9 @@ public sealed class DbcParserLibAdapterTests
         var signal = result.Database.Messages
             .Single(x => x.Name == "CMOPATIBLE_2")
             .Signals
-            .Single(x => x.Name == "current");
+            .Single(x => x.Name == "max_Allow_Chg");
 
-        Assert.That(signal.StartBit, Is.EqualTo(48));
+        Assert.That(signal.StartBit, Is.EqualTo(16));
         Assert.That(signal.Length, Is.EqualTo(16));
         Assert.That(signal.ByteOrder, Is.EqualTo(SignalByteOrder.Intel));
         Assert.That(signal.IsSigned, Is.True);
@@ -125,6 +128,139 @@ public sealed class DbcParserLibAdapterTests
                 x.Code == "DBC_MULTIPLEXED_SIGNAL"), Is.True);
             Assert.That(result.Database.Messages.Single().Signals, Is.Empty,
                 "Unsupported multiplexed signals must not be decoded as ordinary signals.");
+        });
+    }
+
+    [Test]
+    public void ParseFileResolvesExplicitInferredAndCompatibleCanProtocols()
+    {
+        var filePath = WriteDbc(
+            "can-fd-protocols.dbc",
+            """
+            BO_ 2147483939 ExplicitFd: 64 ECU
+             SG_ Tail : 504|8@1+ (1,0) [0|255] "" ECU
+            BO_ 292 InferredFd: 12 ECU
+             SG_ Value : 0|8@1+ (1,0) [0|255] "" ECU
+            BO_ 293 Compatible: 8 ECU
+             SG_ Value : 0|8@1+ (1,0) [0|255] "" ECU
+            BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","StandardCAN_FD","ExtendedCAN_FD";
+            BA_ "VFrameFormat" BO_ 2147483939 3;
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+        var explicitFd = result.Database.Messages.Single(message => message.Name == "ExplicitFd");
+        var inferredFd = result.Database.Messages.Single(message => message.Name == "InferredFd");
+        var compatible = result.Database.Messages.Single(message => message.Name == "Compatible");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(explicitFd.Id, Is.EqualTo(0x123));
+            Assert.That(explicitFd.Format, Is.EqualTo(CanFrameFormat.Extended));
+            Assert.That(explicitFd.ProtocolRule.RequiredProtocol, Is.EqualTo(CanProtocolType.CanFd));
+            Assert.That(explicitFd.ProtocolRule.Source, Is.EqualTo(CanMessageProtocolRuleSource.VFrameFormatAssignment));
+            Assert.That(inferredFd.ProtocolRule.RequiredProtocol, Is.EqualTo(CanProtocolType.CanFd));
+            Assert.That(inferredFd.ProtocolRule.Source, Is.EqualTo(CanMessageProtocolRuleSource.PayloadLengthInference));
+            Assert.That(compatible.ProtocolRule.RequiredProtocol, Is.Null);
+            Assert.That(compatible.ProtocolRule.Source, Is.EqualTo(CanMessageProtocolRuleSource.UnspecifiedCompatibility));
+        });
+    }
+
+    [Test]
+    public void ParseFileAppliesVFrameFormatDefaultWhenMessageHasNoAssignment()
+    {
+        var filePath = WriteDbc(
+            "can-protocol-default.dbc",
+            """
+            BO_ 291 ClassicByDefault: 8 ECU
+             SG_ Value : 0|8@1+ (1,0) [0|255] "" ECU
+            BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","StandardCAN_FD","ExtendedCAN_FD";
+            BA_DEF_DEF_ "VFrameFormat" "StandardCAN";
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+        var message = result.Database.Messages.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(message.ProtocolRule.RequiredProtocol, Is.EqualTo(CanProtocolType.ClassicCan));
+            Assert.That(message.ProtocolRule.Source, Is.EqualTo(CanMessageProtocolRuleSource.VFrameFormatDefault));
+        });
+    }
+
+    [Test]
+    public void ParseFileRejectsSignalsOutsideDeclaredMessagePayload()
+    {
+        var filePath = WriteDbc(
+            "signal-outside-payload.dbc",
+            """
+            BO_ 256 ShortMessage: 8 ECU
+             SG_ InvalidTail : 504|8@1+ (1,0) [0|255] "" ECU
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Database.Messages.Single().Signals, Is.Empty);
+            Assert.That(result.Diagnostics, Has.Some.Matches<DbcParseDiagnostic>(diagnostic =>
+                diagnostic.Severity == DbcDiagnosticSeverity.Warning &&
+                diagnostic.Code == "DBC_SIGNAL_OUT_OF_RANGE" &&
+                diagnostic.LineNumber == 2));
+        });
+    }
+
+    [TestCase(false, 0, 65, "1")]
+    [TestCase(false, 7, 65, "0")]
+    [TestCase(true, 0, 0, "1")]
+    [TestCase(true, 0, 65, "1")]
+    public void ParseFileRejectsSignalsOutsideSupportedBitLength(
+        bool independentContainer,
+        int startBit,
+        int length,
+        string byteOrder)
+    {
+        var messageDeclaration = independentContainer
+            ? "BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX"
+            : "BO_ 256 Message: 64 ECU";
+        var filePath = WriteDbc(
+            $"unsupported-signal-length-{independentContainer}-{byteOrder}-{length}.dbc",
+            $"""
+            {messageDeclaration}
+             SG_ InvalidLength : {startBit}|{length}@{byteOrder}+ (1,0) [0|1] "" ECU
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Database.Messages.Single().Signals, Is.Empty);
+            Assert.That(result.Diagnostics, Has.Some.Matches<DbcParseDiagnostic>(diagnostic =>
+                diagnostic.Severity == DbcDiagnosticSeverity.Warning &&
+                diagnostic.Code == "DBC_SIGNAL_LENGTH_UNSUPPORTED" &&
+                diagnostic.LineNumber == 2));
+        });
+    }
+
+    [Test]
+    public void ParseFileRejectsNegativeVFrameFormatAssignmentIndex()
+    {
+        var filePath = WriteDbc(
+            "negative-vframe-format.dbc",
+            """
+            BO_ 256 Message: 8 ECU
+             SG_ Value : 0|8@1+ (1,0) [0|255] "" ECU
+            BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","StandardCAN_FD","ExtendedCAN_FD";
+            BA_ "VFrameFormat" BO_ 256 -1;
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Database.Messages, Is.Empty);
+            Assert.That(result.Diagnostics, Has.Some.Matches<DbcParseDiagnostic>(diagnostic =>
+                diagnostic.Code == "DBC_VFRAMEFORMAT_INVALID" &&
+                diagnostic.LineNumber == 4));
         });
     }
 

@@ -12,6 +12,81 @@ public sealed class ChartSampleIntegrationTests
     private static readonly double[] ExpectedTimes = { 0, 0.5, 1, 4, 5 };
 
     [Test]
+    public async Task MixedClassicAndCanFdLogProducesUnifiedChartSeriesAndProtocolDiagnostics()
+    {
+        var testDirectory = Path.Combine(
+            Path.GetTempPath(),
+            $"can-data-analyse-m21a-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(testDirectory);
+        try
+        {
+            var dbcPath = Path.Combine(testDirectory, "mixed.dbc");
+            var ascPath = Path.Combine(testDirectory, "mixed.asc");
+            await File.WriteAllTextAsync(
+                dbcPath,
+                """
+                BO_ 256 ClassicMessage: 8 ECU
+                 SG_ ClassicValue : 0|8@1+ (1,0) [0|255] "" ECU
+                BO_ 257 CanFdMessage: 12 ECU
+                 SG_ CanFdValue : 64|8@1+ (1,0) [0|255] "" ECU
+                BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","StandardCAN_FD","ExtendedCAN_FD";
+                BA_ "VFrameFormat" BO_ 256 0;
+                BA_ "VFrameFormat" BO_ 257 2;
+                """);
+            await File.WriteAllTextAsync(
+                ascPath,
+                """
+                base hex  timestamps absolute
+                0.000000 1 100 Rx d 8 0A 00 00 00 00 00 00 00
+                0.500000 CANFD 1 Rx 101 1 0 9 12 00 00 00 00 00 00 00 00 2A 00 00 00
+                0.750000 1 101 Rx d 8 FF 00 00 00 00 00 00 00
+                """);
+
+            var dbc = new DbcParserLibAdapter().ParseFile(dbcPath);
+            var selected = dbc.Database.Messages.Select(message =>
+            {
+                var signal = message.Signals.Single();
+                return new SelectedSignal(
+                    message.Id,
+                    message.Format,
+                    message.Name,
+                    signal.Name,
+                    signal.Unit,
+                    "#1f77b4",
+                    true);
+            }).ToArray();
+
+            var result = await new ChartLogSeriesLoader().LoadAsync(
+                dbc.Database,
+                new LogParseRequest(ascPath),
+                selected);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(dbc.Diagnostics.Any(diagnostic =>
+                    diagnostic.Severity == DbcDiagnosticSeverity.Error), Is.False);
+                Assert.That(result.ParseSummary.ClassicDataFrames, Is.EqualTo(2));
+                Assert.That(result.ParseSummary.CanFdDataFrames, Is.EqualTo(1));
+                Assert.That(result.ParseSummary.CanFdBitRateSwitchFrames, Is.EqualTo(1));
+                Assert.That(result.DecodingSummary.ProtocolMismatchFrameCount, Is.EqualTo(1));
+                Assert.That(result.DecodingSummary.UnknownFrameCount, Is.EqualTo(0));
+                Assert.That(
+                    result.Sources.Single(source =>
+                        source.Series.Signal.SignalName == "ClassicValue").Series.Values,
+                    Is.EqualTo(new[] { 10d }));
+                Assert.That(
+                    result.Sources.Single(source =>
+                        source.Series.Signal.SignalName == "CanFdValue").Series.Values,
+                    Is.EqualTo(new[] { 42d }));
+            });
+        }
+        finally
+        {
+            Directory.Delete(testDirectory, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task AscAndCsvSamplesProduceExpectedChartSeries()
     {
         var sampleDirectory = FindRepositoryDirectory("assets", "chart-samples");

@@ -71,7 +71,7 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
             return IncrementalLogLineParseResult.IgnoredLine;
         }
 
-        Span<Range> tokenRanges = stackalloc Range[32];
+        Span<Range> tokenRanges = stackalloc Range[128];
         var tokenCount = SplitWhitespace(
             trimmed,
             tokenRanges,
@@ -88,12 +88,10 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
         var resolvedEventTimestamp = hasTimestamp
             ? ResolveEventTimestamp(timestamp)
             : 0;
-
-        if (trimmed.Contains(" CANFD ", StringComparison.OrdinalIgnoreCase))
-        {
-            _accumulator.CountIgnoredLine();
-            return IncrementalLogLineParseResult.IgnoredLine;
-        }
+        var isCanFdLine = tokenCount > 1 &&
+            GetToken(trimmed, tokenRanges, 1).Equals(
+                "CANFD",
+                StringComparison.OrdinalIgnoreCase);
 
         if (containsErrorFrame)
         {
@@ -105,6 +103,13 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
         {
             _accumulator.CountIgnoredLine();
             return IncrementalLogLineParseResult.IgnoredLine;
+        }
+
+        if (isCanFdLine &&
+            (!hasTimestamp || tokenCount < 9 || tokenCount > tokenRanges.Length))
+        {
+            _accumulator.CountErrorLine();
+            return IncrementalLogLineParseResult.ErrorLine;
         }
 
         if (tokenCount < 5)
@@ -129,6 +134,21 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
 
             _accumulator.CountIgnoredLine();
             return IncrementalLogLineParseResult.IgnoredLine;
+        }
+
+        if (tokenCount > tokenRanges.Length)
+        {
+            _accumulator.CountErrorLine();
+            return IncrementalLogLineParseResult.ErrorLine;
+        }
+
+        if (isCanFdLine)
+        {
+            return ParseCanFdDataLine(
+                trimmed,
+                tokenRanges,
+                tokenCount,
+                resolvedEventTimestamp);
         }
 
         try
@@ -241,7 +261,13 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
             }
 
             return IncrementalLogLineParseResult.DataFrame(
-                CanFrame.CreateDataFrame(outputTimestamp, id, format, data));
+                CanFrame.CreateClassicDataFrame(
+                    outputTimestamp,
+                    id,
+                    format,
+                    data,
+                    channel,
+                    ParseDirection(GetToken(trimmed, tokenRanges, 3))));
         }
         catch (FormatException)
         {
@@ -249,6 +275,247 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
             return IncrementalLogLineParseResult.ErrorLine;
         }
     }
+
+    private IncrementalLogLineParseResult ParseCanFdDataLine(
+        ReadOnlySpan<char> line,
+        ReadOnlySpan<Range> tokenRanges,
+        int tokenCount,
+        double resolvedEventTimestamp)
+    {
+        try
+        {
+            if (tokenCount < 9 ||
+                !int.TryParse(
+                    GetToken(line, tokenRanges, 2),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var channel) ||
+                channel < 1)
+            {
+                return CountErrorLine();
+            }
+
+            int idIndex;
+            int directionIndex;
+            int attributeIndex;
+            if (IsDirection(GetToken(line, tokenRanges, 3)))
+            {
+                directionIndex = 3;
+                idIndex = 4;
+                attributeIndex = 5;
+                if (!IsBinaryFlag(GetToken(line, tokenRanges, attributeIndex)))
+                {
+                    attributeIndex++;
+                }
+            }
+            else if (tokenCount > 4 && IsDirection(GetToken(line, tokenRanges, 4)))
+            {
+                idIndex = 3;
+                directionIndex = 4;
+                attributeIndex = 5;
+            }
+            else
+            {
+                return CountErrorLine();
+            }
+
+            if (attributeIndex + 3 >= tokenCount ||
+                !TryParseBinaryFlag(
+                    GetToken(line, tokenRanges, attributeIndex),
+                    out var bitRateSwitch) ||
+                !TryParseBinaryFlag(
+                    GetToken(line, tokenRanges, attributeIndex + 1),
+                    out var errorStateIndicator))
+            {
+                return CountErrorLine();
+            }
+
+            var dlcIndex = attributeIndex + 2;
+            if (GetToken(line, tokenRanges, dlcIndex).Equals(
+                    "d",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                dlcIndex++;
+            }
+
+            if (dlcIndex + 1 >= tokenCount ||
+                !TryParseCanFdDlcCode(
+                    GetToken(line, tokenRanges, dlcIndex),
+                    out var dlcCode) ||
+                !int.TryParse(
+                    GetToken(line, tokenRanges, dlcIndex + 1),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var dataLength) ||
+                !CanDataLengthCode.TryGetDataLength(dlcCode, out var expectedLength) ||
+                dataLength != expectedLength)
+            {
+                return CountErrorLine();
+            }
+
+            var dataStart = dlcIndex + 2;
+            var dataEnd = dataStart + dataLength;
+            if (dataEnd > tokenCount ||
+                !IsValidCanFdTimingTail(
+                    line,
+                    tokenRanges,
+                    dataEnd,
+                    tokenCount))
+            {
+                return CountErrorLine();
+            }
+
+            var data = _emitFrames ? new byte[dataLength] : null;
+            for (var index = 0; index < dataLength; index++)
+            {
+                var token = GetToken(line, tokenRanges, dataStart + index);
+                if ((_numberBase == AscNumberBase.Hexadecimal && token.Length != 2) ||
+                    !TryParseByte(token, out var value))
+                {
+                    return CountErrorLine();
+                }
+
+                if (data is not null)
+                {
+                    data[index] = value;
+                }
+            }
+
+            var id = ParseId(
+                GetToken(line, tokenRanges, idIndex),
+                out var format,
+                out var inferred);
+            if (inferred)
+            {
+                _accumulator.CountInferredFrameFormat();
+            }
+
+            LastParsedDataTimestampSeconds = resolvedEventTimestamp;
+            var outputTimestamp = _accumulator.AddDataFrame(
+                resolvedEventTimestamp,
+                preserveAbsolute: _timestampResolver is not null,
+                protocol: CanProtocolType.CanFd,
+                bitRateSwitch,
+                errorStateIndicator);
+            if (data is null)
+            {
+                return IncrementalLogLineParseResult.DataFrameWithoutPayload;
+            }
+
+            return IncrementalLogLineParseResult.DataFrame(
+                CanFrame.CreateCanFdDataFrame(
+                    outputTimestamp,
+                    id,
+                    format,
+                    dlcCode,
+                    data,
+                    channel,
+                    ParseDirection(GetToken(line, tokenRanges, directionIndex)),
+                    bitRateSwitch,
+                    errorStateIndicator));
+        }
+        catch (FormatException)
+        {
+            return CountErrorLine();
+        }
+    }
+
+    private IncrementalLogLineParseResult CountErrorLine()
+    {
+        _accumulator.CountErrorLine();
+        return IncrementalLogLineParseResult.ErrorLine;
+    }
+
+    private static bool TryParseCanFdDlcCode(
+        ReadOnlySpan<char> value,
+        out int dlcCode)
+    {
+        var style = value.IndexOfAny("ABCDEFabcdef") >= 0
+            ? NumberStyles.AllowHexSpecifier
+            : NumberStyles.Integer;
+        return int.TryParse(
+                value,
+                style,
+                CultureInfo.InvariantCulture,
+                out dlcCode) &&
+            dlcCode is >= 0 and <= 15;
+    }
+
+    private static bool IsValidCanFdTimingTail(
+        ReadOnlySpan<char> line,
+        ReadOnlySpan<Range> tokenRanges,
+        int startIndex,
+        int tokenCount)
+    {
+        var tailLength = tokenCount - startIndex;
+        if (tailLength == 0)
+        {
+            return true;
+        }
+
+        if (tailLength is not 7 and not 8 ||
+            !IsUnsignedDecimalToken(GetToken(line, tokenRanges, startIndex)) ||
+            !IsUnsignedDecimalToken(GetToken(line, tokenRanges, startIndex + 1)))
+        {
+            return false;
+        }
+
+        for (var index = startIndex + 2; index < tokenCount; index++)
+        {
+            if (!IsUnsignedHexToken(GetToken(line, tokenRanges, index)))
+            {
+                return false;
+            }
+        }
+
+        for (var index = tokenCount - 4; index < tokenCount; index++)
+        {
+            var timingToken = GetToken(line, tokenRanges, index);
+            if (timingToken.Length != 8 && !timingToken.Equals("0", StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsUnsignedDecimalToken(ReadOnlySpan<char> value) =>
+        ulong.TryParse(
+            value,
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out _);
+
+    private static bool IsUnsignedHexToken(ReadOnlySpan<char> value) =>
+        value.Length is > 0 and <= 16 &&
+        ulong.TryParse(
+            value,
+            NumberStyles.AllowHexSpecifier,
+            CultureInfo.InvariantCulture,
+            out _);
+
+    private static bool IsBinaryFlag(ReadOnlySpan<char> value) =>
+        value.Length == 1 && (value[0] == '0' || value[0] == '1');
+
+    private static bool TryParseBinaryFlag(
+        ReadOnlySpan<char> value,
+        out bool result)
+    {
+        if (!IsBinaryFlag(value))
+        {
+            result = false;
+            return false;
+        }
+
+        result = value[0] == '1';
+        return true;
+    }
+
+    private static CanFrameDirection ParseDirection(ReadOnlySpan<char> value) =>
+        value.Equals("Rx", StringComparison.OrdinalIgnoreCase)
+            ? CanFrameDirection.Receive
+            : CanFrameDirection.Transmit;
 
     private static bool LooksLikeFrame(
         ReadOnlySpan<char> line,

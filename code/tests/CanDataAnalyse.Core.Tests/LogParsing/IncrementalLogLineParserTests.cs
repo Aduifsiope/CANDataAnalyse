@@ -43,6 +43,109 @@ public sealed class IncrementalLogLineParserTests
             Assert.That(summary.ErrorFrames, Is.EqualTo(1));
             Assert.That(summary.ErrorLines, Is.EqualTo(1));
             Assert.That(summary.IgnoredLines, Is.EqualTo(1));
+            Assert.That(summary.ClassicDataFrames, Is.EqualTo(2));
+            Assert.That(summary.CanFdDataFrames, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void Asc_incremental_parser_reads_vector_can_fd_layouts_and_attributes()
+    {
+        var parser = new AscIncrementalLogLineParser();
+
+        var vector = parser.ParseLine(
+            "0.100000 CANFD 2 Rx 18DAF110x Frame_Name 1 0 f 64 " +
+            string.Join(' ', Enumerable.Range(0, 64).Select(value => value.ToString("X2"))));
+        var alternate = parser.ParseLine(
+            "0.200000 CANFD 4 5140x Tx 0 1 d 9 12 00 01 02 03 04 05 06 07 08 09 0A 0B");
+        var summary = parser.BuildSummary(LogParseStatus.Completed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vector.Kind, Is.EqualTo(IncrementalLogLineParseKind.DataFrame));
+            Assert.That(vector.Frame!.Protocol, Is.EqualTo(CanProtocolType.CanFd));
+            Assert.That(vector.Frame.Format, Is.EqualTo(CanFrameFormat.Extended));
+            Assert.That(vector.Frame.Channel, Is.EqualTo(2));
+            Assert.That(vector.Frame.Direction, Is.EqualTo(CanFrameDirection.Receive));
+            Assert.That(vector.Frame.DlcCode, Is.EqualTo(15));
+            Assert.That(vector.Frame.DataLength, Is.EqualTo(64));
+            Assert.That(vector.Frame.BitRateSwitch, Is.True);
+            Assert.That(vector.Frame.ErrorStateIndicator, Is.False);
+
+            Assert.That(alternate.Frame!.Id, Is.EqualTo(0x5140));
+            Assert.That(alternate.Frame.Direction, Is.EqualTo(CanFrameDirection.Transmit));
+            Assert.That(alternate.Frame.DlcCode, Is.EqualTo(9));
+            Assert.That(alternate.Frame.DataLength, Is.EqualTo(12));
+            Assert.That(alternate.Frame.BitRateSwitch, Is.False);
+            Assert.That(alternate.Frame.ErrorStateIndicator, Is.True);
+
+            Assert.That(summary.DataFrames, Is.EqualTo(2));
+            Assert.That(summary.ClassicDataFrames, Is.EqualTo(0));
+            Assert.That(summary.CanFdDataFrames, Is.EqualTo(2));
+            Assert.That(summary.CanFdBitRateSwitchFrames, Is.EqualTo(1));
+            Assert.That(summary.CanFdErrorStateIndicatorFrames, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Invalid_can_fd_row_does_not_discard_adjacent_valid_frames()
+    {
+        var parser = new AscIncrementalLogLineParser();
+
+        var classic = parser.ParseLine("0.100000 1 123 Rx d 1 11");
+        var invalidFd = parser.ParseLine(
+            "0.200000 CANFD 1 Rx 456 1 0 9 8 00 01 02 03 04 05 06 07");
+        var validFd = parser.ParseLine(
+            "0.300000 CANFD 1 Rx 456 1 0 9 12 00 01 02 03 04 05 06 07 08 09 0A 0B");
+        var summary = parser.BuildSummary(LogParseStatus.Completed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(classic.Kind, Is.EqualTo(IncrementalLogLineParseKind.DataFrame));
+            Assert.That(invalidFd.Kind, Is.EqualTo(IncrementalLogLineParseKind.ErrorLine));
+            Assert.That(validFd.Kind, Is.EqualTo(IncrementalLogLineParseKind.DataFrame));
+            Assert.That(summary.ClassicDataFrames, Is.EqualTo(1));
+            Assert.That(summary.CanFdDataFrames, Is.EqualTo(1));
+            Assert.That(summary.ErrorLines, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Can_fd_payload_like_extra_tokens_are_not_accepted_as_timing_tail()
+    {
+        var parser = new AscIncrementalLogLineParser();
+
+        var result = parser.ParseLine(
+            "0.100000 CANFD 1 Rx 123 1 0 8 8 " +
+            "00 01 02 03 04 05 06 07 " +
+            "08 09 0A 0B 0C 0D 0E");
+        var summary = parser.BuildSummary(LogParseStatus.Completed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Kind, Is.EqualTo(IncrementalLogLineParseKind.ErrorLine));
+            Assert.That(summary.DataFrames, Is.EqualTo(0));
+            Assert.That(summary.ErrorLines, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Structured_seven_field_timing_tail_is_valid_for_short_can_fd_frames()
+    {
+        var parser = new AscIncrementalLogLineParser();
+
+        var result = parser.ParseLine(
+            "0.100000 CANFD 1 Rx 123 1 0 8 8 " +
+            "00 01 02 03 04 05 06 07 " +
+            "120 64 1000 00000000 00000000 00000000 00000000");
+        var summary = parser.BuildSummary(LogParseStatus.Completed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Kind, Is.EqualTo(IncrementalLogLineParseKind.DataFrame));
+            Assert.That(result.Frame!.DataLength, Is.EqualTo(8));
+            Assert.That(summary.CanFdDataFrames, Is.EqualTo(1));
+            Assert.That(summary.ErrorLines, Is.EqualTo(0));
         });
     }
 

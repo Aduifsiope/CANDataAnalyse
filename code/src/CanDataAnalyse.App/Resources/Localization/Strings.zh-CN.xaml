@@ -57,7 +57,8 @@
     <system:String x:Key="Main.Status.FileFormat">DBC: {0}    日志: {1}    模板: {2}</system:String>
     <system:String x:Key="SignalPanel.SelectedFormat">已选 {0}</system:String>
     <system:String x:Key="Progress.DetailFormat">{0:F1}%    {1:N0} 行    {2} / {3}</system:String>
-    <system:String x:Key="Generation.SummaryFormat">数据帧 {0:N0}    错误行 {1:N0}    跳过 {2:N0}    远程帧 {3:N0}    错误帧 {4:N0}    时间警告 {5:N0}    未知 ID {6:N0}    解码失败 {7:N0}    未出现信号 {8:N0}</system:String>
+    <system:String x:Key="Generation.SummaryFormat">Classic {0:N0}    CAN FD {1:N0}    错误行 {2:N0}    协议不匹配 {3:N0}    兼容匹配 {4:N0}    跳过 {5:N0}    远程帧 {6:N0}    错误帧 {7:N0}    时间警告 {8:N0}    未知 ID {9:N0}    解码失败 {10:N0}    未出现信号 {11:N0}</system:String>
+    <system:String x:Key="Generation.CanFdDetailsFormat">CAN FD：{0:N0}&#x0A;BRS：{1:N0}&#x0A;ESI：{2:N0}</system:String>
     <system:String x:Key="CsvMatch.NotValidated">CSV 模板匹配：未验证</system:String>
     <system:String x:Key="CsvMatch.Validating">CSV 模板匹配：验证中...</system:String>
     <system:String x:Key="CsvMatch.ValidatingProgress">CSV 模板匹配：验证中... 0 / 1,000 行</system:String>

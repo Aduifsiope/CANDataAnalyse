@@ -63,7 +63,7 @@ public sealed class SignalDecodingIntegrationTests
             Select(database, 0x201, "SOC"),
             Select(database, 0x201, "PackVoltage"),
             Select(database, 0x241, "Volt"),
-            Select(database, 0x241, "current"),
+            Select(database, 0x241, "max_Allow_Chg"),
             new SelectedSignal(
                 0x201,
                 CanFrameFormat.Standard,

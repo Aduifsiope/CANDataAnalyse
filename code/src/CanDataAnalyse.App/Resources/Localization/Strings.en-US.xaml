@@ -57,7 +57,8 @@
     <system:String x:Key="Main.Status.FileFormat">DBC: {0}    Log: {1}    Template: {2}</system:String>
     <system:String x:Key="SignalPanel.SelectedFormat">Selected {0}</system:String>
     <system:String x:Key="Progress.DetailFormat">{0:F1}%    {1:N0} lines    {2} / {3}</system:String>
-    <system:String x:Key="Generation.SummaryFormat">Data frames {0:N0}    Error lines {1:N0}    Skipped {2:N0}    Remote frames {3:N0}    Error frames {4:N0}    Time warnings {5:N0}    Unknown IDs {6:N0}    Decode failures {7:N0}    Missing signals {8:N0}</system:String>
+    <system:String x:Key="Generation.SummaryFormat">Classic {0:N0}    CAN FD {1:N0}    Error lines {2:N0}    Protocol mismatches {3:N0}    Compatible matches {4:N0}    Skipped {5:N0}    Remote frames {6:N0}    Error frames {7:N0}    Time warnings {8:N0}    Unknown IDs {9:N0}    Decode failures {10:N0}    Missing signals {11:N0}</system:String>
+    <system:String x:Key="Generation.CanFdDetailsFormat">CAN FD: {0:N0}&#x0A;BRS: {1:N0}&#x0A;ESI: {2:N0}</system:String>
     <system:String x:Key="CsvMatch.NotValidated">CSV template match: Not validated</system:String>
     <system:String x:Key="CsvMatch.Validating">CSV template match: Validating...</system:String>
     <system:String x:Key="CsvMatch.ValidatingProgress">CSV template match: Validating... 0 / 1,000 lines</system:String>

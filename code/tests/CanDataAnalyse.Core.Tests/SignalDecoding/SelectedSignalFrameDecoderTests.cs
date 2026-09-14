@@ -112,6 +112,63 @@ public sealed class SelectedSignalFrameDecoderTests
     }
 
     [Test]
+    public void ExplicitProtocolMismatchIsDiagnosedWithoutDecodingOrMarkingMessageObserved()
+    {
+        var signal = Signal("Value", 0, 8);
+        var message = Message(
+            0x100,
+            CanFrameFormat.Standard,
+            new CanMessageProtocolRule(
+                CanProtocolType.ClassicCan,
+                CanMessageProtocolRuleSource.VFrameFormatAssignment),
+            signal);
+        var selected = Selected(0x100, CanFrameFormat.Standard, "Status", "Value");
+        var decoder = new SelectedSignalFrameDecoder(Database(message), new[] { selected });
+
+        decoder.ProcessFrame(CanFrame.CreateCanFdDataFrame(
+            0,
+            0x100,
+            CanFrameFormat.Standard,
+            1,
+            new byte[] { 42 }));
+        var result = decoder.BuildResult();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Series.Single().Values, Is.Empty);
+            Assert.That(result.Summary.ProtocolMismatchFrameCount, Is.EqualTo(1));
+            Assert.That(result.Summary.UnknownFrameCount, Is.EqualTo(0));
+            Assert.That(result.Summary.ObservedMessages, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void UnspecifiedShortMessageCompatiblyDecodesClassicAndCanFdFrames()
+    {
+        var signal = Signal("Value", 0, 8);
+        var selected = Selected(0x100, CanFrameFormat.Standard, "Status", "Value");
+        var decoder = new SelectedSignalFrameDecoder(
+            Database(Message(0x100, CanFrameFormat.Standard, signal)),
+            new[] { selected });
+
+        decoder.ProcessFrame(Frame(0, 0x100, CanFrameFormat.Standard, 1));
+        decoder.ProcessFrame(CanFrame.CreateCanFdDataFrame(
+            1,
+            0x100,
+            CanFrameFormat.Standard,
+            1,
+            new byte[] { 2 }));
+        var result = decoder.BuildResult();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Series.Single().Values, Is.EqualTo(new[] { 1d, 2d }));
+            Assert.That(result.Summary.CompatibleProtocolMatchCount, Is.EqualTo(2));
+            Assert.That(result.Summary.ProtocolMismatchFrameCount, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
     public void CountsDecodeFailuresAndMarksZeroPointSignalsMissing()
     {
         var shortPayloadSignal = Signal("NeedsSecondByte", 8, 8);
@@ -237,6 +294,20 @@ public sealed class SelectedSignalFrameDecoderTests
         CanFrameFormat format,
         params CanSignalDefinition[] signals) =>
         new(id, format, format == CanFrameFormat.Standard ? "Status" : "ExtendedMessage", 8, "ECU", signals);
+
+    private static CanMessageDefinition Message(
+        uint id,
+        CanFrameFormat format,
+        CanMessageProtocolRule protocolRule,
+        params CanSignalDefinition[] signals) =>
+        new(
+            id,
+            format,
+            format == CanFrameFormat.Standard ? "Status" : "ExtendedMessage",
+            8,
+            "ECU",
+            signals,
+            protocolRule);
 
     private static CanDatabase Database(params CanMessageDefinition[] messages) => new(messages);
 

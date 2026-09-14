@@ -1,3 +1,5 @@
+using CanDataAnalyse.Core.Domain;
+
 namespace CanDataAnalyse.Core.LogParsing;
 
 internal sealed class LogParseAccumulator
@@ -21,6 +23,14 @@ internal sealed class LogParseAccumulator
 
     public long InferredFrameFormats { get; private set; }
 
+    public long ClassicDataFrames { get; private set; }
+
+    public long CanFdDataFrames { get; private set; }
+
+    public long CanFdBitRateSwitchFrames { get; private set; }
+
+    public long CanFdErrorStateIndicatorFrames { get; private set; }
+
     public void CountLine() => TotalLines++;
 
     public void CountErrorLine() => ErrorLines++;
@@ -33,7 +43,12 @@ internal sealed class LogParseAccumulator
 
     public void CountInferredFrameFormat() => InferredFrameFormats++;
 
-    public double AddDataFrame(double timestamp, bool preserveAbsolute = false)
+    public double AddDataFrame(
+        double timestamp,
+        bool preserveAbsolute = false,
+        CanProtocolType protocol = CanProtocolType.ClassicCan,
+        bool bitRateSwitch = false,
+        bool errorStateIndicator = false)
     {
         _firstTimestamp ??= timestamp;
         if (_previousTimestamp is not null && timestamp < _previousTimestamp.Value)
@@ -43,6 +58,24 @@ internal sealed class LogParseAccumulator
 
         _previousTimestamp = timestamp;
         DataFrames++;
+        if (protocol == CanProtocolType.CanFd)
+        {
+            CanFdDataFrames++;
+            if (bitRateSwitch)
+            {
+                CanFdBitRateSwitchFrames++;
+            }
+
+            if (errorStateIndicator)
+            {
+                CanFdErrorStateIndicatorFrames++;
+            }
+        }
+        else
+        {
+            ClassicDataFrames++;
+        }
+
         return preserveAbsolute ? timestamp : timestamp - _firstTimestamp.Value;
     }
 
@@ -63,6 +96,10 @@ internal sealed class LogParseAccumulator
             ErrorFrames,
             TimestampRegressions,
             InferredFrameFormats,
-            isPossiblyOutOfOrder);
+            isPossiblyOutOfOrder,
+            ClassicDataFrames,
+            CanFdDataFrames,
+            CanFdBitRateSwitchFrames,
+            CanFdErrorStateIndicatorFrames);
     }
 }

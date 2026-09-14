@@ -35,6 +35,9 @@ public sealed partial class CustomDbcParser : IDbcParser
         var signalValueDescriptions = new List<SignalValueDescriptions>();
         var diagnostics = new List<DbcParseDiagnostic>();
         var messages = new List<MutableMessage>();
+        IReadOnlyList<string>? vFrameFormatLabels = null;
+        VFrameFormatDefault? vFrameFormatDefault = null;
+        var vFrameFormatAssignments = new List<VFrameFormatAssignment>();
         MutableMessage? currentMessage = null;
 
         for (var index = 0; index < lines.Count; index++)
@@ -43,6 +46,40 @@ public sealed partial class CustomDbcParser : IDbcParser
 
             if (line.Length == 0)
             {
+                continue;
+            }
+
+            var vFrameDefinitionMatch = VFrameFormatDefinitionRegex().Match(line);
+            if (vFrameDefinitionMatch.Success)
+            {
+                vFrameFormatLabels = QuotedLabelRegex()
+                    .Matches(vFrameDefinitionMatch.Groups["body"].Value)
+                    .Select(match => match.Groups["label"].Value)
+                    .ToArray();
+                continue;
+            }
+
+            var vFrameDefaultMatch = VFrameFormatDefaultRegex().Match(line);
+            if (vFrameDefaultMatch.Success)
+            {
+                vFrameFormatDefault = new VFrameFormatDefault(
+                    vFrameDefaultMatch.Groups["label"].Success
+                        ? vFrameDefaultMatch.Groups["label"].Value
+                        : null,
+                    vFrameDefaultMatch.Groups["index"].Success
+                        ? ParseInt(vFrameDefaultMatch.Groups["index"].Value)
+                        : null,
+                    index + 1);
+                continue;
+            }
+
+            var vFrameAssignmentMatch = VFrameFormatAssignmentRegex().Match(line);
+            if (vFrameAssignmentMatch.Success)
+            {
+                vFrameFormatAssignments.Add(new VFrameFormatAssignment(
+                    ParseUnsigned(vFrameAssignmentMatch.Groups["id"].Value),
+                    ParseInt(vFrameAssignmentMatch.Groups["index"].Value),
+                    index + 1));
                 continue;
             }
 
@@ -99,7 +136,29 @@ public sealed partial class CustomDbcParser : IDbcParser
                     continue;
                 }
 
-                currentMessage.Signals.Add(CreateSignal(signalMatch, valueTables));
+                var signal = CreateSignal(signalMatch, valueTables);
+                if (signal.Length is < 1 or > 64)
+                {
+                    diagnostics.Add(new DbcParseDiagnostic(
+                        DbcDiagnosticSeverity.Warning,
+                        "DBC_SIGNAL_LENGTH_UNSUPPORTED",
+                        $"Signal '{signal.Name}' has unsupported length {signal.Length}; expected 1 to 64 bits. The signal was skipped.",
+                        index + 1));
+                    continue;
+                }
+
+                if (!currentMessage.IsIndependentSignalContainer &&
+                    !IsSignalWithinPayload(signal, currentMessage.Dlc))
+                {
+                    diagnostics.Add(new DbcParseDiagnostic(
+                        DbcDiagnosticSeverity.Warning,
+                        "DBC_SIGNAL_OUT_OF_RANGE",
+                        $"Signal '{signal.Name}' does not fit within the {currentMessage.Dlc}-byte payload of message '{currentMessage.Name}'. The signal was skipped.",
+                        index + 1));
+                    continue;
+                }
+
+                currentMessage.Signals.Add(signal);
                 continue;
             }
 
@@ -140,8 +199,147 @@ public sealed partial class CustomDbcParser : IDbcParser
             }
         }
 
-        var database = new CanDatabase(messages.Select(x => x.ToDefinition()));
+        ApplyMessageProtocolRules(
+            messages,
+            vFrameFormatLabels,
+            vFrameFormatDefault,
+            vFrameFormatAssignments,
+            diagnostics);
+
+        var database = new CanDatabase(
+            messages.Where(message => !message.IsExcluded).Select(message => message.ToDefinition()));
         return new DbcParseResult(database, diagnostics);
+    }
+
+    private static void ApplyMessageProtocolRules(
+        IReadOnlyList<MutableMessage> messages,
+        IReadOnlyList<string>? labels,
+        VFrameFormatDefault? defaultValue,
+        IReadOnlyList<VFrameFormatAssignment> assignments,
+        ICollection<DbcParseDiagnostic> diagnostics)
+    {
+        var assignmentsByMessage = assignments
+            .GroupBy(assignment => assignment.RawMessageId)
+            .ToDictionary(group => group.Key, group => group.Last());
+        var knownMessageIds = messages.Select(message => message.Id).ToHashSet();
+        foreach (var assignment in assignments.Where(assignment =>
+                     !knownMessageIds.Contains(assignment.RawMessageId)))
+        {
+            diagnostics.Add(new DbcParseDiagnostic(
+                DbcDiagnosticSeverity.Warning,
+                "DBC_VFRAMEFORMAT_TARGET_NOT_FOUND",
+                $"VFrameFormat assignment references unknown message ID {assignment.RawMessageId}.",
+                assignment.LineNumber));
+        }
+
+        foreach (var message in messages)
+        {
+            if (message.Dlc is < 0 or > 64)
+            {
+                message.IsExcluded = true;
+                diagnostics.Add(new DbcParseDiagnostic(
+                    DbcDiagnosticSeverity.Warning,
+                    "DBC_MESSAGE_LENGTH_UNSUPPORTED",
+                    $"Message '{message.Name}' has unsupported data length {message.Dlc}; expected 0 to 64 bytes.",
+                    null));
+                continue;
+            }
+
+            string? label = null;
+            var source = CanMessageProtocolRuleSource.UnspecifiedCompatibility;
+            var lineNumber = (int?)null;
+            if (assignmentsByMessage.TryGetValue(message.Id, out var assignment))
+            {
+                lineNumber = assignment.LineNumber;
+                source = CanMessageProtocolRuleSource.VFrameFormatAssignment;
+                label = ResolveVFrameFormatLabel(labels, assignment.EnumIndex);
+            }
+            else if (defaultValue is not null)
+            {
+                lineNumber = defaultValue.LineNumber;
+                source = CanMessageProtocolRuleSource.VFrameFormatDefault;
+                label = defaultValue.Label ??
+                    ResolveVFrameFormatLabel(labels, defaultValue.EnumIndex);
+            }
+
+            if (label is null)
+            {
+                if (lineNumber is not null)
+                {
+                    ExcludeForInvalidVFrameFormat(message, lineNumber, diagnostics);
+                    continue;
+                }
+
+                message.ProtocolRule = CanMessageProtocolRule.InferFromPayloadLength(message.Dlc);
+                continue;
+            }
+
+            if (!TryParseVFrameFormat(label, out var protocol, out var declaredFormat) ||
+                declaredFormat != message.GetFrameFormat() ||
+                (protocol == CanProtocolType.ClassicCan && message.Dlc > 8))
+            {
+                ExcludeForInvalidVFrameFormat(message, lineNumber, diagnostics);
+                continue;
+            }
+
+            message.ProtocolRule = new CanMessageProtocolRule(protocol, source);
+        }
+    }
+
+    private static string? ResolveVFrameFormatLabel(
+        IReadOnlyList<string>? labels,
+        int? enumIndex)
+    {
+        if (labels is null || enumIndex is null ||
+            enumIndex.Value < 0 || enumIndex.Value >= labels.Count)
+        {
+            return null;
+        }
+
+        return labels[enumIndex.Value];
+    }
+
+    private static bool TryParseVFrameFormat(
+        string label,
+        out CanProtocolType protocol,
+        out CanFrameFormat format)
+    {
+        switch (label.Trim())
+        {
+            case "StandardCAN":
+                protocol = CanProtocolType.ClassicCan;
+                format = CanFrameFormat.Standard;
+                return true;
+            case "ExtendedCAN":
+                protocol = CanProtocolType.ClassicCan;
+                format = CanFrameFormat.Extended;
+                return true;
+            case "StandardCAN_FD":
+                protocol = CanProtocolType.CanFd;
+                format = CanFrameFormat.Standard;
+                return true;
+            case "ExtendedCAN_FD":
+                protocol = CanProtocolType.CanFd;
+                format = CanFrameFormat.Extended;
+                return true;
+            default:
+                protocol = default;
+                format = default;
+                return false;
+        }
+    }
+
+    private static void ExcludeForInvalidVFrameFormat(
+        MutableMessage message,
+        int? lineNumber,
+        ICollection<DbcParseDiagnostic> diagnostics)
+    {
+        message.IsExcluded = true;
+        diagnostics.Add(new DbcParseDiagnostic(
+            DbcDiagnosticSeverity.Warning,
+            "DBC_VFRAMEFORMAT_INVALID",
+            $"Message '{message.Name}' has an invalid or conflicting VFrameFormat declaration and was skipped.",
+            lineNumber));
     }
 
     private static string[] ReadAllLinesWithFallback(string filePath)
@@ -190,6 +388,38 @@ public sealed partial class CustomDbcParser : IDbcParser
             ValueDescriptions: valueDescriptions);
     }
 
+    private static bool IsSignalWithinPayload(
+        CanSignalDefinition signal,
+        int payloadLengthBytes)
+    {
+        if (payloadLengthBytes is < 0 or > 64 ||
+            signal.StartBit < 0 ||
+            signal.Length is < 1 or > 64)
+        {
+            return false;
+        }
+
+        var payloadBitCount = payloadLengthBytes * 8;
+        if (signal.ByteOrder == SignalByteOrder.Intel)
+        {
+            return (long)signal.StartBit + signal.Length <= payloadBitCount;
+        }
+
+        var sourceBit = signal.StartBit;
+        for (var bit = 0; bit < signal.Length; bit++)
+        {
+            if (sourceBit < 0 || sourceBit >= payloadBitCount)
+            {
+                return false;
+            }
+
+            var sourceBitIndex = sourceBit % 8;
+            sourceBit = sourceBitIndex == 0 ? sourceBit + 15 : sourceBit - 1;
+        }
+
+        return true;
+    }
+
     private static IReadOnlyList<CanValueDescription> ParseValueDescriptions(string body)
     {
         return ValueDescriptionRegex().Matches(body)
@@ -232,10 +462,32 @@ public sealed partial class CustomDbcParser : IDbcParser
     [GeneratedRegex(@"^SG_\s+(?<name>\w+)(?:\s+(?<multiplex>M|m\d+M?|m\d+))?\s*:\s*(?<startBit>\d+)\|(?<length>\d+)@(?<byteOrder>[01])(?<sign>[+-])\s+\((?<factor>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?),(?<offset>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\)\s+\[(?<minimum>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\|(?<maximum>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\]\s+""(?<unit>[^""]*)""\s+(?<receivers>.*)$")]
     private static partial Regex SignalRegex();
 
+    [GeneratedRegex(@"^BA_DEF_\s+BO_\s+""VFrameFormat""\s+ENUM\s+(?<body>.+);$")]
+    private static partial Regex VFrameFormatDefinitionRegex();
+
+    [GeneratedRegex(@"^BA_DEF_DEF_\s+""VFrameFormat""\s+(?:""(?<label>[^""]+)""|(?<index>-?\d+))\s*;$")]
+    private static partial Regex VFrameFormatDefaultRegex();
+
+    [GeneratedRegex(@"^BA_\s+""VFrameFormat""\s+BO_\s+(?<id>\d+)\s+(?<index>-?\d+)\s*;$")]
+    private static partial Regex VFrameFormatAssignmentRegex();
+
+    [GeneratedRegex(@"""(?<label>[^""]*)""")]
+    private static partial Regex QuotedLabelRegex();
+
     private sealed record SignalValueDescriptions(
         uint MessageId,
         string SignalName,
         IReadOnlyList<CanValueDescription> Descriptions,
+        int LineNumber);
+
+    private sealed record VFrameFormatAssignment(
+        uint RawMessageId,
+        int EnumIndex,
+        int LineNumber);
+
+    private sealed record VFrameFormatDefault(
+        string? Label,
+        int? EnumIndex,
         int LineNumber);
 
     private sealed class MutableMessage
@@ -260,6 +512,28 @@ public sealed partial class CustomDbcParser : IDbcParser
         public string Transmitter { get; }
 
         public List<CanSignalDefinition> Signals { get; } = new();
+
+        public CanMessageProtocolRule ProtocolRule { get; set; } = null!;
+
+        public bool IsExcluded { get; set; }
+
+        public bool IsIndependentSignalContainer =>
+            Name == "VECTOR__INDEPENDENT_SIG_MSG";
+
+        public CanFrameFormat GetFrameFormat()
+        {
+            if (IsIndependentSignalContainer)
+            {
+                return CanFrameFormat.Extended;
+            }
+
+            var normalizedId = (Id & ExtendedFrameFlag) != 0
+                ? Id & CanIdMask
+                : Id;
+            return (Id & ExtendedFrameFlag) != 0 || normalizedId > 0x7FF
+                ? CanFrameFormat.Extended
+                : CanFrameFormat.Standard;
+        }
 
         public bool TrySetValueDescriptions(
             string signalName,
@@ -299,7 +573,7 @@ public sealed partial class CustomDbcParser : IDbcParser
 
         public CanMessageDefinition ToDefinition()
         {
-            if (Name == "VECTOR__INDEPENDENT_SIG_MSG")
+            if (IsIndependentSignalContainer)
             {
                 return new CanMessageDefinition(
                     Id,
@@ -312,16 +586,15 @@ public sealed partial class CustomDbcParser : IDbcParser
 
             var isVectorExtended = (Id & ExtendedFrameFlag) != 0;
             var normalizedId = isVectorExtended ? Id & CanIdMask : Id;
-            var format = isVectorExtended || normalizedId > 0x7FF
-                ? CanFrameFormat.Extended
-                : CanFrameFormat.Standard;
+            var format = GetFrameFormat();
             return new CanMessageDefinition(
                 normalizedId,
                 format,
                 Name,
                 Dlc,
                 Transmitter,
-                Signals);
+                Signals,
+                ProtocolRule);
         }
     }
 }

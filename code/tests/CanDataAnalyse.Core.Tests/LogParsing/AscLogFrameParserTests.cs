@@ -7,7 +7,7 @@ namespace CanDataAnalyse.Core.Tests.LogParsing;
 public sealed class AscLogFrameParserTests
 {
     [Test]
-    public async Task ParsesClassicCanFramesAndClassifiesOtherLines()
+    public async Task ParsesClassicAndCanFdFramesAndClassifiesOtherLines()
     {
         var path = WriteTempFile(
             """
@@ -37,12 +37,14 @@ public sealed class AscLogFrameParserTests
             {
                 Assert.That(summary.Status, Is.EqualTo(LogParseStatus.Completed));
                 Assert.That(summary.TotalLines, Is.EqualTo(9));
-                Assert.That(summary.DataFrames, Is.EqualTo(2));
+                Assert.That(summary.DataFrames, Is.EqualTo(3));
                 Assert.That(summary.ErrorLines, Is.EqualTo(1));
-                Assert.That(summary.IgnoredLines, Is.EqualTo(4));
+                Assert.That(summary.IgnoredLines, Is.EqualTo(3));
                 Assert.That(summary.RemoteFrames, Is.EqualTo(1));
                 Assert.That(summary.ErrorFrames, Is.EqualTo(1));
-                Assert.That(frames, Has.Count.EqualTo(2));
+                Assert.That(summary.ClassicDataFrames, Is.EqualTo(2));
+                Assert.That(summary.CanFdDataFrames, Is.EqualTo(1));
+                Assert.That(frames, Has.Count.EqualTo(3));
                 var expectedStart = LogTimestampResolver.ToUnixSeconds(
                     LogTimestampResolver.ToLocalOffset(
                         new DateTime(2025, 8, 18, 17, 37, 40, 100)));
@@ -55,6 +57,9 @@ public sealed class AscLogFrameParserTests
                     Is.EqualTo(0.1).Within(0.000001));
                 Assert.That(frames[1].Id, Is.EqualTo(0x18FF50E5));
                 Assert.That(frames[1].Format, Is.EqualTo(CanFrameFormat.Extended));
+                Assert.That(frames[2].Protocol, Is.EqualTo(CanProtocolType.CanFd));
+                Assert.That(frames[2].DlcCode, Is.EqualTo(8));
+                Assert.That(frames[2].DataLength, Is.EqualTo(8));
             });
         }
         finally

@@ -10,4 +10,8 @@ public sealed record LogParseSummary(
     long ErrorFrames,
     long TimestampRegressions,
     long InferredFrameFormats,
-    bool IsPossiblyOutOfOrder);
+    bool IsPossiblyOutOfOrder,
+    long ClassicDataFrames = 0,
+    long CanFdDataFrames = 0,
+    long CanFdBitRateSwitchFrames = 0,
+    long CanFdErrorStateIndicatorFrames = 0);

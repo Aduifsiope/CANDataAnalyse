@@ -1830,9 +1830,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         var decoding = result.DecodingSummary;
         DiagnosticSummaryText.Text = F(
             "Generation.SummaryFormat",
-            "数据帧 {0:N0}    错误行 {1:N0}    跳过 {2:N0}    远程帧 {3:N0}    错误帧 {4:N0}    时间警告 {5:N0}    未知 ID {6:N0}    解码失败 {7:N0}    未出现信号 {8:N0}",
-            parse.DataFrames,
+            "Classic {0:N0}    CAN FD {1:N0}    错误行 {2:N0}    协议不匹配 {3:N0}    兼容匹配 {4:N0}    跳过 {5:N0}    远程帧 {6:N0}    错误帧 {7:N0}    时间警告 {8:N0}    未知 ID {9:N0}    解码失败 {10:N0}    未出现信号 {11:N0}",
+            parse.ClassicDataFrames,
+            parse.CanFdDataFrames,
             parse.ErrorLines,
+            decoding.ProtocolMismatchFrameCount,
+            decoding.CompatibleProtocolMatchCount,
             parse.IgnoredLines + parse.RemoteFrames,
             parse.RemoteFrames,
             parse.ErrorFrames,
@@ -1840,6 +1843,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             decoding.UnknownFrameCount,
             decoding.DecodeFailureCount,
             decoding.MissingSignals.Count);
+        DiagnosticSummaryText.ToolTip = F(
+            "Generation.CanFdDetailsFormat",
+            "CAN FD：{0:N0}\nBRS：{1:N0}\nESI：{2:N0}",
+            parse.CanFdDataFrames,
+            parse.CanFdBitRateSwitchFrames,
+            parse.CanFdErrorStateIndicatorFrames);
     }
 
     private void SetGeneratingState(bool isGenerating)

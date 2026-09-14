@@ -10,7 +10,9 @@ public sealed record SignalDecodingSummary
         IEnumerable<uint> unknownCanIds,
         long decodeFailureCount,
         IEnumerable<SelectedSignal> missingSignals,
-        IEnumerable<ObservedMessageKey>? observedMessages = null)
+        IEnumerable<ObservedMessageKey>? observedMessages = null,
+        long protocolMismatchFrameCount = 0,
+        long compatibleProtocolMatchCount = 0)
     {
         ArgumentNullException.ThrowIfNull(unknownCanIds);
         ArgumentNullException.ThrowIfNull(missingSignals);
@@ -27,6 +29,8 @@ public sealed record SignalDecodingSummary
                 .OrderBy(message => message.MessageId)
                 .ThenBy(message => message.MessageFormat)
                 .ToArray());
+        ProtocolMismatchFrameCount = protocolMismatchFrameCount;
+        CompatibleProtocolMatchCount = compatibleProtocolMatchCount;
     }
 
     public long TotalFrames { get; }
@@ -40,4 +44,8 @@ public sealed record SignalDecodingSummary
     public IReadOnlyList<SelectedSignal> MissingSignals { get; }
 
     public IReadOnlyList<ObservedMessageKey> ObservedMessages { get; }
+
+    public long ProtocolMismatchFrameCount { get; }
+
+    public long CompatibleProtocolMatchCount { get; }
 }

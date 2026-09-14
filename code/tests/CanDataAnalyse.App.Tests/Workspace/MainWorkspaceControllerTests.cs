@@ -5,6 +5,7 @@ using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.SignalDecoding;
+using System.IO;
 
 namespace CanDataAnalyse.App.Tests.Workspace;
 
@@ -101,6 +102,27 @@ public sealed class MainWorkspaceControllerTests
             Assert.That(result.IsSuccess, Is.False);
             Assert.That(controller.DatabasePath, Is.EqualTo("sample.dbc"));
             Assert.That(controller.SelectedSignals, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void RepositoryClassicDbcLoadsWhenInvalidSignalIsSkipped()
+    {
+        var dbcPath = Path.Combine(FindRepositoryRoot(), "assets", "temp.dbc");
+        var parsed = new DbcParserLibAdapter().ParseFile(dbcPath);
+        var controller = new MainWorkspaceController();
+
+        var result = controller.LoadDatabase(dbcPath, parsed);
+
+        var message = controller.Messages.Single(item => item.Definition.Id == 0x241);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(message.Signals.Select(signal => signal.Name), Does.Contain("Volt"));
+            Assert.That(message.Signals.Select(signal => signal.Name), Does.Not.Contain("current"));
+            Assert.That(parsed.Diagnostics, Has.Some.Matches<DbcParseDiagnostic>(diagnostic =>
+                diagnostic.Severity == DbcDiagnosticSeverity.Warning &&
+                diagnostic.Code == "DBC_SIGNAL_OUT_OF_RANGE"));
         });
     }
 
@@ -540,6 +562,23 @@ public sealed class MainWorkspaceControllerTests
             0,
             0,
             false);
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "code", "CANDataAnalyse.sln")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "assets")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate the repository root.");
+    }
 
     private sealed class StubChartLoader : IWorkspaceChartLoader
     {

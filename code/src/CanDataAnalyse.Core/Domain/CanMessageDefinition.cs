@@ -8,7 +8,8 @@ public sealed record CanMessageDefinition
         string Name,
         int Dlc,
         string Transmitter,
-        IEnumerable<CanSignalDefinition> Signals)
+        IEnumerable<CanSignalDefinition> Signals,
+        CanMessageProtocolRule? ProtocolRule = null)
     {
         ArgumentNullException.ThrowIfNull(Signals);
 
@@ -18,6 +19,8 @@ public sealed record CanMessageDefinition
         this.Dlc = Dlc;
         this.Transmitter = Transmitter;
         this.Signals = Signals.ToArray();
+        this.ProtocolRule = ProtocolRule ??
+            CanMessageProtocolRule.InferFromPayloadLength(Dlc);
     }
 
     public uint Id { get; }
@@ -31,4 +34,6 @@ public sealed record CanMessageDefinition
     public string Transmitter { get; }
 
     public IReadOnlyList<CanSignalDefinition> Signals { get; }
+
+    public CanMessageProtocolRule ProtocolRule { get; }
 }

@@ -169,4 +169,77 @@ public sealed class ClassicCanSignalDecoderTests
         Assert.That(result.IsSupported, Is.False);
         Assert.That(result.UnsupportedReason, Does.Contain("payload"));
     }
+
+    [Test]
+    public void DecodeReadsIntelSignalCrossingClassicCanBoundaryInCanFdPayload()
+    {
+        var decoder = new ClassicCanSignalDecoder();
+        var data = new byte[64];
+        data[7] = 0xA0;
+        data[8] = 0xBC;
+        data[9] = 0x0D;
+        var frame = CanFrame.CreateCanFdDataFrame(
+            0,
+            0x123,
+            CanFrameFormat.Standard,
+            15,
+            data);
+        var signal = new CanSignalDefinition(
+            "CrossBoundary",
+            60,
+            16,
+            SignalByteOrder.Intel,
+            false,
+            1,
+            0,
+            null,
+            null,
+            string.Empty,
+            Array.Empty<string>(),
+            Array.Empty<CanValueDescription>());
+
+        var result = decoder.Decode(frame, signal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSupported, Is.True);
+            Assert.That(result.RawValue, Is.EqualTo(0xDBCA));
+            Assert.That(result.PhysicalValue, Is.EqualTo(0xDBCA));
+        });
+    }
+
+    [Test]
+    public void DecodeReadsMotorolaSignalAtEndOfCanFdPayload()
+    {
+        var decoder = new ClassicCanSignalDecoder();
+        var data = new byte[64];
+        data[63] = 0xAB;
+        var frame = CanFrame.CreateCanFdDataFrame(
+            0,
+            0x123,
+            CanFrameFormat.Standard,
+            15,
+            data);
+        var signal = new CanSignalDefinition(
+            "Tail",
+            511,
+            8,
+            SignalByteOrder.Motorola,
+            false,
+            1,
+            0,
+            null,
+            null,
+            string.Empty,
+            Array.Empty<string>(),
+            Array.Empty<CanValueDescription>());
+
+        var result = decoder.Decode(frame, signal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSupported, Is.True);
+            Assert.That(result.RawValue, Is.EqualTo(0xAB));
+        });
+    }
 }

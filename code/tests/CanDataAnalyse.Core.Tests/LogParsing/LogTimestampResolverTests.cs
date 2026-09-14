@@ -70,7 +70,7 @@ public sealed class LogTimestampResolverTests
             "1.000 1 291 Rx d 1 17\n" +
             "0.250 1 291 Rx r\n" +
             "0.125 1 ErrorFrame\n" +
-            "0.750 CANFD 1 Rx 291 0 0 1 18\n" +
+            "0.750 CANFD 1 Rx 291 0 0 1 1 18\n" +
             "0.500 1 291 Rx d 1 18\n");
         var end = new DateTime(2026, 8, 14, 12, 0, 0, DateTimeKind.Local);
         File.SetLastWriteTime(path, end);
@@ -86,9 +86,9 @@ public sealed class LogTimestampResolverTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(frames, Has.Count.EqualTo(2));
+            Assert.That(frames, Has.Count.EqualTo(3));
             Assert.That(
-                frames[1].TimestampSeconds - frames[0].TimestampSeconds,
+                frames[^1].TimestampSeconds - frames[0].TimestampSeconds,
                 Is.EqualTo(1.625).Within(0.001));
             Assert.That(
                 frames[^1].TimestampSeconds,

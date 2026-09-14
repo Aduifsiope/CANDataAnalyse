@@ -14,6 +14,8 @@ public sealed class SelectedSignalFrameDecoder
     private long _totalFrames;
     private long _unknownFrameCount;
     private long _decodeFailureCount;
+    private long _protocolMismatchFrameCount;
+    private long _compatibleProtocolMatchCount;
     private double? _earliestDecodedTimestampSeconds;
     private double? _latestDecodedTimestampSeconds;
 
@@ -25,7 +27,7 @@ public sealed class SelectedSignalFrameDecoder
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(selectedSignals);
 
-        _signalDecoder = signalDecoder ?? new ClassicCanSignalDecoder();
+        _signalDecoder = signalDecoder ?? new CanSignalDecoder();
         _messages = database.Messages.ToDictionary(
             message => new MessageKey(message.Id, message.Format));
 
@@ -59,11 +61,23 @@ public sealed class SelectedSignalFrameDecoder
         _totalFrames++;
 
         var messageKey = new MessageKey(frame.Id, frame.Format);
-        if (!_messages.ContainsKey(messageKey))
+        if (!_messages.TryGetValue(messageKey, out var message))
         {
             _unknownFrameCount++;
             _unknownCanIds.Add(frame.Id);
             return;
+        }
+
+        var matchKind = CanFrameMessageMatcher.Match(frame, message);
+        if (matchKind == CanFrameMessageMatchKind.ProtocolMismatch)
+        {
+            _protocolMismatchFrameCount++;
+            return;
+        }
+
+        if (matchKind == CanFrameMessageMatchKind.CompatibleMatch)
+        {
+            _compatibleProtocolMatchCount++;
         }
 
         _observedMessages.Add(new ObservedMessageKey(frame.Id, frame.Format));
@@ -111,7 +125,9 @@ public sealed class SelectedSignalFrameDecoder
             _unknownCanIds,
             _decodeFailureCount,
             missing,
-            _observedMessages);
+            _observedMessages,
+            _protocolMismatchFrameCount,
+            _compatibleProtocolMatchCount);
 
         return new SignalDecodingResult(snapshots, summary);
     }
