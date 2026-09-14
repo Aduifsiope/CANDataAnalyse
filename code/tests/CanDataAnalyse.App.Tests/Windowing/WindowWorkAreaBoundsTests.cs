@@ -33,6 +33,33 @@ public sealed class WindowWorkAreaBoundsTests
     }
 
     [Test]
+    public void ClampHandlesFractionalDpiWorkAreaWhenWindowFillsHeight()
+    {
+        var workArea = WindowMonitorWorkArea.ToDeviceIndependentRect(
+            new Rect(0, 437, 1920, 1080),
+            new Matrix(2d / 3d, 0, 0, 2d / 3d, 0, 0));
+
+        var result = WindowWorkAreaBounds.Clamp(
+            workArea,
+            workArea);
+
+        Assert.That(result, Is.EqualTo(workArea));
+    }
+
+    [Test]
+    public void ClampHandlesFractionalDpiWorkAreaWhenWindowFillsWidth()
+    {
+        const double fractionalLeft = 291.3333333333333d;
+        var workArea = new Rect(fractionalLeft, 0, 1280, 720);
+
+        var result = WindowWorkAreaBounds.Clamp(
+            new Rect(fractionalLeft, 0, 1280, 720),
+            workArea);
+
+        Assert.That(result, Is.EqualTo(workArea));
+    }
+
+    [Test]
     public void ConvertsCurrentMonitorPhysicalWorkAreaToWpfCoordinates()
     {
         var result = WindowMonitorWorkArea.ToDeviceIndependentRect(

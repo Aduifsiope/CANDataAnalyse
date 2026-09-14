@@ -211,13 +211,24 @@ public sealed class ScottPlotChartAdapter
         var markerThreshold = Math.Max(1, viewport.PixelWidth / MarkerSpacingPixels);
         foreach (var markerSeries in _markerSeriesByKey.Values)
         {
-            var visibleCount = CountInRange(
+            var firstVisibleIndex = LowerBound(
                 markerSeries.RealTimes,
-                viewport.StartSeconds,
+                viewport.StartSeconds);
+            var lastVisibleIndexExclusive = UpperBound(
+                markerSeries.RealTimes,
                 viewport.EndSeconds);
+            var visibleCount = Math.Max(
+                0,
+                lastVisibleIndexExclusive - firstVisibleIndex);
             var shouldShow = markerSeries.SeriesIsVisible &&
                 visibleCount > 0 &&
                 visibleCount <= markerThreshold;
+            if (visibleCount > 0)
+            {
+                markerSeries.Marker.MinRenderIndex = firstVisibleIndex;
+                markerSeries.Marker.MaxRenderIndex = lastVisibleIndexExclusive - 1;
+            }
+
             markerSeries.Marker.IsVisible = shouldShow;
         }
 
@@ -1283,18 +1294,6 @@ public sealed class ScottPlotChartAdapter
                 property.SetValue(target, color);
             }
         }
-    }
-
-    private static int CountInRange(double[] values, double start, double end)
-    {
-        if (values.Length == 0 || end < start)
-        {
-            return 0;
-        }
-
-        var first = LowerBound(values, start);
-        var lastExclusive = UpperBound(values, end);
-        return Math.Max(0, lastExclusive - first);
     }
 
     private static int LowerBound(double[] values, double target)

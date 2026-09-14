@@ -305,32 +305,42 @@ public sealed class ChartWorkspaceInteractionTests
         var plotControl = new WpfPlot();
         var adapter = new ScottPlotChartAdapter(plotControl);
         var controller = new ChartWorkspaceController();
+        var timestamps = Enumerable.Range(0, 100)
+            .Select(index => (double)index)
+            .ToArray();
         controller.SetSources(new[]
         {
             Source(
                 0x100,
                 "Message",
                 "Signal",
-                Enumerable.Range(0, 100)
-                    .Select(index => (double)index)
-                    .ToArray())
+                timestamps,
+                timestamps)
         });
         var snapshot = controller.BuildSnapshot(new ChartWorkspaceViewport(0, 99, 800));
         adapter.Render(snapshot, new ChartWorkspaceViewport(0, 99, 800));
         var plot = adapter.Plots.Single();
         var marker = plot.GetPlottables<Scatter>().Single(plottable => plottable.MarkerSize > 0);
+        var markerDataBeforeZoom = marker.Data;
         var markerPointsBeforeZoom = marker.Data.GetScatterPoints().ToArray();
         Assert.That(marker.IsVisible, Is.False);
 
         adapter.UpdateMarkerVisibility(new ChartWorkspaceViewport(10, 12, 800));
         var markerPointsAfterZoom = marker.Data.GetScatterPoints().ToArray();
+        adapter.UpdateMarkerVisibility(new ChartWorkspaceViewport(80, 82, 800));
+        var markerRangeAfterForwardPan = (marker.MinRenderIndex, marker.MaxRenderIndex);
+        adapter.UpdateMarkerVisibility(new ChartWorkspaceViewport(2, 4, 800));
 
         Assert.Multiple(() =>
         {
             Assert.That(marker.IsVisible, Is.True);
             Assert.That(plot.GetPlottables<Scatter>().Single(plottable => plottable.MarkerSize > 0), Is.SameAs(marker));
+            Assert.That(marker.Data, Is.SameAs(markerDataBeforeZoom));
             Assert.That(markerPointsBeforeZoom, Has.Length.EqualTo(100));
-            Assert.That(markerPointsAfterZoom, Is.EqualTo(markerPointsBeforeZoom));
+            Assert.That(markerPointsAfterZoom.Select(point => point.X), Is.EqualTo(new[] { 10d, 11d, 12d }));
+            Assert.That(markerRangeAfterForwardPan, Is.EqualTo((80, 82)));
+            Assert.That(marker.MinRenderIndex, Is.EqualTo(2));
+            Assert.That(marker.MaxRenderIndex, Is.EqualTo(4));
         });
     }
 
