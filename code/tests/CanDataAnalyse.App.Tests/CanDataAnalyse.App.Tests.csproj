@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CanDataAnalyse.App\CanDataAnalyse.App.csproj" />
+    <ProjectReference Include="..\..\src\CanDataAnalyse.Devices\CanDataAnalyse.Devices.csproj" />
   </ItemGroup>
 
   <ItemGroup>

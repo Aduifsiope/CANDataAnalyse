@@ -87,6 +87,36 @@ public sealed record CanFrame
             errorStateIndicator: false);
     }
 
+    public static CanFrame CreateClassicRemoteFrame(
+        double timestampSeconds,
+        uint id,
+        CanFrameFormat format,
+        int requestedDataLength,
+        int? channel = null,
+        CanFrameDirection direction = CanFrameDirection.Unknown)
+    {
+        if (requestedDataLength is < 0 or > 8)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(requestedDataLength),
+                "Classic CAN remote data length must be 0 to 8 bytes.");
+        }
+
+        ValidateIdentity(id, format);
+        return new CanFrame(
+            timestampSeconds,
+            id,
+            format,
+            CanFrameKind.Remote,
+            Array.Empty<byte>(),
+            CanProtocolType.ClassicCan,
+            channel,
+            direction,
+            requestedDataLength,
+            bitRateSwitch: false,
+            errorStateIndicator: false);
+    }
+
     public static CanFrame CreateCanFdDataFrame(
         double timestampSeconds,
         uint id,

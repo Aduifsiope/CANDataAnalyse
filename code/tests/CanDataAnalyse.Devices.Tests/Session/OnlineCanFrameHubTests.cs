@@ -1,0 +1,67 @@
+using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Session;
+
+namespace CanDataAnalyse.Devices.Tests.Session;
+
+public sealed class OnlineCanFrameHubTests
+{
+    [Test]
+    public async Task SlowDisplaySubscriberDoesNotOverflowCompleteSubscriber()
+    {
+        var completeOverflows = 0L;
+        using var hub = new OnlineCanFrameHub(count => completeOverflows += count);
+        using var complete = hub.Subscribe("recorder", 4, OnlineFrameDeliveryClass.Complete);
+        using var display = hub.Subscribe("ui", 1, OnlineFrameDeliveryClass.Display);
+
+        hub.Publish(CreateFrame(1));
+        hub.Publish(CreateFrame(2));
+        var completeFrames = new[]
+        {
+            await complete.Reader.ReadAsync(),
+            await complete.Reader.ReadAsync(),
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(completeFrames.Select(item => item.SessionSequence), Is.EqualTo(new long[] { 1, 2 }));
+            Assert.That(display.Reader.TryRead(out var newest), Is.True);
+            Assert.That(newest!.SessionSequence, Is.EqualTo(2));
+            Assert.That(completeOverflows, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void CompleteSubscriberOverflowIsReportedExactly()
+    {
+        var completeOverflows = 0L;
+        using var hub = new OnlineCanFrameHub(count => completeOverflows += count);
+        using var complete = hub.Subscribe("recorder", 1, OnlineFrameDeliveryClass.Complete);
+
+        hub.Publish(CreateFrame(1));
+        hub.Publish(CreateFrame(2));
+
+        Assert.That(completeOverflows, Is.EqualTo(1));
+    }
+
+    private static OnlineCanFrame CreateFrame(long sequence)
+    {
+        var frame = CanDeviceFrame.CreateClassicDataFrame(
+            1,
+            CanFrameFormat.Standard,
+            new byte[] { (byte)sequence });
+        return new OnlineCanFrame(
+            Guid.Empty,
+            "virtual",
+            "device",
+            0,
+            CanFrameDirection.Receive,
+            DateTimeOffset.UnixEpoch,
+            0,
+            null,
+            1,
+            0,
+            sequence,
+            frame.ToCoreFrame(0, 0, CanFrameDirection.Receive));
+    }
+}
