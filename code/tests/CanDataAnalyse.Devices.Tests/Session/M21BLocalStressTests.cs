@@ -11,6 +11,7 @@ public sealed class M21BLocalStressTests
 {
     private const int FramesPerChannel = 500_000;
     private const int BatchSize = 500;
+    private const int TransmitCount = 64;
 
     [Test]
     [Explicit]
@@ -36,11 +37,24 @@ public sealed class M21BLocalStressTests
             1,
             OnlineFrameDeliveryClass.Display);
         var stopwatch = Stopwatch.StartNew();
-        var consumeTask = ConsumeAsync(complete, FramesPerChannel * 2);
+        var expectedFrameCount = (FramesPerChannel * 2) + TransmitCount;
+        var consumeTask = ConsumeAsync(complete, expectedFrameCount);
 
         await ConfigureAndStart(session, 0);
         await ConfigureAndStart(session, 1);
+        var sendTasks = Enumerable.Range(0, TransmitCount)
+            .Select(index => session.SendAsync(new CanSendRequest(
+                index % 2,
+                CanDeviceFrame.CreateClassicDataFrame(
+                    0x200u + (uint)(index % 2),
+                    CanFrameFormat.Standard,
+                    BitConverter.GetBytes(index)))).AsTask())
+            .ToArray();
+        var stopped = await session.StopChannelAsync(0);
+        var restarted = await session.StartChannelAsync(0);
+        var sendResults = await Task.WhenAll(sendTasks);
         var lastSequence = await consumeTask;
+        var closed = await session.CloseAsync();
         stopwatch.Stop();
 
         var snapshot = session.GetSnapshot();
@@ -52,12 +66,24 @@ public sealed class M21BLocalStressTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(lastSequence, Is.EqualTo(FramesPerChannel * 2));
+            Assert.That(lastSequence, Is.EqualTo(expectedFrameCount));
             Assert.That(snapshot.TotalReceivedFrames, Is.EqualTo(FramesPerChannel * 2));
+            Assert.That(snapshot.TotalTransmittedFrames, Is.EqualTo(TransmitCount));
+            Assert.That(sendResults.All(result => result.Succeeded), Is.True);
+            Assert.That(stopped.Succeeded, Is.True);
+            Assert.That(restarted.Succeeded, Is.True);
+            Assert.That(closed.Succeeded, Is.True);
+            Assert.That(snapshot.DeviceState, Is.EqualTo(CanDeviceSessionState.Closed));
             Assert.That(snapshot.Integrity, Is.EqualTo(CanSessionIntegrity.Complete));
+            Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                Does.Not.Contain(CanSessionDiagnosticCode.MonotonicClockMovedBackward));
             Assert.That(snapshot.CompleteSubscriptionOverflows, Is.Zero);
             Assert.That(snapshot.Channels.All(channel => channel.ApplicationQueueOverflows == 0),
                 Is.True);
+            Assert.That(snapshot.Channels.All(channel => channel.IngressQueueDepth == 0), Is.True);
+            Assert.That(scenario.GetReceiveCallCount(0), Is.GreaterThan(0));
+            Assert.That(scenario.GetReceiveCallCount(1), Is.GreaterThan(0));
+            Assert.That(scenario.StartCallCount, Is.EqualTo(3));
         });
     }
 

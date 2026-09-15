@@ -66,11 +66,15 @@ Classic Remote 帧需要在 `CanFrame` 增加明确工厂；CAN FD Remote 在能
 
 一个 SDK 批次的全部帧共享同一组绝对时间和单调时间；不人为给批内帧添加时间差。
 
+同一在线会话使用的共享主机时钟为每次采样附加单调递增的 `CaptureSequence`，并保存采集瞬间的直接前驱时间快照。时钟连续性监视器始终比较真实的 `seq(n-1) -> seq(n)`，不使用样本进入分发器的顺序推断时钟变化。因此，较早样本因线程调度晚到不会产生误报，乱序到达也不能掩盖真实的单调时钟倒退、墙上时钟倒退或跳变。这些字段只用于时钟诊断；不得用它们替换、重算或回写 Adapter 已采集的绝对时间与单调时间。
+
 ### 2.5 接收和显示解耦
 
-每个已启动通道拥有独立接收泵。接收泵只负责持续排空设备缓冲、打时间戳并写入入口队列，不调用 Dispatcher、不解析 DBC、不刷新图表。
+每个已启动通道拥有独立接收泵。接收泵只负责持续排空设备缓冲、接收 Adapter 已在边界打好时间戳的批次并写入入口队列，不调用 Dispatcher、不解析 DBC、不刷新图表。
 
 统一分发器按批次进入应用的顺序分配全局 `SessionSequence`，同批次内严格保留 Adapter 返回顺序。CAN1 高负载或 UI 卡顿不得让 CAN2 停止取数。
+
+跨通道 Adapter 返回可能因线程调度而晚于实际采集时间，因此统一帧流的发布顺序不承诺 `HostMonotonicTicks` 单调递增。`SessionSequence` 只表达入口/发布顺序；需要事件时间顺序的记录、`DeltaT` 和协议判断消费者必须在 M23 接入前按 `HostMonotonicTicks` 排序，并以 `SessionSequence` 处理相同时间戳的稳定次序，不能直接假定相邻发布帧的时间差非负。
 
 ### 2.6 有界队列不得静默丢帧
 
@@ -201,7 +205,14 @@ public interface ICanDeviceConnection : IAsyncDisposable
 ```csharp
 public sealed record HostTimeSample(
     DateTimeOffset LocalTimestamp,
-    long MonotonicTicks);
+    long MonotonicTicks,
+    long CaptureSequence,
+    HostTimeSamplePredecessor? Predecessor);
+
+public readonly record struct HostTimeSamplePredecessor(
+    DateTimeOffset LocalTimestamp,
+    long MonotonicTicks,
+    long CaptureSequence);
 
 public sealed record CanDeviceFrame(
     uint Id,
@@ -323,7 +334,9 @@ CAN1/CAN2 不共享接收锁。统一分发器是单写序号点，只执行轻�
 3. Adapter 在 SDK 返回成功后立即采集确认时间。
 4. 成功确认进入统一帧流并分配 `SessionSequence`；失败只更新发送诊断。
 
-M21B 只实现单帧发送契约和并发正确性测试，不提供发送按钮、解锁、周期调度、DBC 编码或停止全部发送；这些属于 M22。
+同一物理设备连接上的配置、启动、停止和发送命令使用一个命令门串行进入 Adapter。公共 API 允许多个调用方并发提交，但不会让两个通道同时进入厂商 SDK 的发送函数；这是兼容未知厂商线程安全约束的明确设计，不代表 CAN1/CAN2 接收被串行化。M22 只有在实物 SDK 明确声明并经过压力验证后，才能放宽为并行发送。
+
+M21B 只实现单帧发送契约、并发提交正确性和 Adapter 串行边界测试，不提供发送按钮、解锁、周期调度、DBC 编码或停止全部发送；这些属于 M22。
 
 ## 6. 帧流、背压与完整性
 

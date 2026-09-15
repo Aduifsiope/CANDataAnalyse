@@ -69,7 +69,7 @@ public sealed class CanDeviceFrameValidationTests
         var batch = new CanReceiveBatch(
             0,
             1,
-            new HostTimeSample(DateTimeOffset.UnixEpoch, 0),
+            new HostTimeSample(DateTimeOffset.UnixEpoch, 0, 1),
             source);
 
         source[0] = second;

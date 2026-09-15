@@ -11,8 +11,10 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
     private readonly Dictionary<string, ICanDeviceProvider> _providers;
     private readonly IHostClock _clock;
     private readonly OnlineCanSessionOptions _options;
+    private readonly CancellationTokenSource _lifetimeCancellation = new();
     private OnlineCanSession? _activeSession;
     private bool _opening;
+    private Task _openingCompletion = Task.CompletedTask;
     private bool _disposed;
 
     public CanDeviceSessionManager(
@@ -69,8 +71,10 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
                 false));
         }
 
+        TaskCompletionSource openingCompletion;
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_activeSession is not null || _opening)
             {
                 return CanSessionOpenResult.Failure(new CanDeviceError(
@@ -79,13 +83,21 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
                     "Another CAN device session is already active.",
                     true));
             }
+
             _opening = true;
+            openingCompletion = new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            _openingCompletion = openingCompletion.Task;
         }
 
         ICanDeviceConnection? connection = null;
+        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _lifetimeCancellation.Token);
         try
         {
-            connection = await provider.OpenAsync(device, cancellationToken).ConfigureAwait(false);
+            connection = await provider.OpenAsync(device, linkedCancellation.Token)
+                .ConfigureAwait(false);
             var session = new OnlineCanSession(
                 connection,
                 _clock,
@@ -101,7 +113,6 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
                     accepted = true;
                 }
 
-                _opening = false;
             }
 
             if (!accepted)
@@ -123,7 +134,6 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
                 await connection.DisposeAsync().ConfigureAwait(false);
             }
 
-            ClearOpening();
             return CanSessionOpenResult.Failure(new CanDeviceError(
                 CanDeviceErrorCode.Canceled,
                 string.Empty,
@@ -137,7 +147,6 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
                 await connection.DisposeAsync().ConfigureAwait(false);
             }
 
-            ClearOpening();
             return CanSessionOpenResult.Failure(exception.Error);
         }
         catch (Exception exception)
@@ -147,18 +156,26 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
                 await connection.DisposeAsync().ConfigureAwait(false);
             }
 
-            ClearOpening();
             return CanSessionOpenResult.Failure(new CanDeviceError(
                 CanDeviceErrorCode.InternalError,
                 exception.GetType().Name,
                 exception.Message,
                 false));
         }
+        finally
+        {
+            lock (_gate)
+            {
+                _opening = false;
+            }
+
+            openingCompletion.TrySetResult();
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        OnlineCanSession? session;
+        Task openingCompletion;
         lock (_gate)
         {
             if (_disposed)
@@ -167,6 +184,15 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
             }
 
             _disposed = true;
+            openingCompletion = _openingCompletion;
+        }
+
+        _lifetimeCancellation.Cancel();
+        await openingCompletion.ConfigureAwait(false);
+
+        OnlineCanSession? session;
+        lock (_gate)
+        {
             session = _activeSession;
         }
 
@@ -184,14 +210,6 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
             {
                 _activeSession = null;
             }
-        }
-    }
-
-    private void ClearOpening()
-    {
-        lock (_gate)
-        {
-            _opening = false;
         }
     }
 

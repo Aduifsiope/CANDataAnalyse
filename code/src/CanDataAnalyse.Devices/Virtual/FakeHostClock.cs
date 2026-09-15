@@ -7,6 +7,8 @@ public sealed class FakeHostClock : IHostClock
     private readonly object _gate = new();
     private DateTimeOffset _timestamp;
     private long _monotonicTicks;
+    private long _captureSequence;
+    private HostTimeSample? _lastCapture;
 
     public FakeHostClock(
         DateTimeOffset? initialTimestamp = null,
@@ -29,7 +31,18 @@ public sealed class FakeHostClock : IHostClock
     {
         lock (_gate)
         {
-            return new HostTimeSample(_timestamp, _monotonicTicks);
+            var sample = new HostTimeSample(
+                _timestamp,
+                _monotonicTicks,
+                ++_captureSequence,
+                _lastCapture is null
+                    ? null
+                    : new HostTimeSamplePredecessor(
+                        _lastCapture.LocalTimestamp,
+                        _lastCapture.MonotonicTicks,
+                        _lastCapture.CaptureSequence));
+            _lastCapture = sample;
+            return sample;
         }
     }
 

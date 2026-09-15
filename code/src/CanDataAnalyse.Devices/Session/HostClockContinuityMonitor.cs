@@ -26,7 +26,7 @@ public sealed class HostClockContinuityMonitor
     private readonly object _gate = new();
     private readonly long _frequency;
     private readonly TimeSpan _jumpThreshold;
-    private HostTimeSample? _last;
+    private long? _sessionStartCaptureSequence;
 
     public HostClockContinuityMonitor(
         long monotonicFrequency,
@@ -48,15 +48,21 @@ public sealed class HostClockContinuityMonitor
         ArgumentNullException.ThrowIfNull(sample);
         lock (_gate)
         {
-            if (_last is null)
+            if (_sessionStartCaptureSequence is null)
             {
-                _last = sample;
+                _sessionStartCaptureSequence = sample.CaptureSequence;
+                return Array.Empty<CanSessionDiagnostic>();
+            }
+
+            if (sample.Predecessor is not { } predecessor ||
+                predecessor.CaptureSequence < _sessionStartCaptureSequence)
+            {
                 return Array.Empty<CanSessionDiagnostic>();
             }
 
             var diagnostics = new List<CanSessionDiagnostic>();
-            var wallDelta = sample.LocalTimestamp - _last.LocalTimestamp;
-            var monotonicTickDelta = sample.MonotonicTicks - _last.MonotonicTicks;
+            var wallDelta = sample.LocalTimestamp - predecessor.LocalTimestamp;
+            var monotonicTickDelta = sample.MonotonicTicks - predecessor.MonotonicTicks;
             var monotonicDelta = TimeSpan.FromSeconds((double)monotonicTickDelta / _frequency);
 
             if (wallDelta < TimeSpan.Zero)
@@ -84,7 +90,6 @@ public sealed class HostClockContinuityMonitor
                     sample.LocalTimestamp));
             }
 
-            _last = sample;
             return diagnostics;
         }
     }

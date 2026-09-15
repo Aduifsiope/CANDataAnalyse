@@ -27,62 +27,118 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
 
     public CanDeviceDescriptor Device { get; }
 
-    public ValueTask<CanOperationResult> ConfigureChannelAsync(
+    public async ValueTask<CanOperationResult> ConfigureChannelAsync(
         CanChannelConfiguration configuration,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        TimeSpan delay;
+        CanOperationResult result;
         lock (_gate)
         {
             if (_closed)
             {
-                return ValueTask.FromResult(CanOperationResult.Failure(CanDeviceErrorCode.DeviceNotOpen));
+                return CanOperationResult.Failure(CanDeviceErrorCode.DeviceNotOpen);
             }
 
             var validation = Device.Capabilities.Validate(configuration);
             if (!validation.Succeeded)
             {
-                return ValueTask.FromResult(validation);
+                return validation;
             }
 
             if (_runningChannels.Contains(configuration.ChannelIndex))
             {
-                return ValueTask.FromResult(CanOperationResult.Failure(CanDeviceErrorCode.ChannelStateInvalid));
+                return CanOperationResult.Failure(CanDeviceErrorCode.ChannelStateInvalid);
             }
 
             _scenario.ConfigureCallCount++;
-            _configurations[configuration.ChannelIndex] = configuration;
-            return ValueTask.FromResult(CanOperationResult.Success());
+            delay = _scenario.GetConfigureDelay(configuration.ChannelIndex);
+            result = _scenario.GetConfigureResult(configuration.ChannelIndex);
         }
+
+        if (delay > TimeSpan.Zero)
+        {
+            var delayCancellation = _scenario.ConfigureDelayIgnoresCancellation(
+                configuration.ChannelIndex)
+                ? CancellationToken.None
+                : cancellationToken;
+            await Task.Delay(delay, delayCancellation).ConfigureAwait(false);
+            _scenario.Clock.Advance(delay);
+        }
+
+        if (result.Succeeded)
+        {
+            lock (_gate)
+            {
+                if (_closed)
+                {
+                    return CanOperationResult.Failure(CanDeviceErrorCode.DeviceNotOpen);
+                }
+
+                _configurations[configuration.ChannelIndex] = configuration;
+            }
+        }
+
+        return result;
     }
 
-    public ValueTask<CanOperationResult> StartChannelAsync(
+    public async ValueTask<CanOperationResult> StartChannelAsync(
         int channelIndex,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        TimeSpan delay;
+        CanOperationResult result;
+        Exception? exceptionToThrow;
         lock (_gate)
         {
             if (_closed)
             {
-                return ValueTask.FromResult(CanOperationResult.Failure(CanDeviceErrorCode.DeviceNotOpen));
+                return CanOperationResult.Failure(CanDeviceErrorCode.DeviceNotOpen);
             }
 
             if (!_configurations.ContainsKey(channelIndex))
             {
-                return ValueTask.FromResult(CanOperationResult.Failure(CanDeviceErrorCode.ChannelStateInvalid));
+                return CanOperationResult.Failure(CanDeviceErrorCode.ChannelStateInvalid);
             }
 
             _scenario.StartCallCount++;
-            var result = _scenario.GetStartResult(channelIndex);
-            if (!result.Succeeded)
+            delay = _scenario.GetStartDelay(channelIndex);
+            result = _scenario.GetStartResult(channelIndex);
+            exceptionToThrow = _scenario.GetStartException(channelIndex);
+        }
+
+        if (delay > TimeSpan.Zero)
+        {
+            var delayCancellation = _scenario.StartDelayIgnoresCancellation(channelIndex)
+                ? CancellationToken.None
+                : cancellationToken;
+            await Task.Delay(delay, delayCancellation).ConfigureAwait(false);
+            _scenario.Clock.Advance(delay);
+        }
+
+        if (exceptionToThrow is not null)
+        {
+            throw exceptionToThrow;
+        }
+
+        if (!result.Succeeded)
+        {
+            return result;
+        }
+
+        lock (_gate)
+        {
+            if (_closed)
             {
-                return ValueTask.FromResult(result);
+                return CanOperationResult.Failure(CanDeviceErrorCode.DeviceNotOpen);
             }
 
             _runningChannels.Add(channelIndex);
-            return ValueTask.FromResult(CanOperationResult.Success());
         }
+
+        return CanOperationResult.Success();
     }
 
     public ValueTask<CanOperationResult> StopChannelAsync(
@@ -107,8 +163,20 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
         CancellationToken cancellationToken)
     {
         EnsureRunning(channelIndex);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_scenario.TryCreateContinuousReceive(channelIndex, out var continuousFrames))
+        {
+            _scenario.RecordReceiveCall(channelIndex);
+            return new CanReceiveBatch(
+                channelIndex,
+                Interlocked.Increment(ref _batchSequence),
+                _scenario.Clock.Capture(),
+                continuousFrames!);
+        }
+
         var next = await _scenario.GetReader(channelIndex).ReadAsync(cancellationToken)
             .ConfigureAwait(false);
+        _scenario.RecordReceiveCall(channelIndex);
         if (next.Delay > TimeSpan.Zero)
         {
             await Task.Delay(next.Delay, cancellationToken).ConfigureAwait(false);
@@ -157,15 +225,29 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
             delay = _scenario.GetSendDelay(request.ChannelIndex);
         }
 
-        if (delay > TimeSpan.Zero)
+        _scenario.RecordSendStarted();
+        try
         {
-            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-            _scenario.Clock.Advance(delay);
-        }
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                _scenario.Clock.Advance(delay);
+            }
 
-        return result.Succeeded
-            ? CanSendConfirmation.Succeeded(_scenario.Clock.Capture())
-            : CanSendConfirmation.Failed(result.Error!);
+            if (!result.Succeeded)
+            {
+                return CanSendConfirmation.Failed(result.Error!);
+            }
+
+            var confirmationTime = _scenario.Clock.Capture();
+            _scenario.Clock.Advance(
+                _scenario.GetPostSendCaptureClockAdvance(request.ChannelIndex));
+            return CanSendConfirmation.Succeeded(confirmationTime);
+        }
+        finally
+        {
+            _scenario.RecordSendCompleted();
+        }
     }
 
     public ValueTask<CanDeviceRuntimeStatus> GetStatusAsync(CancellationToken cancellationToken)

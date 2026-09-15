@@ -60,7 +60,11 @@ public sealed class VirtualCanDeviceProviderTests
         Assert.Multiple(() =>
         {
             Assert.That(batch.Frames.Select(frame => frame.Id), Is.EqualTo(new uint[] { 1, 2 }));
-            Assert.That(batch.ArrivalTime, Is.EqualTo(scenario.Clock.Capture()));
+            Assert.That(batch.ArrivalTime.LocalTimestamp,
+                Is.EqualTo(scenario.Clock.Capture().LocalTimestamp));
+            Assert.That(batch.ArrivalTime.MonotonicTicks,
+                Is.EqualTo(scenario.Clock.Capture().MonotonicTicks));
+            Assert.That(batch.ArrivalTime.CaptureSequence, Is.GreaterThan(0));
             Assert.That(batch.ChannelIndex, Is.EqualTo(1));
         });
     }

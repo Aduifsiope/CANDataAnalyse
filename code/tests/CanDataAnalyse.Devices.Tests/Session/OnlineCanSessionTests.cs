@@ -1,4 +1,5 @@
 using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Devices.Adapters;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
@@ -10,6 +11,40 @@ namespace CanDataAnalyse.Devices.Tests.Session;
 
 public sealed class OnlineCanSessionTests
 {
+    [Test]
+    public async Task StartReturnsWhileSynchronouslyCompletingAdapterContinuesReceiving()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetContinuousReceive(
+                0,
+                CanDeviceFrame.CreateClassicDataFrame(
+                    0x100,
+                    CanFrameFormat.Standard,
+                    new byte[] { 1 }));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock,
+            new OnlineCanSessionOptions(IngressBatchCapacity: 64));
+        var session = await OpenSession(manager);
+        var configured = await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(0));
+        Assert.That(configured.Succeeded, Is.True);
+
+        var startTask = Task.Run(async () => await session.StartChannelAsync(0));
+        await WaitUntilAsync(() => scenario.GetReceiveCallCount(0) >= 100);
+        var completed = await Task.WhenAny(startTask, Task.Delay(TimeSpan.FromMilliseconds(100)));
+
+        scenario.StopContinuousReceive(0);
+        var startResult = await startTask.WaitAsync(TimeSpan.FromSeconds(1));
+        await session.CloseAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(completed, Is.SameAs(startTask));
+            Assert.That(startResult.Succeeded, Is.True);
+        });
+    }
+
     [Test]
     public async Task RejectsUnsupportedConfigurationBeforeCallingAdapter()
     {
@@ -134,6 +169,84 @@ public sealed class OnlineCanSessionTests
     }
 
     [Test]
+    public async Task SendReportingDeviceDisconnectFaultsSessionAndAllChannels()
+    {
+        var disconnected = CanOperationResult.Failure(
+            CanDeviceErrorCode.DeviceDisconnected,
+            "Virtual device disconnected during send.");
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetSendResult(0, disconnected);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        await ConfigureAndStart(session, 1);
+
+        var result = await session.SendAsync(new CanSendRequest(
+            0,
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x123,
+                CanFrameFormat.Standard,
+                new byte[] { 1 })));
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.DeviceDisconnected));
+            Assert.That(snapshot.DeviceState, Is.EqualTo(CanDeviceSessionState.Faulted));
+            Assert.That(snapshot.Channels.Select(channel => channel.State),
+                Is.All.EqualTo(CanChannelState.Faulted));
+        });
+    }
+
+    [Test]
+    public async Task ConfigureReportingDeviceDisconnectFaultsSession()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetConfigureResult(0, CanOperationResult.Failure(
+                CanDeviceErrorCode.DeviceDisconnected,
+                "Virtual device disconnected during configuration."));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+
+        var result = await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(0));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.DeviceDisconnected));
+            Assert.That(session.GetSnapshot().DeviceState, Is.EqualTo(CanDeviceSessionState.Faulted));
+        });
+    }
+
+    [Test]
+    public async Task StartReportingDeviceDisconnectFaultsSession()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetStartResult(0, CanOperationResult.Failure(
+                CanDeviceErrorCode.DeviceDisconnected,
+                "Virtual device disconnected during start."));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(0));
+
+        var result = await session.StartChannelAsync(0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.DeviceDisconnected));
+            Assert.That(session.GetSnapshot().DeviceState, Is.EqualTo(CanDeviceSessionState.Faulted));
+            Assert.That(session.GetSnapshot().Channels[0].State, Is.EqualTo(CanChannelState.Faulted));
+        });
+    }
+
+    [Test]
     public async Task ManagerAllowsOnlyOneActiveSessionAndReleasesItAfterClose()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario();
@@ -232,6 +345,27 @@ public sealed class OnlineCanSessionTests
     }
 
     [Test]
+    public async Task ReceiveDisconnectFaultsConfiguredChannelsToo()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(1));
+
+        scenario.Disconnect(0);
+        await WaitUntilAsync(() =>
+            session.GetSnapshot().DeviceState == CanDeviceSessionState.Faulted);
+        var snapshot = session.GetSnapshot();
+
+        Assert.That(snapshot.Channels.Select(channel => channel.State),
+            Is.All.EqualTo(CanChannelState.Faulted));
+    }
+
+    [Test]
     public async Task IngressOverflowDropsWholeBatchesAndReportsEveryFrame()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario();
@@ -321,6 +455,74 @@ public sealed class OnlineCanSessionTests
             Assert.That(channel.KnownDeviceDrops, Is.EqualTo(3));
             Assert.That(channel.KnownDeviceOverflows, Is.EqualTo(2));
             Assert.That(session.GetSnapshot().Integrity, Is.EqualTo(CanSessionIntegrity.Incomplete));
+        });
+    }
+
+    [Test]
+    public async Task EmptyReceiveBatchDoesNotPublishOrChangeLastReceiveTime()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .EnqueueReceiveBatch(0, Array.Empty<CanDeviceFrame>());
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "empty-batch",
+            4,
+            OnlineFrameDeliveryClass.Complete);
+
+        await ConfigureAndStart(session, 0);
+        await WaitUntilAsync(() => scenario.GetReceiveCallCount(0) == 1);
+        await Task.Delay(25);
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.Channels[0].LastReceiveTime, Is.Null);
+            Assert.That(snapshot.Channels[0].IngressQueueDepth, Is.Zero);
+            Assert.That(snapshot.Integrity, Is.EqualTo(CanSessionIntegrity.Complete));
+            Assert.That(subscription.Reader.TryRead(out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task IngressQueueDepthReturnsToZeroAfterAllBatchesAreDispatched()
+    {
+        const int batchCount = 2_000;
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        for (var index = 0; index < batchCount; index++)
+        {
+            scenario.EnqueueReceiveBatch(0, new[]
+            {
+                CanDeviceFrame.CreateClassicDataFrame(
+                    0x100,
+                    CanFrameFormat.Standard,
+                    BitConverter.GetBytes(index)),
+            });
+        }
+
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock,
+            new OnlineCanSessionOptions(IngressBatchCapacity: batchCount));
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "queue-depth",
+            batchCount,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+
+        await ReadFrames(subscription, batchCount);
+        await WaitUntilAsync(() =>
+            session.GetSnapshot().Channels[0].IngressQueueDepth == 0);
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.TotalReceivedFrames, Is.EqualTo(batchCount));
+            Assert.That(snapshot.Channels[0].IngressQueueDepth, Is.Zero);
+            Assert.That(snapshot.Channels[0].ApplicationQueueOverflows, Is.Zero);
         });
     }
 
@@ -447,6 +649,198 @@ public sealed class OnlineCanSessionTests
     }
 
     [Test]
+    public async Task StartAdapterExceptionRestoresConfiguredState()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetStartException(0, new CanDeviceError(
+                CanDeviceErrorCode.ChannelStateInvalid,
+                "VIRTUAL_START_EXCEPTION",
+                "Virtual start exception.",
+                true));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(0));
+
+        var result = await session.StartChannelAsync(0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.ChannelStateInvalid));
+            Assert.That(session.GetSnapshot().Channels[0].State, Is.EqualTo(CanChannelState.Configured));
+        });
+    }
+
+    [Test]
+    public async Task UnexpectedStartExceptionReturnsInternalErrorAndRestoresConfiguredState()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetStartException(0, new InvalidOperationException("Unexpected start failure."));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(0));
+
+        var result = await session.StartChannelAsync(0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.InternalError));
+            Assert.That(session.GetSnapshot().Channels[0].State, Is.EqualTo(CanChannelState.Configured));
+        });
+    }
+
+    [Test]
+    public async Task ConfigureSuccessDoesNotOverwriteConcurrentDeviceDisconnect()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetConfigureDelay(
+                1,
+                TimeSpan.FromMilliseconds(100),
+                ignoreCancellation: true);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        var configureTask = session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(1)).AsTask();
+        await WaitUntilAsync(() => scenario.ConfigureCallCount == 2);
+
+        scenario.Disconnect(0);
+        await WaitUntilAsync(() =>
+            session.GetSnapshot().DeviceState == CanDeviceSessionState.Faulted);
+        var result = await configureTask;
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.DeviceDisconnected));
+            Assert.That(snapshot.Channels[1].State, Is.EqualTo(CanChannelState.Faulted));
+        });
+    }
+
+    [Test]
+    public async Task StartSuccessDoesNotOverwriteConcurrentDeviceDisconnect()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(1));
+        scenario.SetStartDelay(
+            1,
+            TimeSpan.FromMilliseconds(100),
+            ignoreCancellation: true);
+        var startTask = session.StartChannelAsync(1).AsTask();
+        await WaitUntilAsync(() => scenario.StartCallCount == 2);
+
+        scenario.Disconnect(0);
+        await WaitUntilAsync(() =>
+            session.GetSnapshot().DeviceState == CanDeviceSessionState.Faulted);
+        var result = await startTask;
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.DeviceDisconnected));
+            Assert.That(snapshot.Channels[1].State, Is.EqualTo(CanChannelState.Faulted));
+        });
+    }
+
+    [Test]
+    public async Task StopCanceledWhileWaitingForCommandReturnsCanceledResult()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetSendDelay(0, TimeSpan.FromSeconds(10));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        var sendTask = session.SendAsync(new CanSendRequest(
+            0,
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x123,
+                CanFrameFormat.Standard,
+                new byte[] { 1 }))).AsTask();
+        await WaitUntilAsync(() => scenario.SendCallCount == 1);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var result = await session.StopChannelAsync(0, cancellation.Token);
+        await session.CloseAsync();
+        await sendTask;
+
+        Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.Canceled));
+    }
+
+    [Test]
+    public async Task CloseCancelsPendingConfigureAndCompletesWithinOneSecond()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetConfigureDelay(0, TimeSpan.FromSeconds(10));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        using var operationCancellation = new CancellationTokenSource();
+        var configureTask = session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(0),
+            operationCancellation.Token).AsTask();
+        await WaitUntilAsync(() => scenario.ConfigureCallCount == 1);
+
+        var closeTask = session.CloseAsync().AsTask();
+        var completed = await Task.WhenAny(closeTask, Task.Delay(TimeSpan.FromSeconds(1)));
+        operationCancellation.Cancel();
+        var configureResult = await configureTask;
+        await closeTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(completed, Is.SameAs(closeTask));
+            Assert.That(configureResult.Error?.Code, Is.EqualTo(CanDeviceErrorCode.Canceled));
+        });
+    }
+
+    [Test]
+    public async Task CloseCancelsPendingStartAndCompletesWithinOneSecond()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetStartDelay(0, TimeSpan.FromSeconds(10));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(0));
+        using var operationCancellation = new CancellationTokenSource();
+        var startTask = session.StartChannelAsync(0, operationCancellation.Token).AsTask();
+        await WaitUntilAsync(() => scenario.StartCallCount == 1);
+
+        var closeTask = session.CloseAsync().AsTask();
+        var completed = await Task.WhenAny(closeTask, Task.Delay(TimeSpan.FromSeconds(1)));
+        operationCancellation.Cancel();
+        var startResult = await startTask;
+        await closeTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(completed, Is.SameAs(closeTask));
+            Assert.That(startResult.Error?.Code, Is.EqualTo(CanDeviceErrorCode.Canceled));
+        });
+    }
+
+    [Test]
     public async Task CloseCancelsPendingSendAndCompletesWithinOneSecond()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario()
@@ -499,6 +893,8 @@ public sealed class OnlineCanSessionTests
             new byte[] { 2 });
 
         scenario.EnqueueReceiveBatch(0, new[] { receivedFrame });
+        await WaitUntilAsync(() => session.GetSnapshot().TotalReceivedFrames == 1);
+        scenario.Clock.Advance(TimeSpan.FromSeconds(1));
         var sent = await session.SendAsync(new CanSendRequest(0, sentFrame));
         var frames = await ReadFrames(subscription, 2);
 
@@ -508,7 +904,232 @@ public sealed class OnlineCanSessionTests
             Assert.That(frames.Select(frame => frame.SessionSequence),
                 Is.EqualTo(new long[] { 1, 2 }));
             Assert.That(frames.Select(frame => frame.Direction),
-                Is.EquivalentTo(new[] { CanFrameDirection.Receive, CanFrameDirection.Transmit }));
+                Is.EqualTo(new[] { CanFrameDirection.Receive, CanFrameDirection.Transmit }));
+            Assert.That(session.GetSnapshot().Diagnostics.Select(item => item.Code),
+                Does.Not.Contain(CanSessionDiagnosticCode.MonotonicClockMovedBackward));
+        });
+    }
+
+    [Test]
+    public async Task ConcurrentSendRequestsAreSerializedAtTheAdapterBoundary()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetSendDelay(0, TimeSpan.FromMilliseconds(30))
+            .SetSendDelay(1, TimeSpan.FromMilliseconds(30));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        await ConfigureAndStart(session, 1);
+
+        var sends = await Task.WhenAll(
+            session.SendAsync(new CanSendRequest(
+                0,
+                CanDeviceFrame.CreateClassicDataFrame(
+                    0x100,
+                    CanFrameFormat.Standard,
+                    new byte[] { 1 }))).AsTask(),
+            session.SendAsync(new CanSendRequest(
+                1,
+                CanDeviceFrame.CreateClassicDataFrame(
+                    0x101,
+                    CanFrameFormat.Standard,
+                    new byte[] { 2 }))).AsTask());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sends.All(result => result.Succeeded), Is.True);
+            Assert.That(scenario.SendCallCount, Is.EqualTo(2));
+            Assert.That(scenario.MaximumConcurrentSendCalls, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task SendPreservesAdapterConfirmationTimeWhenSessionObservesItLater()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetPostSendCaptureClockAdvance(0, TimeSpan.FromSeconds(5));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "test",
+            2,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+        scenario.Clock.Advance(TimeSpan.FromSeconds(1));
+
+        var result = await session.SendAsync(new CanSendRequest(
+            0,
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x100,
+                CanFrameFormat.Standard,
+                new byte[] { 1 })));
+        var frame = await subscription.Reader.ReadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(frame.HostMonotonicTicks, Is.EqualTo(TimeSpan.TicksPerSecond));
+            Assert.That(frame.Frame.TimestampSeconds, Is.EqualTo(1).Within(1e-9));
+            Assert.That(scenario.Clock.Capture().MonotonicTicks,
+                Is.EqualTo(6 * TimeSpan.TicksPerSecond));
+        });
+    }
+
+    [Test]
+    public async Task QueuedReceiveIsPublishedBeforeLaterTransmit()
+    {
+        const int leadingFrameCount = 100_000;
+        var leadingFrame = CanDeviceFrame.CreateClassicDataFrame(
+            0x100,
+            CanFrameFormat.Standard,
+            new byte[] { 1 });
+        var queuedFrame = CanDeviceFrame.CreateClassicDataFrame(
+            0x101,
+            CanFrameFormat.Standard,
+            new byte[] { 2 });
+        var transmitFrame = CanDeviceFrame.CreateClassicDataFrame(
+            0x102,
+            CanFrameFormat.Standard,
+            new byte[] { 3 });
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .EnqueueReceiveBatch(0, Enumerable.Repeat(leadingFrame, leadingFrameCount))
+            .EnqueueReceiveBatch(0, new[] { queuedFrame });
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock,
+            new OnlineCanSessionOptions(IngressBatchCapacity: 4));
+        var session = await OpenSession(manager);
+        using var display = session.Frames.Subscribe(
+            "ordered-display",
+            2,
+            OnlineFrameDeliveryClass.Display);
+        await ConfigureAndStart(session, 0);
+        await WaitUntilAsync(() =>
+        {
+            var channel = session.GetSnapshot().Channels[0];
+            return channel.TotalReceivedFrames == leadingFrameCount + 1 &&
+                channel.IngressQueueDepth == 1;
+        });
+        scenario.Clock.Advance(TimeSpan.FromSeconds(1));
+
+        var sent = await session.SendAsync(new CanSendRequest(0, transmitFrame));
+        await WaitUntilAsync(() =>
+            session.GetSnapshot().Channels[0].IngressQueueDepth == 0);
+        var retainedFrames = new List<OnlineCanFrame>();
+        while (display.Reader.TryRead(out var frame))
+        {
+            retainedFrames.Add(frame);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sent.Succeeded, Is.True);
+            Assert.That(retainedFrames.Select(frame => frame.Frame.Id),
+                Is.EqualTo(new uint[] { 0x101, 0x102 }));
+            Assert.That(retainedFrames.Select(frame => frame.Direction),
+                Is.EqualTo(new[] { CanFrameDirection.Receive, CanFrameDirection.Transmit }));
+            Assert.That(retainedFrames.Select(frame => frame.SessionSequence), Is.Ordered);
+            Assert.That(session.GetSnapshot().Diagnostics.Select(item => item.Code),
+                Does.Not.Contain(CanSessionDiagnosticCode.MonotonicClockMovedBackward));
+        });
+    }
+
+    [Test]
+    public async Task DelayedEarlierAdapterTimestampDoesNotCauseFalseClockFailure()
+    {
+        var earlierFrame = CanDeviceFrame.CreateClassicDataFrame(
+            0x100,
+            CanFrameFormat.Standard,
+            new byte[] { 1 });
+        var laterFrame = CanDeviceFrame.CreateClassicDataFrame(
+            0x101,
+            CanFrameFormat.Standard,
+            new byte[] { 2 });
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var provider = new BlockingReceiveReturnProvider(
+            new VirtualCanDeviceProvider(scenario),
+            blockedChannelIndex: 0);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { provider },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "test",
+            4,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+        await ConfigureAndStart(session, 1);
+
+        scenario.EnqueueReceiveBatch(0, new[] { earlierFrame });
+        await provider.BlockedReceiveCaptured;
+        scenario.Clock.Advance(TimeSpan.FromSeconds(1));
+        scenario.EnqueueReceiveBatch(1, new[] { laterFrame });
+        var first = await subscription.Reader.ReadAsync();
+        provider.ReleaseBlockedReceive();
+        var second = await subscription.Reader.ReadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.ChannelIndex, Is.EqualTo(1));
+            Assert.That(second.ChannelIndex, Is.EqualTo(0));
+            Assert.That(first.HostMonotonicTicks, Is.EqualTo(TimeSpan.TicksPerSecond));
+            Assert.That(second.HostMonotonicTicks, Is.Zero);
+            Assert.That(session.GetSnapshot().Diagnostics.Select(item => item.Code),
+                Does.Not.Contain(CanSessionDiagnosticCode.MonotonicClockMovedBackward));
+            Assert.That(session.GetSnapshot().Integrity, Is.EqualTo(CanSessionIntegrity.Complete));
+        });
+    }
+
+    [Test]
+    public async Task DelayedEarlierAdapterTimestampCannotHideRealClockRegression()
+    {
+        var delayedFrame = CanDeviceFrame.CreateClassicDataFrame(
+            0x100,
+            CanFrameFormat.Standard,
+            new byte[] { 1 });
+        var regressedFrame = CanDeviceFrame.CreateClassicDataFrame(
+            0x101,
+            CanFrameFormat.Standard,
+            new byte[] { 2 });
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var provider = new BlockingReceiveReturnProvider(
+            new VirtualCanDeviceProvider(scenario),
+            blockedChannelIndex: 0);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { provider },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "test",
+            4,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+        await ConfigureAndStart(session, 1);
+
+        scenario.Clock.Advance(TimeSpan.FromTicks(100));
+        scenario.EnqueueReceiveBatch(0, new[] { delayedFrame });
+        await provider.BlockedReceiveCaptured;
+        scenario.Clock.MoveMonotonicTicks(-50);
+        scenario.EnqueueReceiveBatch(1, new[] { regressedFrame });
+        var first = await subscription.Reader.ReadAsync();
+        provider.ReleaseBlockedReceive();
+        var second = await subscription.Reader.ReadAsync();
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.ChannelIndex, Is.EqualTo(1));
+            Assert.That(second.ChannelIndex, Is.EqualTo(0));
+            Assert.That(first.HostMonotonicTicks, Is.EqualTo(50));
+            Assert.That(second.HostMonotonicTicks, Is.EqualTo(100));
+            Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                Does.Contain(CanSessionDiagnosticCode.MonotonicClockMovedBackward));
+            Assert.That(snapshot.Integrity,
+                Is.EqualTo(CanSessionIntegrity.TimeContinuityLost));
         });
     }
 
@@ -529,6 +1150,30 @@ public sealed class OnlineCanSessionTests
             Assert.That(snapshot.Integrity, Is.EqualTo(CanSessionIntegrity.TimeContinuityLost));
             Assert.That(snapshot.Diagnostics.Select(item => item.Code),
                 Does.Contain(CanSessionDiagnosticCode.SystemSuspendOrResume));
+        });
+    }
+
+    [Test]
+    public async Task ManagerDisposeWaitsForInProgressOpenAndRejectsLateSession()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var provider = new BlockingOpenProvider(new VirtualCanDeviceProvider(scenario));
+        var manager = new CanDeviceSessionManager(new[] { provider }, scenario.Clock);
+        var device = (await manager.EnumerateAsync()).Single();
+        var openTask = manager.OpenAsync(device).AsTask();
+        await provider.OpenStarted;
+
+        var disposeTask = manager.DisposeAsync().AsTask();
+        var premature = await Task.WhenAny(disposeTask, Task.Delay(TimeSpan.FromMilliseconds(100)));
+        provider.ReleaseOpen();
+        await disposeTask.WaitAsync(TimeSpan.FromSeconds(1));
+        var openResult = await openTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(premature, Is.Not.SameAs(disposeTask));
+            Assert.That(openResult.Succeeded, Is.False);
+            Assert.That(manager.ActiveSession, Is.Null);
         });
     }
 
@@ -573,5 +1218,148 @@ public sealed class OnlineCanSessionTests
         {
             await Task.Delay(5, timeout.Token);
         }
+    }
+
+    private sealed class BlockingOpenProvider : ICanDeviceProvider
+    {
+        private readonly ICanDeviceProvider _inner;
+        private readonly TaskCompletionSource _openStarted =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _openRelease =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public BlockingOpenProvider(ICanDeviceProvider inner)
+        {
+            _inner = inner;
+        }
+
+        public CanAdapterDescriptor Adapter => _inner.Adapter;
+
+        public Task OpenStarted => _openStarted.Task;
+
+        public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
+            CancellationToken cancellationToken) =>
+            _inner.EnumerateAsync(cancellationToken);
+
+        public async ValueTask<ICanDeviceConnection> OpenAsync(
+            CanDeviceDescriptor device,
+            CancellationToken cancellationToken)
+        {
+            _openStarted.TrySetResult();
+            await _openRelease.Task.ConfigureAwait(false);
+            return await _inner.OpenAsync(device, cancellationToken).ConfigureAwait(false);
+        }
+
+        public void ReleaseOpen() => _openRelease.TrySetResult();
+    }
+
+    private sealed class BlockingReceiveReturnProvider : ICanDeviceProvider
+    {
+        private readonly ICanDeviceProvider _inner;
+        private readonly int _blockedChannelIndex;
+        private readonly TaskCompletionSource _blockedReceiveCaptured =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _blockedReceiveRelease =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public BlockingReceiveReturnProvider(
+            ICanDeviceProvider inner,
+            int blockedChannelIndex)
+        {
+            _inner = inner;
+            _blockedChannelIndex = blockedChannelIndex;
+        }
+
+        public CanAdapterDescriptor Adapter => _inner.Adapter;
+
+        public Task BlockedReceiveCaptured => _blockedReceiveCaptured.Task;
+
+        public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
+            CancellationToken cancellationToken) =>
+            _inner.EnumerateAsync(cancellationToken);
+
+        public async ValueTask<ICanDeviceConnection> OpenAsync(
+            CanDeviceDescriptor device,
+            CancellationToken cancellationToken)
+        {
+            var connection = await _inner.OpenAsync(device, cancellationToken)
+                .ConfigureAwait(false);
+            return new BlockingReceiveReturnConnection(
+                connection,
+                _blockedChannelIndex,
+                _blockedReceiveCaptured,
+                _blockedReceiveRelease);
+        }
+
+        public void ReleaseBlockedReceive() => _blockedReceiveRelease.TrySetResult();
+    }
+
+    private sealed class BlockingReceiveReturnConnection : ICanDeviceConnection
+    {
+        private readonly ICanDeviceConnection _inner;
+        private readonly int _blockedChannelIndex;
+        private readonly TaskCompletionSource _blockedReceiveCaptured;
+        private readonly TaskCompletionSource _blockedReceiveRelease;
+        private int _hasBlocked;
+
+        public BlockingReceiveReturnConnection(
+            ICanDeviceConnection inner,
+            int blockedChannelIndex,
+            TaskCompletionSource blockedReceiveCaptured,
+            TaskCompletionSource blockedReceiveRelease)
+        {
+            _inner = inner;
+            _blockedChannelIndex = blockedChannelIndex;
+            _blockedReceiveCaptured = blockedReceiveCaptured;
+            _blockedReceiveRelease = blockedReceiveRelease;
+        }
+
+        public CanDeviceDescriptor Device => _inner.Device;
+
+        public ValueTask<CanOperationResult> ConfigureChannelAsync(
+            CanChannelConfiguration configuration,
+            CancellationToken cancellationToken) =>
+            _inner.ConfigureChannelAsync(configuration, cancellationToken);
+
+        public ValueTask<CanOperationResult> StartChannelAsync(
+            int channelIndex,
+            CancellationToken cancellationToken) =>
+            _inner.StartChannelAsync(channelIndex, cancellationToken);
+
+        public ValueTask<CanOperationResult> StopChannelAsync(
+            int channelIndex,
+            CancellationToken cancellationToken) =>
+            _inner.StopChannelAsync(channelIndex, cancellationToken);
+
+        public async ValueTask<CanReceiveBatch> ReceiveAsync(
+            int channelIndex,
+            CancellationToken cancellationToken)
+        {
+            var batch = await _inner.ReceiveAsync(channelIndex, cancellationToken)
+                .ConfigureAwait(false);
+            if (channelIndex == _blockedChannelIndex &&
+                Interlocked.Exchange(ref _hasBlocked, 1) == 0)
+            {
+                _blockedReceiveCaptured.TrySetResult();
+                await _blockedReceiveRelease.Task.WaitAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return batch;
+        }
+
+        public ValueTask<CanSendConfirmation> SendAsync(
+            CanSendRequest request,
+            CancellationToken cancellationToken) =>
+            _inner.SendAsync(request, cancellationToken);
+
+        public ValueTask<CanDeviceRuntimeStatus> GetStatusAsync(
+            CancellationToken cancellationToken) =>
+            _inner.GetStatusAsync(cancellationToken);
+
+        public ValueTask<CanOperationResult> CloseAsync(CancellationToken cancellationToken) =>
+            _inner.CloseAsync(cancellationToken);
+
+        public ValueTask DisposeAsync() => _inner.DisposeAsync();
     }
 }
