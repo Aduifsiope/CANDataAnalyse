@@ -60,6 +60,19 @@ public sealed class WindowWorkAreaBoundsTests
     }
 
     [Test]
+    public void ClampDoesNotThrowWhenFloatingPointTravelRoundsBelowOrigin()
+    {
+        const double origin = 291.3333333333333d;
+        const double roundedTravel = -5.684341886080802E-14d;
+
+        var result = WindowWorkAreaBounds.Clamp(
+            new Rect(origin, 0, 1280, 720),
+            new Rect(origin, 0, 1280 + roundedTravel, 720));
+
+        Assert.That(result.Left, Is.EqualTo(origin));
+    }
+
+    [Test]
     public void ConvertsCurrentMonitorPhysicalWorkAreaToWpfCoordinates()
     {
         var result = WindowMonitorWorkArea.ToDeviceIndependentRect(

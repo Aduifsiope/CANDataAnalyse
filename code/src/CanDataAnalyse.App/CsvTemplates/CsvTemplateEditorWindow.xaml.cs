@@ -22,6 +22,7 @@ public partial class CsvTemplateEditorWindow : Window
     private CsvTimestampFormat _selectedTimestampFormat;
     private CsvDataFormat _selectedDataFormat;
     private bool _isLoadingTemplate;
+    private bool _isNewTemplateDraft;
     private readonly ILocalizationService? _localization;
     private readonly LocalizationSubscription _localizationSubscription;
     private string _statusKey = "CsvEditor.Status.Loaded";
@@ -67,6 +68,9 @@ public partial class CsvTemplateEditorWindow : Window
             Data6ColumnTextBox,
             Data7ColumnTextBox
         ];
+        DelimiterTextBox.TextChanged += TimestampHeaderInput_Changed;
+        HeaderRowsTextBox.TextChanged += TimestampHeaderInput_Changed;
+        TimestampColumnTextBox.TextChanged += TimestampHeaderInput_Changed;
         PreviewLimitComboBox.ItemsSource = new[] { 100, 1000, 5000 };
         PreviewLimitComboBox.SelectedItem = 100;
         PreviewDataGrid.ItemsSource = _previewRows;
@@ -92,14 +96,53 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void NewTemplate_Click(object sender, RoutedEventArgs e)
     {
-        var template = CsvTemplate.CreateCurrentSampleTemplate() with
-        {
-            Name = T("CsvEditor.NewTemplateName", "新建 CSV 模板"),
-            Encoding = CsvFileEncoding.Utf8
-        };
-        LoadTemplate(template, null);
+        ResetEditorForNewTemplate();
         ClearPreview();
         SetStatus("CsvEditor.Status.New", "已新建模板。");
+    }
+
+    private void ResetEditorForNewTemplate()
+    {
+        _isLoadingTemplate = true;
+        _isNewTemplateDraft = true;
+        TemplateNameTextBox.Text = T("CsvEditor.NewTemplateName", "新建 CSV 模板");
+        DelimiterTextBox.Text = ",";
+        HeaderRowsTextBox.Text = "1";
+        ChannelColumnTextBox.Text = string.Empty;
+        DirectionColumnTextBox.Text = string.Empty;
+        TimestampColumnTextBox.Text = string.Empty;
+        CanIdColumnTextBox.Text = string.Empty;
+        FrameFormatColumnTextBox.Text = string.Empty;
+        FrameKindColumnTextBox.Text = string.Empty;
+        DlcColumnTextBox.Text = string.Empty;
+        DataColumnTextBox.Text = string.Empty;
+        foreach (var textBox in _dataColumnTextBoxes)
+        {
+            textBox.Text = string.Empty;
+        }
+
+        TimestampPatternTextBox.Text = string.Empty;
+        TimestampSampleTextBox.Text = string.Empty;
+        var mappings = CsvFrameTextMappings.Default;
+        StandardFrameAliasesTextBox.Text = JoinAliases(mappings.StandardFrameAliases);
+        ExtendedFrameAliasesTextBox.Text = JoinAliases(mappings.ExtendedFrameAliases);
+        DataFrameAliasesTextBox.Text = JoinAliases(mappings.DataFrameAliases);
+        RemoteFrameAliasesTextBox.Text = JoinAliases(mappings.RemoteFrameAliases);
+        ErrorFrameAliasesTextBox.Text = JoinAliases(mappings.ErrorFrameAliases);
+        CanIdFormatComboBox.SelectedValue = CsvCanIdFormat.Hexadecimal;
+        DataByteOrderComboBox.SelectedValue = CsvDataByteOrder.AsWritten;
+        _selectedTimestampFormat = CsvTimestampFormat.RelativeNumber;
+        RelativeTimeRadioButton.IsChecked = true;
+        _selectedDataFormat = CsvDataFormat.SingleColumnHexBytes;
+        SingleDataFormatRadioButton.IsChecked = true;
+        TimeUnitComboBox.SelectedIndex = -1;
+        _currentTemplatePath = null;
+        _isLoadingTemplate = false;
+        UpdateTimestampInputState();
+        UpdateTimestampValidation();
+        UpdateFrameAliasesValidation();
+        UpdateDataColumnInputState();
+        TrySuggestTimestampUnitFromHeader();
     }
 
     private void CopyBuiltInTemplate_Click(object sender, RoutedEventArgs e)
@@ -330,6 +373,8 @@ public partial class CsvTemplateEditorWindow : Window
             CsvPathText.Text = _csvPath;
             CsvPathText.ToolTip = _csvPath;
         }
+
+        TrySuggestTimestampUnitFromHeader();
     }
 
     private void CancelPreview()
@@ -485,7 +530,7 @@ public partial class CsvTemplateEditorWindow : Window
             SelectedValue(CanIdFormatComboBox, CsvCanIdFormat.Hexadecimal),
             CsvDlcFormat.DecimalOrHexadecimal,
             _selectedDataFormat,
-            SelectedValue(TimeUnitComboBox, CsvTimeUnit.Seconds),
+            GetSelectedTimeUnit(),
             GetTimestampPattern(),
             CreateFrameTextMappings(),
             _selectedDataFormat == CsvDataFormat.SingleColumnHexBytes
@@ -499,6 +544,7 @@ public partial class CsvTemplateEditorWindow : Window
     private void LoadTemplate(CsvTemplate template, string? filePath)
     {
         _isLoadingTemplate = true;
+        _isNewTemplateDraft = false;
         TemplateNameTextBox.Text = template.Name;
         DelimiterTextBox.Text = template.Delimiter;
         HeaderRowsTextBox.Text = template.HeaderRowCount.ToString();
@@ -605,6 +651,24 @@ public partial class CsvTemplateEditorWindow : Window
             : TimestampPatternTextBox.Text.Trim();
     }
 
+    private CsvTimeUnit GetSelectedTimeUnit()
+    {
+        if (TimeUnitComboBox.SelectedValue is CsvTimeUnit selected)
+        {
+            return selected;
+        }
+
+        if (_selectedTimestampFormat is
+            CsvTimestampFormat.RelativeNumber or CsvTimestampFormat.UnixTimestamp)
+        {
+            throw new CsvTemplateValidationException(T(
+                "CsvEditor.Validation.TimeUnitRequired",
+                "数值时间必须明确选择秒、毫秒或微秒。"));
+        }
+
+        return CsvTimeUnit.Seconds;
+    }
+
     private void TimestampFormatRadioButton_Checked(object sender, RoutedEventArgs e)
     {
         _selectedTimestampFormat = sender switch
@@ -621,6 +685,48 @@ public partial class CsvTemplateEditorWindow : Window
         };
         UpdateTimestampInputState();
         UpdateTimestampValidation();
+        TrySuggestTimestampUnitFromHeader();
+    }
+
+    private void TimestampHeaderInput_Changed(object sender, TextChangedEventArgs e) =>
+        TrySuggestTimestampUnitFromHeader();
+
+    private void TrySuggestTimestampUnitFromHeader()
+    {
+        if (_isLoadingTemplate ||
+            !_isNewTemplateDraft ||
+            string.IsNullOrWhiteSpace(_csvPath) ||
+            _selectedTimestampFormat is not
+                (CsvTimestampFormat.RelativeNumber or CsvTimestampFormat.UnixTimestamp) ||
+            DelimiterTextBox.Text.Length != 1 ||
+            !int.TryParse(HeaderRowsTextBox.Text, out var headerRows) ||
+            headerRows < 1 ||
+            !int.TryParse(TimestampColumnTextBox.Text, out var timestampColumn) ||
+            timestampColumn < 1)
+        {
+            return;
+        }
+
+        try
+        {
+            var encoding = new CsvEncodingDetector().Detect(_csvPath).Encoding;
+            var detection = CsvTimestampHeaderUnitInspector.DetectFile(
+                _csvPath,
+                DelimiterTextBox.Text[0],
+                headerRows,
+                timestampColumn,
+                encoding);
+            if (detection is not null)
+            {
+                TimeUnitComboBox.SelectedValue = detection.Unit;
+            }
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or
+            DecoderFallbackException or FormatException)
+        {
+            // Preview validation reports unreadable or malformed CSV files.
+        }
     }
 
     private void DataFormatRadioButton_Checked(object sender, RoutedEventArgs e)
@@ -875,9 +981,11 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void RefreshLocalizedChoices()
     {
-        var selectedTimeUnit = SelectedValue(
-            TimeUnitComboBox,
-            CsvTimeUnit.Seconds);
+        var hasSelectedTimeUnit =
+            TimeUnitComboBox.SelectedValue is CsvTimeUnit;
+        var selectedTimeUnit = hasSelectedTimeUnit
+            ? (CsvTimeUnit)TimeUnitComboBox.SelectedValue
+            : default;
         var selectedCanIdFormat = SelectedValue(
             CanIdFormatComboBox,
             CsvCanIdFormat.Hexadecimal);
@@ -888,7 +996,14 @@ public partial class CsvTemplateEditorWindow : Window
             (T("CsvEditor.TimeUnit.Seconds", "秒，例如 1.5 表示 1.5 秒"), CsvTimeUnit.Seconds),
             (T("CsvEditor.TimeUnit.Milliseconds", "毫秒，例如 1500 表示 1.5 秒"), CsvTimeUnit.Milliseconds),
             (T("CsvEditor.TimeUnit.Microseconds", "微秒，例如 1500000 表示 1.5 秒"), CsvTimeUnit.Microseconds));
-        TimeUnitComboBox.SelectedValue = selectedTimeUnit;
+        if (hasSelectedTimeUnit)
+        {
+            TimeUnitComboBox.SelectedValue = selectedTimeUnit;
+        }
+        else
+        {
+            TimeUnitComboBox.SelectedIndex = -1;
+        }
         CanIdFormatComboBox.ItemsSource = Choices(
             (T("CsvEditor.Id.Hex", "十六进制"), CsvCanIdFormat.Hexadecimal),
             (T("CsvEditor.Id.Decimal", "十进制"), CsvCanIdFormat.Decimal));
@@ -922,9 +1037,24 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void ShowBlockingError(string title, Exception exception)
     {
-        StatusText.Text = exception.Message;
-        MessageBox.Show(this, exception.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        var message = exception is CsvTimestampUnitMismatchException mismatch
+            ? F(
+                "CsvEditor.TimestampUnitMismatchFormat",
+                "时间戳列表头“{0}”表示{1}，但模板选择了{2}。请修改时间单位。",
+                mismatch.HeaderText,
+                TimeUnitName(mismatch.HeaderUnit),
+                TimeUnitName(mismatch.TemplateUnit))
+            : exception.Message;
+        StatusText.Text = message;
+        MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
     }
+
+    private string TimeUnitName(CsvTimeUnit unit) => unit switch
+    {
+        CsvTimeUnit.Milliseconds => T("CsvEditor.TimeUnit.Name.Milliseconds", "毫秒"),
+        CsvTimeUnit.Microseconds => T("CsvEditor.TimeUnit.Name.Microseconds", "微秒"),
+        _ => T("CsvEditor.TimeUnit.Name.Seconds", "秒")
+    };
 
     private sealed record Choice<T>(string Label, T Value);
 

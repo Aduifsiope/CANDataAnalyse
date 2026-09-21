@@ -1,0 +1,1958 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Interop;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using CanDataAnalyse.App.Windowing;
+using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.Dbc;
+using CanDataAnalyse.Devices.Capabilities;
+using CanDataAnalyse.Devices.Errors;
+using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Session;
+using CanDataAnalyse.Devices.Transmission;
+
+namespace CanDataAnalyse.App.Online;
+
+public partial class OnlineCanConsoleWindow : Window
+{
+    private const long StateRefreshIntervalMilliseconds = 250;
+    private readonly OnlineCanWorkspaceService _workspace;
+    private readonly ObservableCollection<OnlineFrameRow> _frames = new();
+    private readonly ObservableCollection<OnlineAggregateFrameRow> _aggregateFrames = new();
+    private readonly OnlineCanDisplayPump? _displayPump;
+    private readonly OnlineDisplayRefreshScheduler _displayRefresh;
+    private OnlineDisplayQuery? _displayQuery;
+    private OnlineDisplayPage? _displayPage;
+    private long _queryRevision;
+    private long? _displayAnchor;
+    private string? _displaySort;
+    private bool _displaySortDescending;
+    private bool _updatingDisplay;
+    private int _stateDirty = 1;
+    private readonly ObservableCollection<TransmitRunRow> _transmitRuns = new();
+    private readonly ObservableCollection<DbcSignalValueRow> _dbcSignalValues = new();
+    private readonly ClassicCanMessageEncoder _messageEncoder = new();
+    private readonly DispatcherTimer _refreshTimer;
+    private CanDatabase? _database;
+    private bool _allowApplicationClose;
+    private bool _busy;
+    private bool _sendOncePending;
+    private bool _sendPanelExpanded = true;
+    private long _nextStateRefreshAt;
+    private CanAcceptanceFilter _can1AcceptanceFilter = CanAcceptanceFilter.AcceptAll;
+    private CanAcceptanceFilter _can2AcceptanceFilter = CanAcceptanceFilter.AcceptAll;
+
+    internal OnlineCanConsoleWindow(OnlineCanWorkspaceService workspace)
+    {
+        _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
+        InitializeComponent();
+        InitializeChoices();
+        FrameGrid.ItemsSource = _frames;
+        AggregateFrameGrid.ItemsSource = _aggregateFrames;
+        TransmitRunsGrid.ItemsSource = _transmitRuns;
+        DbcSignalGrid.ItemsSource = _dbcSignalValues;
+        _displayRefresh = new OnlineDisplayRefreshScheduler(Dispatcher, () => RefreshTimer_Tick(null, EventArgs.Empty));
+        _displayPump = new OnlineCanDisplayPump(_workspace.DrainDisplayFrames, _workspace.WaitForDisplayFramesAsync);
+        _displayPump.PageAvailable += DisplayPump_PageAvailable;
+        SubmitDisplayQuery();
+        _refreshTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(50),
+            DispatcherPriority.Background,
+            RefreshTimer_Tick,
+            Dispatcher);
+        _workspace.StateChanged += Workspace_StateChanged;
+        Closed += async (_, _) => await _displayPump.DisposeAsync();
+        Loaded += async (_, _) => await RefreshDevicesAsync();
+        RefreshState();
+        UpdateSendSummary();
+    }
+
+    public void SetDatabase(CanDatabase? database)
+    {
+        _database = database;
+        if (IsInitialized)
+        {
+            PopulateDbcMessages();
+        }
+    }
+
+    public void AllowApplicationClose() => _allowApplicationClose = true;
+
+    private void InitializeChoices()
+    {
+        FrameViewModeBox.ItemsSource = new[]
+        {
+            new Choice<OnlineFrameViewMode>(T("OnlineConsole.Choice.Stream", "流水"), OnlineFrameViewMode.Stream),
+            new Choice<OnlineFrameViewMode>(T("OnlineConsole.Choice.Aggregate", "聚合"), OnlineFrameViewMode.Aggregate),
+        };
+        ConfigureChoiceBox(FrameViewModeBox);
+
+        var bitrates = new[]
+        {
+            20_000, 33_333, 40_000, 50_000, 66_666, 80_000, 83_333,
+            100_000, 125_000, 200_000, 250_000, 400_000, 500_000,
+            666_000, 800_000, 1_000_000,
+        }.Select(value => new Choice<int>(FormatBitrate(value), value)).ToArray();
+        Can1BitrateBox.ItemsSource = bitrates;
+        Can2BitrateBox.ItemsSource = bitrates;
+        Can1BitrateBox.DisplayMemberPath = nameof(Choice<int>.Label);
+        Can2BitrateBox.DisplayMemberPath = nameof(Choice<int>.Label);
+        Can1BitrateBox.SelectedValuePath = nameof(Choice<int>.Value);
+        Can2BitrateBox.SelectedValuePath = nameof(Choice<int>.Value);
+        Can1BitrateBox.SelectedValue = 500_000;
+        Can2BitrateBox.SelectedValue = 500_000;
+
+        var modes = new[]
+        {
+            new Choice<CanChannelMode>(T("OnlineConsole.Choice.Normal", "正常"), CanChannelMode.Normal),
+            new Choice<CanChannelMode>(T("OnlineConsole.Choice.ListenOnly", "只听"), CanChannelMode.ListenOnly),
+            new Choice<CanChannelMode>(T("OnlineConsole.Choice.SelfReception", "自发自收"), CanChannelMode.SelfReception),
+        };
+        foreach (var box in new[] { Can1ModeBox, Can2ModeBox })
+        {
+            box.ItemsSource = modes;
+            box.DisplayMemberPath = nameof(Choice<CanChannelMode>.Label);
+            box.SelectedValuePath = nameof(Choice<CanChannelMode>.Value);
+            box.SelectedValue = CanChannelMode.Normal;
+        }
+
+        var acceptanceModes = new[]
+        {
+            new Choice<CanAcceptanceFilterMode>(T("OnlineConsole.Choice.AllFrameFormats", "接收全部帧"), CanAcceptanceFilterMode.AllFrameFormats),
+            new Choice<CanAcceptanceFilterMode>(T("OnlineConsole.Choice.StandardOnly", "仅标准帧"), CanAcceptanceFilterMode.StandardOnly),
+            new Choice<CanAcceptanceFilterMode>(T("OnlineConsole.Choice.ExtendedOnly", "仅扩展帧"), CanAcceptanceFilterMode.ExtendedOnly),
+        };
+        foreach (var box in new[] { Can1AcceptanceModeBox, Can2AcceptanceModeBox })
+        {
+            box.ItemsSource = acceptanceModes;
+            box.DisplayMemberPath = nameof(Choice<CanAcceptanceFilterMode>.Label);
+            box.SelectedValuePath = nameof(Choice<CanAcceptanceFilterMode>.Value);
+            box.SelectedValue = CanAcceptanceFilterMode.AllFrameFormats;
+        }
+
+        ChannelFilterBox.ItemsSource = new[]
+        {
+            new Choice<int?>(T("OnlineConsole.Choice.All", "全部"), null),
+            new Choice<int?>("CAN1", 0),
+            new Choice<int?>("CAN2", 1),
+        };
+        DirectionFilterBox.ItemsSource = new[]
+        {
+            new Choice<CanFrameDirection?>(T("OnlineConsole.Choice.All", "全部"), null),
+            new Choice<CanFrameDirection?>("Rx", CanFrameDirection.Receive),
+            new Choice<CanFrameDirection?>("Tx", CanFrameDirection.Transmit),
+        };
+        ConfigureChoiceBox(ChannelFilterBox);
+        ConfigureChoiceBox(DirectionFilterBox);
+
+        SendChannelBox.ItemsSource = new[]
+        {
+            new Choice<int>("CAN1", 0),
+            new Choice<int>("CAN2", 1),
+        };
+        SendFormatBox.ItemsSource = new[]
+        {
+            new Choice<CanFrameFormat>(T("OnlineConsole.Choice.StandardFrame", "标准帧"), CanFrameFormat.Standard),
+            new Choice<CanFrameFormat>(T("OnlineConsole.Choice.ExtendedFrame", "扩展帧"), CanFrameFormat.Extended),
+        };
+        SendKindBox.ItemsSource = new[]
+        {
+            new Choice<CanFrameKind>(T("OnlineConsole.Choice.DataFrame", "数据帧"), CanFrameKind.Data),
+            new Choice<CanFrameKind>(T("OnlineConsole.Choice.RemoteFrame", "远程帧"), CanFrameKind.Remote),
+        };
+        SendDlcBox.ItemsSource = Enumerable.Range(0, 9)
+            .Select(value => new Choice<int>(value.ToString(CultureInfo.InvariantCulture), value))
+            .ToArray();
+        ConfigureChoiceBox(SendChannelBox);
+        ConfigureChoiceBox(SendFormatBox);
+        ConfigureChoiceBox(SendKindBox);
+        ConfigureChoiceBox(SendDlcBox);
+        SendDlcBox.SelectedValue = 8;
+
+        PeriodicEndModeBox.ItemsSource = new[]
+        {
+            new Choice<PeriodicTransmitEndMode>(T("OnlineConsole.Choice.Continuous", "持续发送"), PeriodicTransmitEndMode.Continuous),
+            new Choice<PeriodicTransmitEndMode>(T("OnlineConsole.Choice.FixedCount", "指定次数"), PeriodicTransmitEndMode.Count),
+            new Choice<PeriodicTransmitEndMode>(T("OnlineConsole.Choice.FixedDuration", "指定时长"), PeriodicTransmitEndMode.Duration),
+        };
+        ConfigureChoiceBox(PeriodicEndModeBox);
+        PopulateDbcMessages();
+    }
+
+    private static void ConfigureChoiceBox(ComboBox box)
+    {
+        box.DisplayMemberPath = "Label";
+        box.SelectedValuePath = "Value";
+        box.SelectedIndex = 0;
+    }
+
+    private async void RefreshDevices_Click(object sender, RoutedEventArgs e) =>
+        await RefreshDevicesAsync();
+
+    private async Task RefreshDevicesAsync()
+    {
+        if (_busy || _workspace.ActiveSession is not null)
+        {
+            return;
+        }
+
+        await ExecuteBusyAsync(async () =>
+        {
+            try
+            {
+                var devices = await _workspace.EnumerateAsync();
+                DeviceComboBox.ItemsSource = devices;
+                DeviceComboBox.SelectedIndex = devices.Count > 0 ? 0 : -1;
+                ConsoleStatusText.Text = devices.Count > 0
+                    ? F("OnlineConsole.Status.DevicesFoundFormat", "发现 {0} 个 CAN 设备。", devices.Count)
+                    : T("OnlineConsole.Status.NoDevices", "未发现 CANalyst-II，请检查 USB 连接和驱动。");
+            }
+            catch (Exception exception)
+            {
+                DeviceComboBox.ItemsSource = Array.Empty<CanDeviceDescriptor>();
+                ShowError(T("OnlineConsole.Title.RefreshFailed", "刷新设备失败"), exception.Message);
+            }
+        });
+    }
+
+    private async void Connect_Click(object sender, RoutedEventArgs e)
+    {
+        if (DeviceComboBox.SelectedItem is not CanDeviceDescriptor device)
+        {
+            ShowError(
+                T("OnlineConsole.Title.Connect", "无法连接"),
+                T("OnlineConsole.Prompt.SelectDeviceFirst", "请先选择设备。"));
+            return;
+        }
+
+        await ExecuteBusyAsync(async () =>
+        {
+            var result = await _workspace.ConnectAsync(device);
+            if (!result.Succeeded)
+            {
+                ShowOperationError(T("OnlineConsole.Title.ConnectFailed", "连接失败"), result.Error);
+                return;
+            }
+
+            ConsoleStatusText.Text = F(
+                "OnlineConsole.Status.ConnectedFormat",
+                "已连接 {0}。请选择通道配置并启动。",
+                device.DisplayName);
+        });
+    }
+
+    private async void Disconnect_Click(object sender, RoutedEventArgs e)
+    {
+        await ExecuteBusyAsync(async () =>
+        {
+            var result = await _workspace.DisconnectAsync();
+            if (!result.Succeeded)
+            {
+                ShowOperationError(T("OnlineConsole.Title.DisconnectFailed", "断开设备失败"), result.Error);
+                return;
+            }
+
+            ConsoleStatusText.Text = T("OnlineConsole.Status.Disconnected", "设备已断开。");
+        });
+    }
+
+    private void DeviceInfo_Click(object sender, RoutedEventArgs e)
+    {
+        var device = _workspace.ActiveSession?.Device ?? DeviceComboBox.SelectedItem as CanDeviceDescriptor;
+        if (device is null)
+        {
+            return;
+        }
+
+        var version = device.VersionInfo;
+        MessageBox.Show(
+            this,
+            BuildDeviceInfoText(device),
+            T("OnlineConsole.Title.DeviceInfo", "设备信息"),
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
+    internal static string BuildDeviceInfoText(CanDeviceDescriptor device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        var version = device.VersionInfo;
+        var periodic = device.Capabilities.SoftwarePeriodicTransmit;
+        var periodicText = periodic is null
+            ? T("OnlineConsole.DeviceInfo.PeriodicUnavailable", "不支持")
+            : F(
+                "OnlineConsole.DeviceInfo.PeriodicSoftwareFormat",
+                "软件调度；周期 {0:0.###}..{1:0.###} ms；步进 {2:0.###} ms；最多 {3} 个任务；抖动 {4}",
+                periodic.MinimumPeriod.TotalMilliseconds,
+                periodic.MaximumPeriod.TotalMilliseconds,
+                periodic.PeriodStep.TotalMilliseconds,
+                periodic.MaximumConcurrentTasks,
+                periodic.VerifiedMaximumJitter is { } jitter
+                    ? F(
+                        "OnlineConsole.DeviceInfo.JitterVerifiedFormat",
+                        "已验证 ≤ {0:0.###} ms",
+                        jitter.TotalMilliseconds)
+                    : T(
+                        "OnlineConsole.DeviceInfo.JitterUnverified",
+                        "尚未完成受控总线实物验证"));
+        var timestampCapability = device.Capabilities.DeviceTimestamp;
+        var timestampText = timestampCapability.ReceiveTimestampAvailable
+            ? F(
+                "OnlineConsole.DeviceInfo.TimestampFormat",
+                "设备相对时间；分辨率 {0} ms；{1}",
+                (timestampCapability.SecondsPerTick * 1000).ToString(
+                    "0.#########",
+                    CultureInfo.CurrentCulture),
+                timestampCapability.Scope switch
+                {
+                    CanDeviceTimestampScope.Device =>
+                        T("OnlineConsole.DeviceInfo.TimestampScope.Device", "整机共享计数器"),
+                    CanDeviceTimestampScope.Channel =>
+                        T("OnlineConsole.DeviceInfo.TimestampScope.Channel", "每通道独立计数器"),
+                    _ => T(
+                        "OnlineConsole.DeviceInfo.TimestampScope.Unknown",
+                        "计数器作用域未验证，按通道隔离"),
+                })
+            : T("OnlineConsole.DeviceInfo.TimestampUnavailable", "设备时间戳不可用");
+
+        return F(
+            "OnlineConsole.DeviceInfo.Format",
+            "设备：{0}\n实例：{1}\n适配器：{2}\n通道：{3}\n硬件类型：{4}\n序列号：{5}\n硬件版本：{6}\n固件版本：{7}\n驱动版本：{8}\n接口库版本：{9}\n协议：Classic CAN\n主时间源：{10}\n周期发送能力：{11}\nAdapter 诊断：{12}",
+            device.DisplayName,
+            device.DeviceInstanceId,
+            device.AdapterType,
+            device.Capabilities.ChannelCount,
+            version?.HardwareType ?? "--",
+            version?.SerialNumber ?? "--",
+            version?.HardwareVersion ?? "--",
+            version?.FirmwareVersion ?? "--",
+            version?.DriverVersion ?? "--",
+            version?.InterfaceLibraryVersion ?? "--",
+            timestampText,
+            periodicText,
+            string.IsNullOrWhiteSpace(version?.AdapterDiagnostic)
+                ? "--"
+                : version.AdapterDiagnostic);
+    }
+
+    private async void StartChannel_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string channelText } ||
+            !int.TryParse(channelText, out var channelIndex))
+        {
+            return;
+        }
+
+        var configuration = BuildChannelConfiguration(channelIndex);
+        await ExecuteBusyAsync(async () =>
+        {
+            var result = await _workspace.ConfigureAndStartChannelAsync(configuration);
+            if (!result.Succeeded)
+            {
+                ShowOperationError(
+                    F("OnlineConsole.Title.ChannelStartFailedFormat", "CAN{0} 启动失败", channelIndex + 1),
+                    result.Error);
+                return;
+            }
+
+            ConsoleStatusText.Text = F(
+                "OnlineConsole.Status.ChannelStartedFormat",
+                "CAN{0} 已启动，发送保持锁定。",
+                channelIndex + 1);
+        });
+    }
+
+    private async void StopChannel_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string channelText } ||
+            !int.TryParse(channelText, out var channelIndex))
+        {
+            return;
+        }
+
+        await ExecuteBusyAsync(async () =>
+        {
+            var result = await _workspace.StopChannelAsync(channelIndex);
+            if (!result.Succeeded)
+            {
+                ShowOperationError(
+                    F("OnlineConsole.Title.ChannelStopFailedFormat", "CAN{0} 停止失败", channelIndex + 1),
+                    result.Error);
+                return;
+            }
+
+            ConsoleStatusText.Text = F(
+                "OnlineConsole.Status.ChannelStoppedFormat",
+                "CAN{0} 已停止并重新锁定发送。",
+                channelIndex + 1);
+        });
+    }
+
+    private void UnlockChannel_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string channelText } ||
+            !int.TryParse(channelText, out var channelIndex) ||
+            _workspace.ActiveSession?.GetSnapshot().Channels[channelIndex] is not { } channel)
+        {
+            return;
+        }
+
+        if (channel.IsTransmitUnlocked)
+        {
+            _workspace.LockChannel(channelIndex);
+            ConsoleStatusText.Text = F(
+                "OnlineConsole.Status.ChannelLockedFormat",
+                "CAN{0} 发送已锁定。",
+                channelIndex + 1);
+            return;
+        }
+
+        var configuration = channel.Configuration;
+        var answer = MessageBox.Show(
+            this,
+            F(
+                "OnlineConsole.ConfirmUnlock.Format",
+                "设备：{0}\n通道：CAN{1}\n波特率：{2}\n模式：{3}\n\n解锁后，单帧和周期发送可向 CAN 总线提交数据。",
+                _workspace.ActiveSession.Device.DisplayName,
+                channelIndex + 1,
+                FormatBitrate(configuration?.ArbitrationBitrate ?? 0),
+                FormatMode(configuration?.Mode)),
+            T("OnlineConsole.Title.ConfirmUnlock", "确认解锁发送"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var result = _workspace.UnlockChannel(channelIndex);
+        if (!result.Succeeded)
+        {
+            ShowOperationError(T("OnlineConsole.Title.UnlockFailed", "无法解锁发送"), result.Error);
+        }
+    }
+
+    private async void SendOnce_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sendOncePending)
+        {
+            return;
+        }
+
+        if (!TryCreateSendRequest(out var request, out var error))
+        {
+            ShowError(T("OnlineConsole.Title.InvalidFrame", "发送帧无效"), error);
+            return;
+        }
+
+        _sendOncePending = true;
+        UpdateTransmitCommandAvailability();
+        try
+        {
+            var result = await _workspace.SendOnceAsync(request!);
+            if (!result.Succeeded)
+            {
+                ShowOperationError(T("OnlineConsole.Title.SendFailed", "发送失败"), result.Error);
+                return;
+            }
+
+            ConsoleStatusText.Text = T(
+                "OnlineConsole.Status.SendOnceSucceeded",
+                "单帧已由设备确认提交。");
+        }
+        catch (OperationCanceledException)
+        {
+            ConsoleStatusText.Text = T("OnlineConsole.Status.Canceled", "操作已取消。");
+        }
+        catch (Exception exception)
+        {
+            ShowError(T("OnlineConsole.Title.SendFailed", "发送失败"), exception.Message);
+        }
+        finally
+        {
+            _sendOncePending = false;
+            UpdateTransmitCommandAvailability();
+        }
+    }
+
+    private void StartPeriodic_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryCreateSendRequest(out var request, out var frameError))
+        {
+            ShowError(T("OnlineConsole.Title.InvalidPeriodic", "周期任务无效"), frameError);
+            return;
+        }
+
+        if (!double.TryParse(
+                PeriodMillisecondsTextBox.Text,
+                NumberStyles.Float,
+                CultureInfo.CurrentCulture,
+                out var periodMilliseconds) ||
+            !double.IsFinite(periodMilliseconds) || periodMilliseconds <= 0 ||
+            !double.TryParse(
+                PeriodicDelayTextBox.Text,
+                NumberStyles.Float,
+                CultureInfo.CurrentCulture,
+                out var delayMilliseconds) ||
+            !double.IsFinite(delayMilliseconds) || delayMilliseconds < 0 ||
+            !TryCreateTimeSpanFromMilliseconds(
+                periodMilliseconds,
+                allowZero: false,
+                out var period) ||
+            !TryCreateTimeSpanFromMilliseconds(
+                delayMilliseconds,
+                allowZero: true,
+                out var startDelay))
+        {
+            ShowError(
+                T("OnlineConsole.Title.InvalidPeriodic", "周期任务无效"),
+                T("OnlineConsole.Validation.PeriodAndDelay", "周期和启动延迟必须是有效的非负数值。"));
+            return;
+        }
+
+        var endMode = (PeriodicTransmitEndMode)PeriodicEndModeBox.SelectedValue;
+        long sendCount = 0;
+        var duration = TimeSpan.Zero;
+        var durationSeconds = 0d;
+        if (endMode == PeriodicTransmitEndMode.Count &&
+            (!long.TryParse(PeriodicEndValueTextBox.Text, out sendCount) || sendCount <= 0))
+        {
+            ShowError(
+                T("OnlineConsole.Title.InvalidPeriodic", "周期任务无效"),
+                T("OnlineConsole.Validation.SendCount", "发送次数必须是大于 0 的整数。"));
+            return;
+        }
+
+        if (endMode == PeriodicTransmitEndMode.Duration &&
+            (!double.TryParse(
+                    PeriodicEndValueTextBox.Text,
+                    NumberStyles.Float,
+                    CultureInfo.CurrentCulture,
+                    out durationSeconds) ||
+                !double.IsFinite(durationSeconds) || durationSeconds <= 0))
+        {
+            ShowError(
+                T("OnlineConsole.Title.InvalidPeriodic", "周期任务无效"),
+                T("OnlineConsole.Validation.Duration", "发送时长必须是大于 0 的秒数。"));
+            return;
+        }
+        else if (endMode == PeriodicTransmitEndMode.Duration)
+        {
+            if (!TryCreateTimeSpanFromSeconds(
+                    durationSeconds,
+                    allowZero: false,
+                    out duration))
+            {
+                ShowError(
+                    T("OnlineConsole.Title.InvalidPeriodic", "周期任务无效"),
+                    T("OnlineConsole.Validation.Duration", "发送时长必须是大于 0 的秒数。"));
+                return;
+            }
+        }
+
+        var definition = new PeriodicTransmitDefinition(
+            Guid.NewGuid(),
+            $"{FormatCanId(request!.Frame.Id, request.Frame.Format)} / {periodMilliseconds:0.###} ms",
+            request,
+            period,
+            endMode,
+            sendCount,
+            duration,
+            startDelay);
+        var result = _workspace.StartPeriodic(definition);
+        if (!result.Succeeded)
+        {
+            ShowOperationError(T("OnlineConsole.Title.StartPeriodicFailed", "无法启动周期任务"), result.Error);
+            return;
+        }
+
+        ConsoleStatusText.Text = T(
+            "OnlineConsole.Status.PeriodicStarted",
+            "软件周期发送任务已启动。");
+        RefreshState();
+    }
+
+    private async void StopSelectedPeriodic_Click(object sender, RoutedEventArgs e)
+    {
+        if (TransmitRunsGrid.SelectedItem is TransmitRunRow run && run.IsRunning)
+        {
+            await _workspace.StopPeriodicAsync(run.DefinitionId);
+            RefreshState();
+        }
+    }
+
+    private void ReleaseSelectedCompletedTransmitRun_Click(object sender, RoutedEventArgs e)
+    {
+        if (TransmitRunsGrid.SelectedItem is not TransmitRunRow { IsRunning: false } run)
+        {
+            return;
+        }
+
+        var result = _workspace.ReleaseCompletedTransmitRun(run.DefinitionId);
+        if (!result.Succeeded)
+        {
+            ShowOperationError(
+                T("OnlineConsole.Title.ReleaseCompletedRunFailed", "无法删除发送运行"),
+                result.Error);
+            return;
+        }
+
+        ConsoleStatusText.Text = T(
+            "OnlineConsole.Status.CompletedRunReleased",
+            "已删除选中的发送运行及其审计文件。");
+        RefreshState();
+    }
+
+    private void ClearCompletedTransmitRuns_Click(object sender, RoutedEventArgs e)
+    {
+        var released = _workspace.ReleaseCompletedTransmitRuns();
+        ConsoleStatusText.Text = F(
+            "OnlineConsole.Status.CompletedRunsClearedFormat",
+            "已清理 {0} 条完成的发送运行及其审计文件。",
+            released);
+        RefreshState();
+    }
+
+    private void TransmitRunsGrid_SelectionChanged(
+        object sender,
+        SelectionChangedEventArgs e) => UpdateTransmitRunActions();
+
+    private async void StopAllSending_Click(object sender, RoutedEventArgs e)
+    {
+        var result = await _workspace.StopAllSendingAsync();
+        ConsoleStatusText.Text = F(
+            "OnlineConsole.Status.AllSendingStoppedFormat",
+            "全部发送已停止，CAN1 和 CAN2 已重新锁定。执行时间 {0:HH:mm:ss.fff}，耗时 {1:0.0} ms，取消 {2} 项请求。",
+            result.ExecutedAt.ToLocalTime(),
+            result.Elapsed.TotalMilliseconds,
+            result.CanceledRequestCount);
+        RefreshState();
+    }
+
+    private void RefreshTimer_Tick(object? sender, EventArgs e)
+    {
+        var nowTicks = Environment.TickCount64;
+        foreach (var row in _aggregateFrames) row.ClearExpiredHighlights(nowTicks);
+        var page = _displayPump?.Latest;
+        if (page is not null && page.QueryRevision == _queryRevision && !ReferenceEquals(page, _displayPage))
+        {
+            ApplyDisplayPage(page, nowTicks);
+            _displayPage = page;
+        }
+        if (_displayPump?.Failure is { } failure)
+        {
+            ConsoleStatusText.Text = failure.Message;
+        }
+        var stateDirty = Interlocked.Exchange(ref _stateDirty, 0) != 0;
+        if (nowTicks >= _nextStateRefreshAt || stateDirty)
+        {
+            RefreshState();
+            _nextStateRefreshAt = nowTicks + StateRefreshIntervalMilliseconds;
+        }
+    }
+
+    private void ApplyDisplayPage(OnlineDisplayPage page, long now)
+    {
+        _updatingDisplay = true;
+        try
+        {
+            var aggregate = AggregateFrameGrid.Visibility == Visibility.Visible;
+            DisplayHistoryScrollBar.Maximum = Math.Max(0, page.TotalCount - (_displayQuery?.PageSize ?? 40));
+            DisplayHistoryScrollBar.ViewportSize = _displayQuery?.PageSize ?? 40;
+            DisplayHistoryScrollBar.LargeChange = _displayQuery?.PageSize ?? 40;
+            DisplayHistoryScrollBar.Value = page.Offset;
+            if (aggregate)
+            {
+                while (_aggregateFrames.Count > page.Aggregates.Length)
+                    _aggregateFrames.RemoveAt(_aggregateFrames.Count - 1);
+                for (var i = 0; i < page.Aggregates.Length; i++)
+                {
+                    var snapshot = page.Aggregates[i];
+                    if (i == _aggregateFrames.Count)
+                        _aggregateFrames.Add(OnlineAggregateFrameRow.From(snapshot.Frame));
+                    else if (_aggregateFrames[i].Key != OnlineAggregateKey.From(snapshot.Frame))
+                        _aggregateFrames[i] = OnlineAggregateFrameRow.From(snapshot.Frame);
+                    _aggregateFrames[i].ApplySnapshot(snapshot, now);
+                }
+            }
+            else
+            {
+                while (_frames.Count > page.Frames.Length) _frames.RemoveAt(_frames.Count - 1);
+                for (var i = 0; i < page.Frames.Length; i++)
+                {
+                    if (i == _frames.Count) _frames.Add(OnlineFrameRow.From(page.Frames[i]));
+                    else
+                    {
+                        if (!_frames[i].Matches(page.Frames[i]) && FrameGrid.SelectedItem == _frames[i])
+                            FrameGrid.SelectedItem = null;
+                        _frames[i].Apply(page.Frames[i]);
+                    }
+                }
+                if (PauseAutoScrollCheckBox.IsChecked == true && page.Frames.Length > 0)
+                    _displayAnchor = page.Frames[0].SessionSequence;
+            }
+        }
+        finally { _updatingDisplay = false; }
+        SubmitDisplayQuery();
+    }
+
+    private void RefreshState()
+    {
+        var session = _workspace.ActiveSession;
+        var snapshot = session?.GetSnapshot();
+        var connected = session is not null;
+        RefreshDevicesButton.IsEnabled = !_busy && !connected;
+        DeviceComboBox.IsEnabled = !_busy && !connected;
+        ConnectButton.IsEnabled = !_busy && !connected && DeviceComboBox.SelectedItem is not null;
+        DisconnectButton.IsEnabled = !_busy && connected;
+        DeviceInfoButton.IsEnabled = connected;
+        AdvancedFilterButton.IsEnabled = connected && !_busy &&
+            snapshot!.Channels.All(channel => channel.State != CanChannelState.Running);
+
+        if (!connected)
+        {
+            DeviceStateText.Text = T("OnlineConsole.State.Disconnected", "未连接");
+            DeviceStateBadge.Background = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+            DeviceStateBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225));
+            UpdateChannelControls(0, null);
+            UpdateChannelControls(1, null);
+            TotalStatisticsText.Text = "Rx 0 / Tx 0";
+            SetIntegrity(T("OnlineConsole.Integrity.Disconnected", "数据完整性：未连接"), false);
+            RefreshTransmitRuns();
+            return;
+        }
+
+        var faulted = snapshot!.DeviceState == CanDeviceSessionState.Faulted;
+        DeviceStateText.Text = faulted
+            ? T("OnlineConsole.State.Faulted", "设备故障")
+            : T("OnlineConsole.State.Connected", "已连接");
+        DeviceStateBadge.Background = new SolidColorBrush(
+            faulted ? Color.FromRgb(254, 226, 226) : Color.FromRgb(220, 252, 231));
+        DeviceStateBadge.BorderBrush = new SolidColorBrush(
+            faulted ? Color.FromRgb(239, 68, 68) : Color.FromRgb(34, 197, 94));
+        foreach (var channel in snapshot.Channels)
+        {
+            UpdateChannelControls(channel.ChannelIndex, channel);
+        }
+
+        TotalStatisticsText.Text =
+            $"Rx {snapshot.TotalReceivedFrames:N0} / Tx {snapshot.TotalTransmittedFrames:N0}";
+        SetIntegrity(
+            snapshot.Integrity == CanSessionIntegrity.Complete
+                ? T("OnlineConsole.Integrity.Complete", "数据完整性：完整")
+                : snapshot.Integrity == CanSessionIntegrity.TimeContinuityLost
+                    ? T("OnlineConsole.Integrity.TimeContinuityLost", "数据完整性：时间连续性丢失")
+                    : T("OnlineConsole.Integrity.Incomplete", "数据完整性：不完整"),
+            snapshot.Integrity == CanSessionIntegrity.Complete);
+        DiagnosticTextBox.Text = string.Join(
+            Environment.NewLine,
+            snapshot.Diagnostics.TakeLast(20).Select(item =>
+                $"{item.ObservedAt:HH:mm:ss.fff}  {item.Code}  {item.DiagnosticMessage}"));
+        RefreshTransmitRuns();
+    }
+
+    private void UpdateChannelControls(int channelIndex, CanChannelStatusSnapshot? channel)
+    {
+        var bitrate = channelIndex == 0 ? Can1BitrateBox : Can2BitrateBox;
+        var mode = channelIndex == 0 ? Can1ModeBox : Can2ModeBox;
+        var start = channelIndex == 0 ? StartCan1Button : StartCan2Button;
+        var stop = channelIndex == 0 ? StopCan1Button : StopCan2Button;
+        var unlock = channelIndex == 0 ? UnlockCan1Button : UnlockCan2Button;
+        var rate = channelIndex == 0 ? Can1RateText : Can2RateText;
+        var count = channelIndex == 0 ? Can1CountText : Can2CountText;
+        var pending = channelIndex == 0 ? Can1PendingText : Can2PendingText;
+        var status = channelIndex == 0 ? Can1StatusText : Can2StatusText;
+        var running = channel?.State == CanChannelState.Running;
+        var connected = channel is not null;
+
+        bitrate.IsEnabled = connected && !running && !_busy;
+        mode.IsEnabled = connected && !running && !_busy;
+        start.IsEnabled = connected && !running && !_busy;
+        stop.IsEnabled = connected && running && !_busy;
+        unlock.IsEnabled = connected && running &&
+            channel!.Configuration?.Mode == CanChannelMode.Normal && !_busy;
+        unlock.Content = channel?.IsTransmitUnlocked == true
+            ? T("OnlineConsole.Action.LockSending", "锁定发送")
+            : T("OnlineConsole.Action.UnlockSending", "解锁发送");
+        rate.Text = F(
+            "OnlineConsole.Rate.Format",
+            "{0:N0} 帧/s",
+            channel?.ReceiveFramesPerSecond ?? 0);
+        count.Text = $"{channel?.TotalReceivedFrames ?? 0:N0} / {channel?.TotalTransmittedFrames ?? 0:N0}";
+        pending.Text = channel?.DevicePendingFrames?.ToString("N0", CultureInfo.CurrentCulture) ?? "--";
+        status.Text = channel is null
+            ? T("OnlineConsole.Channel.UnconfiguredLocked", "未配置 / 已锁定")
+            : $"{FormatState(channel.State)} / " +
+                (channel.IsTransmitUnlocked
+                    ? T("OnlineConsole.Channel.Unlocked", "已解锁")
+                    : T("OnlineConsole.Channel.Locked", "已锁定"));
+    }
+
+    private void RefreshTransmitRuns()
+    {
+        var selectedDefinitionId =
+            (TransmitRunsGrid.SelectedItem as TransmitRunRow)?.DefinitionId;
+        var snapshots = _workspace.GetTransmitRuns();
+        var rows = snapshots.Select(TransmitRunRow.From).ToArray();
+        while (_transmitRuns.Count > rows.Length) _transmitRuns.RemoveAt(_transmitRuns.Count - 1);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            if (i == _transmitRuns.Count) _transmitRuns.Add(rows[i]);
+            else if (_transmitRuns[i] != rows[i]) _transmitRuns[i] = rows[i];
+        }
+
+        if (selectedDefinitionId is { } definitionId)
+        {
+            TransmitRunsGrid.SelectedItem = _transmitRuns.FirstOrDefault(
+                run => run.DefinitionId == definitionId);
+        }
+
+        var hasRunning = snapshots.Any(run => run.IsRunning);
+        StopAllSendingButton.Visibility = hasRunning ? Visibility.Visible : Visibility.Collapsed;
+        UpdateTransmitRunActions();
+        UpdateTransmitCommandAvailability();
+    }
+
+    private void UpdateTransmitCommandAvailability()
+    {
+        var selectedChannel = SendChannelBox.SelectedValue as int? ?? 0;
+        var channel = _workspace.ActiveSession?.GetSnapshot().Channels
+            .FirstOrDefault(item => item.ChannelIndex == selectedChannel);
+        var canSend = channel?.State == CanChannelState.Running && channel.IsTransmitUnlocked;
+        var periodicCapability = _workspace.ActiveSession?.Device.Capabilities
+            .SoftwarePeriodicTransmit;
+        SendOnceButton.IsEnabled = canSend && !_busy && !_sendOncePending;
+        StartPeriodicButton.IsEnabled = canSend &&
+            !_busy &&
+            periodicCapability?.IsVerified == true;
+        StartPeriodicButton.ToolTip = periodicCapability is null
+            ? T(
+                "OnlineConsole.Tooltip.PeriodicUnavailable",
+                "当前设备不支持周期发送。")
+            : periodicCapability.IsVerified
+                ? null
+                : T(
+                    "OnlineConsole.Tooltip.PeriodicUnverified",
+                    "当前设备的软件周期发送尚未完成受控总线实物验证，因此暂不可用。");
+    }
+
+    private void UpdateTransmitRunActions()
+    {
+        var selected = TransmitRunsGrid.SelectedItem as TransmitRunRow;
+        StopSelectedPeriodicButton.IsEnabled = selected?.IsRunning == true;
+        ReleaseSelectedCompletedTransmitRunButton.IsEnabled =
+            selected is { IsRunning: false };
+        ClearCompletedTransmitRunsButton.IsEnabled =
+            _transmitRuns.Any(run => !run.IsRunning);
+    }
+
+    private CanChannelConfiguration BuildChannelConfiguration(int channelIndex)
+    {
+        var bitrate = channelIndex == 0 ? Can1BitrateBox : Can2BitrateBox;
+        var mode = channelIndex == 0 ? Can1ModeBox : Can2ModeBox;
+        return new CanChannelConfiguration(
+            channelIndex,
+            CanProtocolType.ClassicCan,
+            (int)bitrate.SelectedValue,
+            null,
+            (CanChannelMode)mode.SelectedValue,
+            channelIndex == 0 ? _can1AcceptanceFilter : _can2AcceptanceFilter);
+    }
+
+    private void AdvancedFilter_Click(object sender, RoutedEventArgs e) =>
+        AdvancedFilterPopup.IsOpen = true;
+
+    private void ResetAdvancedFilter_Click(object sender, RoutedEventArgs e)
+    {
+        Can1AcceptanceCodeBox.Text = "0x00000000";
+        Can1AcceptanceMaskBox.Text = "0xFFFFFFFF";
+        Can1AcceptanceModeBox.SelectedValue = CanAcceptanceFilterMode.AllFrameFormats;
+        Can2AcceptanceCodeBox.Text = "0x00000000";
+        Can2AcceptanceMaskBox.Text = "0xFFFFFFFF";
+        Can2AcceptanceModeBox.SelectedValue = CanAcceptanceFilterMode.AllFrameFormats;
+    }
+
+    private void ApplyAdvancedFilter_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryReadAcceptanceFilter(
+                Can1AcceptanceCodeBox,
+                Can1AcceptanceMaskBox,
+                Can1AcceptanceModeBox,
+                out var can1) ||
+            !TryReadAcceptanceFilter(
+                Can2AcceptanceCodeBox,
+                Can2AcceptanceMaskBox,
+                Can2AcceptanceModeBox,
+                out var can2))
+        {
+            ShowError(
+                T("OnlineConsole.Title.InvalidFilter", "验收滤波设置无效"),
+                T("OnlineConsole.Validation.FilterHex", "验收码和屏蔽码必须是 0x00000000 到 0xFFFFFFFF 的十六进制数。"));
+            return;
+        }
+
+        _can1AcceptanceFilter = can1!;
+        _can2AcceptanceFilter = can2!;
+        AdvancedFilterPopup.IsOpen = false;
+        ConsoleStatusText.Text = T(
+            "OnlineConsole.Status.FilterSaved",
+            "验收滤波设置已保存，将在下次启动通道时应用。");
+    }
+
+    private static bool TryReadAcceptanceFilter(
+        TextBox codeBox,
+        TextBox maskBox,
+        ComboBox modeBox,
+        out CanAcceptanceFilter? filter)
+    {
+        filter = null;
+        if (!TryParseUInt32Hex(codeBox.Text, out var code) ||
+            !TryParseUInt32Hex(maskBox.Text, out var mask) ||
+            modeBox.SelectedValue is not CanAcceptanceFilterMode mode)
+        {
+            return false;
+        }
+
+        filter = new CanAcceptanceFilter(code, mask, mode);
+        return true;
+    }
+
+    private static bool TryParseUInt32Hex(string text, out uint value)
+    {
+        value = 0;
+        var token = text.Trim();
+        if (token.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            token = token[2..];
+        }
+
+        return token.Length is > 0 and <= 8 &&
+            uint.TryParse(token, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+    }
+
+    private bool TryCreateSendRequest(out CanSendRequest? request, out string error)
+    {
+        if (UseDbcFrameCheckBox.IsChecked == true)
+        {
+            return TryCreateDbcSendRequest(out request, out error);
+        }
+
+        request = null;
+        error = string.Empty;
+        var format = SendFormatBox.SelectedValue is CanFrameFormat selectedFormat
+            ? selectedFormat
+            : CanFrameFormat.Standard;
+        if (!TryParseCanId(SendIdTextBox.Text, format, out var id))
+        {
+            error = format == CanFrameFormat.Standard
+                ? T("OnlineConsole.Validation.StandardId", "标准 CAN ID 必须在 0x000 到 0x7FF 之间。")
+                : T("OnlineConsole.Validation.ExtendedId", "扩展 CAN ID 必须在 0x00000000 到 0x1FFFFFFF 之间。");
+            return false;
+        }
+
+        var channelIndex = SendChannelBox.SelectedValue is int channel ? channel : 0;
+        var kind = SendKindBox.SelectedValue is CanFrameKind selectedKind
+            ? selectedKind
+            : CanFrameKind.Data;
+        var dlc = SendDlcBox.SelectedValue is int selectedDlc ? selectedDlc : 0;
+        try
+        {
+            CanDeviceFrame frame;
+            if (kind == CanFrameKind.Remote)
+            {
+                frame = CanDeviceFrame.CreateClassicRemoteFrame(id, format, dlc);
+            }
+            else
+            {
+                var bytes = ParseDataBytes(SendDataTextBox.Text);
+                if (bytes.Length != dlc)
+                {
+                    error = F(
+                        "OnlineConsole.Validation.DataLengthFormat",
+                        "DLC 为 {0} 时必须填写 {1} 个数据字节，当前为 {2} 个。",
+                        dlc,
+                        dlc,
+                        bytes.Length);
+                    return false;
+                }
+
+                frame = CanDeviceFrame.CreateClassicDataFrame(id, format, bytes);
+            }
+
+            request = new CanSendRequest(channelIndex, frame);
+            return true;
+        }
+        catch (FormatException exception)
+        {
+            error = exception.Message;
+            return false;
+        }
+        catch (ArgumentException exception)
+        {
+            error = exception.Message;
+            return false;
+        }
+    }
+
+    private bool TryCreateDbcSendRequest(out CanSendRequest? request, out string error)
+    {
+        request = null;
+        error = string.Empty;
+        if (DbcMessageBox.SelectedItem is not DbcMessageChoice choice)
+        {
+            error = T("OnlineConsole.Validation.SelectDbcMessage", "请先选择 DBC 报文。");
+            return false;
+        }
+
+        if (!choice.IsSupported)
+        {
+            error = T(
+                "OnlineConsole.Validation.ClassicOnly",
+                "当前设备只支持 0-8 字节 Classic CAN 报文，不能发送该 DBC 报文。");
+            return false;
+        }
+
+        var values = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var row in _dbcSignalValues)
+        {
+            if (!TryParseSignalValue(row, out var value))
+            {
+                error = F(
+                    "OnlineConsole.Validation.SignalValueFormat",
+                    "信号“{0}”的值“{1}”无效。",
+                    row.Name,
+                    row.ValueText);
+                return false;
+            }
+
+            values.Add(row.Name, value);
+        }
+
+        var encoded = _messageEncoder.Encode(choice.Message, values);
+        if (!encoded.Succeeded)
+        {
+            error = encoded.Error ?? T("OnlineConsole.Validation.DbcEncode", "DBC 报文编码失败。");
+            return false;
+        }
+
+        var channelIndex = SendChannelBox.SelectedValue is int channel ? channel : 0;
+        request = new CanSendRequest(
+            channelIndex,
+            CanDeviceFrame.CreateClassicDataFrame(
+                choice.Message.Id,
+                choice.Message.Format,
+                encoded.Data.ToArray()));
+        return true;
+    }
+
+    private static bool TryParseSignalValue(DbcSignalValueRow row, out double value)
+    {
+        var description = row.Signal.ValueDescriptions.FirstOrDefault(item =>
+            string.Equals(item.Text, row.ValueText.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (description is not null)
+        {
+            value = description.RawValue * row.Signal.Factor + row.Signal.Offset;
+            return double.IsFinite(value);
+        }
+
+        return (double.TryParse(
+                    row.ValueText,
+                    NumberStyles.Float,
+                    CultureInfo.CurrentCulture,
+                    out value) ||
+                double.TryParse(
+                    row.ValueText,
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out value)) &&
+            double.IsFinite(value);
+    }
+
+    private void PopulateDbcMessages()
+    {
+        var choices = _database?.Messages
+            .OrderBy(message => message.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(message => new DbcMessageChoice(
+                message,
+                message.Dlc <= 8 && message.ProtocolRule.RequiredProtocol != CanProtocolType.CanFd,
+                $"{FormatCanId(message.Id, message.Format)}  {message.Name}" +
+                (message.Dlc <= 8 && message.ProtocolRule.RequiredProtocol != CanProtocolType.CanFd
+                    ? string.Empty
+                    : T("OnlineConsole.UnsupportedSuffix", "  [设备不支持]"))))
+            .ToArray() ?? Array.Empty<DbcMessageChoice>();
+        DbcMessageBox.ItemsSource = choices;
+        DbcMessageBox.SelectedIndex = choices.Length > 0 ? 0 : -1;
+        UseDbcFrameCheckBox.IsEnabled = choices.Length > 0;
+        if (choices.Length == 0)
+        {
+            UseDbcFrameCheckBox.IsChecked = false;
+        }
+    }
+
+    private void DbcSource_Changed(object sender, RoutedEventArgs e)
+    {
+        var useDbc = UseDbcFrameCheckBox.IsChecked == true;
+        DbcFramePanel.Visibility = useDbc ? Visibility.Visible : Visibility.Collapsed;
+        RawFramePanel.Visibility = useDbc ? Visibility.Collapsed : Visibility.Visible;
+        UpdateSendSummary();
+    }
+
+    private void DbcMessage_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        foreach (var row in _dbcSignalValues)
+        {
+            row.PropertyChanged -= DbcSignalValue_PropertyChanged;
+        }
+
+        _dbcSignalValues.Clear();
+        if (DbcMessageBox.SelectedItem is DbcMessageChoice choice)
+        {
+            foreach (var signal in choice.Message.Signals)
+            {
+                var row = new DbcSignalValueRow(
+                    signal,
+                    signal.Offset.ToString("G", CultureInfo.CurrentCulture));
+                row.PropertyChanged += DbcSignalValue_PropertyChanged;
+                _dbcSignalValues.Add(row);
+            }
+        }
+
+        UpdateSendSummary();
+    }
+
+    private void DbcSignalValue_PropertyChanged(object? sender, PropertyChangedEventArgs e) =>
+        UpdateSendSummary();
+
+    private static byte[] ParseDataBytes(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return Array.Empty<byte>();
+        }
+
+        var tokens = text.Split(
+            new[] { ' ', '\t', ',', ';', '-' },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length > 8)
+        {
+            throw new FormatException(T(
+                "OnlineConsole.Validation.TooManyBytes",
+                "Classic CAN 最多允许 8 个数据字节。"));
+        }
+
+        var result = new byte[tokens.Length];
+        for (var index = 0; index < tokens.Length; index++)
+        {
+            var token = tokens[index].StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                ? tokens[index][2..]
+                : tokens[index];
+            if (token.Length is < 1 or > 2 ||
+                !byte.TryParse(token, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out result[index]))
+            {
+                throw new FormatException(F(
+                    "OnlineConsole.Validation.InvalidByteFormat",
+                    "“{0}”不是有效的十六进制字节。",
+                    tokens[index]));
+            }
+        }
+
+        return result;
+    }
+
+    private static bool TryParseCanId(string text, CanFrameFormat format, out uint id)
+    {
+        var token = text.Trim();
+        if (token.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            token = token[2..];
+        }
+
+        return uint.TryParse(token, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out id) &&
+            id <= (format == CanFrameFormat.Standard ? 0x7FFu : 0x1FFFFFFFu);
+    }
+
+    private void SendField_Changed(object sender, EventArgs e)
+    {
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        SendDataTextBox.IsEnabled = SendKindBox.SelectedValue is not CanFrameKind.Remote;
+        UpdateSendSummary();
+        RefreshTransmitRuns();
+    }
+
+    private void UpdateSendSummary()
+    {
+        if (!TryCreateSendRequest(out var request, out var error))
+        {
+            SendSummaryText.Text = error;
+            SendSummaryText.Foreground = new SolidColorBrush(Color.FromRgb(185, 28, 28));
+            return;
+        }
+
+        SendSummaryText.Foreground = new SolidColorBrush(Color.FromRgb(30, 41, 59));
+        SendSummaryText.Text =
+            $"CAN{request!.ChannelIndex + 1}  " +
+            $"{FormatCanId(request.Frame.Id, request.Frame.Format)}  " +
+            $"{(request.Frame.Format == CanFrameFormat.Standard ? "STD" : "EXT")}  " +
+            $"{(request.Frame.Kind == CanFrameKind.Data ? "DATA" : "RTR")}  " +
+            $"DLC {request.Frame.DlcCode}  " +
+            string.Join(" ", request.Frame.Data.Select(value => value.ToString("X2")));
+    }
+
+    private void FrameFilter_Changed(object sender, EventArgs e)
+    {
+        _displayAnchor = null;
+        if (DisplayHistoryScrollBar is not null) DisplayHistoryScrollBar.Value = 0;
+        SubmitDisplayQuery();
+    }
+
+    private void FrameViewMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        var aggregate = FrameViewModeBox.SelectedValue is OnlineFrameViewMode.Aggregate;
+        FrameGrid.Visibility = aggregate ? Visibility.Collapsed : Visibility.Visible;
+        AggregateFrameGrid.Visibility = aggregate ? Visibility.Visible : Visibility.Collapsed;
+        _frames.Clear();
+        _aggregateFrames.Clear();
+        _displayAnchor = null;
+        _displaySort = null;
+        foreach (var column in FrameGrid.Columns.Concat(AggregateFrameGrid.Columns)) column.SortDirection = null;
+        DisplayHistoryScrollBar.Value = 0;
+        SubmitDisplayQuery();
+    }
+
+    private void SubmitDisplayQuery()
+    {
+        if (_displayPump is null || _updatingDisplay) return;
+        var aggregate = AggregateFrameGrid.Visibility == Visibility.Visible;
+        var grid = aggregate ? AggregateFrameGrid : FrameGrid;
+        // Leave room for the column header and horizontal scrollbar.
+        var pageSize = grid.ActualHeight > 70
+            ? Math.Clamp((int)((grid.ActualHeight - 55) / 28), 1, 128) : 40;
+        var follow = !aggregate && PauseAutoScrollCheckBox.IsChecked != true;
+        var query = new OnlineDisplayQuery(
+            ChannelFilterBox.SelectedValue as int?,
+            DirectionFilterBox.SelectedValue as CanFrameDirection?,
+            IdFilterTextBox.Text.Trim(), aggregate, follow,
+            follow ? 0 : (int)DisplayHistoryScrollBar.Value, pageSize,
+            aggregate || follow ? null : _displayAnchor, _displaySort, _displaySortDescending);
+        if (query == _displayQuery) return;
+        _displayQuery = query;
+        _queryRevision = _displayPump.SetQuery(query);
+    }
+
+    private void DisplayHistoryScrollBar_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updatingDisplay || _displayPump is null) return;
+        _updatingDisplay = true;
+        if (FrameGrid.Visibility == Visibility.Visible) PauseAutoScrollCheckBox.IsChecked = true;
+        _displayAnchor = null;
+        _updatingDisplay = false;
+        SubmitDisplayQuery();
+    }
+
+    private void DisplayGrid_SizeChanged(object sender, SizeChangedEventArgs e) => SubmitDisplayQuery();
+
+    private void DisplayGrid_Sorting(object sender, DataGridSortingEventArgs e)
+    {
+        e.Handled = true;
+        var member = e.Column.SortMemberPath;
+        if (string.IsNullOrEmpty(member) && e.Column is DataGridBoundColumn { Binding: Binding binding })
+            member = binding.Path?.Path;
+        _displaySortDescending = e.Column.SortDirection == ListSortDirection.Ascending;
+        foreach (var column in ((DataGrid)sender).Columns) column.SortDirection = null;
+        e.Column.SortDirection = _displaySortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        _displaySort = member;
+        _displayAnchor = null;
+        SubmitDisplayQuery();
+    }
+
+    private void PauseAutoScroll_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_updatingDisplay) return;
+        _displayAnchor = PauseAutoScrollCheckBox.IsChecked == true
+            ? _displayPage?.Frames.FirstOrDefault()?.SessionSequence : null;
+        SubmitDisplayQuery();
+    }
+
+    private void DisplayGrid_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        DisplayHistoryScrollBar.Value = Math.Clamp(
+            DisplayHistoryScrollBar.Value - Math.Sign(e.Delta) * 3,
+            0, DisplayHistoryScrollBar.Maximum);
+        e.Handled = true;
+    }
+
+    private void DisplayGrid_KeyDown(object sender, KeyEventArgs e)
+    {
+        var offset = e.Key switch
+        {
+            Key.PageUp => DisplayHistoryScrollBar.Value - DisplayHistoryScrollBar.LargeChange,
+            Key.PageDown => DisplayHistoryScrollBar.Value + DisplayHistoryScrollBar.LargeChange,
+            Key.Home when Keyboard.Modifiers.HasFlag(ModifierKeys.Control) => 0,
+            Key.End when Keyboard.Modifiers.HasFlag(ModifierKeys.Control) => DisplayHistoryScrollBar.Maximum,
+            _ => double.NaN
+        };
+        if (!double.IsNaN(offset))
+        {
+            DisplayHistoryScrollBar.Value = Math.Clamp(offset, 0, DisplayHistoryScrollBar.Maximum);
+            e.Handled = true;
+        }
+    }
+
+    private void ClearFrames_Click(object sender, RoutedEventArgs e)
+    {
+        _frames.Clear();
+        _aggregateFrames.Clear();
+        _displayPage = null;
+        _displayAnchor = null;
+        if (_displayPump is not null) _queryRevision = _displayPump.Clear();
+        SubmitDisplayQuery();
+    }
+
+    private void ToggleSendPanel_Click(object sender, RoutedEventArgs e)
+    {
+        _sendPanelExpanded = !_sendPanelExpanded;
+        SendPanelColumn.Width = _sendPanelExpanded ? new GridLength(360) : new GridLength(0);
+        SendPanelRailButton.Content = _sendPanelExpanded ? ">" : "<";
+        SendPanelRailButton.ToolTip = _sendPanelExpanded
+            ? T("OnlineConsole.Action.CollapseSendPanel", "收起发送面板")
+            : T("OnlineConsole.Action.ExpandSendPanel", "展开发送面板");
+    }
+
+    private async Task ExecuteBusyAsync(Func<Task> operation)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        RefreshState();
+        try
+        {
+            await operation();
+        }
+        catch (OperationCanceledException)
+        {
+            ConsoleStatusText.Text = T("OnlineConsole.Status.Canceled", "操作已取消。");
+        }
+        catch (Exception exception)
+        {
+            ShowError(T("OnlineConsole.Title.OperationFailed", "在线设备操作失败"), exception.Message);
+        }
+        finally
+        {
+            _busy = false;
+            RefreshState();
+        }
+    }
+
+    private void Workspace_StateChanged(object? sender, EventArgs e)
+    {
+        Interlocked.Exchange(ref _stateDirty, 1);
+        _displayRefresh.Request();
+    }
+
+    private void DisplayPump_PageAvailable(object? sender, EventArgs e) => _displayRefresh.Request();
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (!_allowApplicationClose && Application.Current is App { IsExiting: false })
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        _refreshTimer.Stop();
+        _displayRefresh.Dispose();
+        if (_displayPump is not null) _displayPump.PageAvailable -= DisplayPump_PageAvailable;
+        _workspace.StateChanged -= Workspace_StateChanged;
+    }
+
+    private void Window_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        _displayRefresh.SetEnabled(IsVisible);
+        if (IsVisible)
+        {
+            _refreshTimer.Start();
+            RefreshState();
+        }
+        else
+        {
+            _refreshTimer.Stop();
+        }
+    }
+
+    private void Window_ContentRendered(object? sender, EventArgs e)
+    {
+        var fallback = SystemParameters.WorkArea;
+        var source = PresentationSource.FromVisual(this);
+        var transform = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+        var workArea = WindowMonitorWorkArea.GetForWindow(
+            new WindowInteropHelper(this).Handle,
+            transform,
+            fallback);
+        if (workArea.Width <= 0 || workArea.Height <= 0)
+        {
+            return;
+        }
+
+        MinWidth = Math.Min(MinWidth, workArea.Width);
+        MinHeight = Math.Min(MinHeight, workArea.Height);
+        MaxWidth = workArea.Width;
+        MaxHeight = workArea.Height;
+        var bounds = WindowWorkAreaBounds.Clamp(
+            new Rect(Left, Top, Math.Min(ActualWidth, workArea.Width), Math.Min(ActualHeight, workArea.Height)),
+            workArea);
+        Width = bounds.Width;
+        Height = bounds.Height;
+        Left = bounds.Left;
+        Top = bounds.Top;
+    }
+
+    private void SetIntegrity(string text, bool healthy)
+    {
+        IntegrityText.Text = text;
+        IntegrityBadge.Background = new SolidColorBrush(
+            healthy ? Color.FromRgb(220, 252, 231) : Color.FromRgb(254, 226, 226));
+        IntegrityBadge.BorderBrush = new SolidColorBrush(
+            healthy ? Color.FromRgb(34, 197, 94) : Color.FromRgb(239, 68, 68));
+        IntegrityText.Foreground = new SolidColorBrush(
+            healthy ? Color.FromRgb(22, 101, 52) : Color.FromRgb(153, 27, 27));
+    }
+
+    private void ShowOperationError(string title, CanDeviceError? error) =>
+        ShowError(
+            title,
+            error is null
+                ? T("OnlineConsole.Error.Unknown", "未知设备错误。")
+                : $"{FormatErrorCode(error.Code)}\n{error.DiagnosticMessage}\n{error.AdapterErrorCode}".Trim());
+
+    private void ShowError(string title, string message)
+    {
+        ConsoleStatusText.Text = message;
+        MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+
+    private static string T(string key, string fallback) =>
+        Application.Current?.TryFindResource(key) as string ?? fallback;
+
+    private static string F(string key, string fallback, params object[] arguments) =>
+        string.Format(CultureInfo.CurrentCulture, T(key, fallback), arguments);
+
+    private static string FormatBitrate(int bitrate) => bitrate switch
+    {
+        >= 1_000_000 => $"{bitrate / 1_000_000d:0.###} Mbit/s",
+        > 0 => $"{bitrate / 1_000d:0.###} kbit/s",
+        _ => "--",
+    };
+
+    private static string FormatMode(CanChannelMode? mode) => mode switch
+    {
+        CanChannelMode.Normal => T("OnlineConsole.Choice.Normal", "正常"),
+        CanChannelMode.ListenOnly => T("OnlineConsole.Choice.ListenOnly", "只听"),
+        CanChannelMode.SelfReception => T("OnlineConsole.Choice.SelfReception", "自发自收"),
+        _ => "--",
+    };
+
+    private static string FormatState(CanChannelState state) => state switch
+    {
+        CanChannelState.Unconfigured => T("OnlineConsole.ChannelState.Unconfigured", "未配置"),
+        CanChannelState.Configured => T("OnlineConsole.ChannelState.Configured", "已配置"),
+        CanChannelState.Starting => T("OnlineConsole.ChannelState.Starting", "正在启动"),
+        CanChannelState.Running => T("OnlineConsole.ChannelState.Running", "运行中"),
+        CanChannelState.Stopping => T("OnlineConsole.ChannelState.Stopping", "正在停止"),
+        CanChannelState.Faulted => T("OnlineConsole.ChannelState.Faulted", "故障"),
+        _ => state.ToString(),
+    };
+
+    private static string FormatErrorCode(CanDeviceErrorCode code) => code switch
+    {
+        CanDeviceErrorCode.DriverUnavailable => T("OnlineConsole.Error.DriverUnavailable", "驱动或 SDK 不可用"),
+        CanDeviceErrorCode.DeviceNotFound => T("OnlineConsole.Error.DeviceNotFound", "未找到设备"),
+        CanDeviceErrorCode.DeviceBusy => T("OnlineConsole.Error.DeviceBusy", "设备或发送任务正忙"),
+        CanDeviceErrorCode.DeviceDisconnected => T("OnlineConsole.Error.DeviceDisconnected", "设备已断开"),
+        CanDeviceErrorCode.ChannelStateInvalid => T("OnlineConsole.Error.ChannelStateInvalid", "通道状态或发送锁不允许此操作"),
+        CanDeviceErrorCode.ConfigurationNotSupported => T("OnlineConsole.Error.ConfigurationNotSupported", "当前设备不支持该配置"),
+        CanDeviceErrorCode.SendFailed => T("OnlineConsole.Error.SendFailed", "发送失败"),
+        CanDeviceErrorCode.ReceiveFailed => T("OnlineConsole.Error.ReceiveFailed", "接收失败"),
+        CanDeviceErrorCode.CloseFailed => T("OnlineConsole.Error.CloseFailed", "关闭设备失败"),
+        _ => code.ToString(),
+    };
+
+    private static string FormatCanId(uint id, CanFrameFormat format) =>
+        format == CanFrameFormat.Standard ? $"0x{id:X3}" : $"0x{id:X8}";
+
+    private static string FormatDeviceRelativeTime(OnlineCanFrame frame) =>
+        FormatDeviceRelativeTime(
+            frame.DeviceRelativeTimeSeconds,
+            frame.DeviceTimestampResolutionSeconds);
+
+    private static string FormatDeviceRelativeTime(
+        double? relativeTimeSeconds,
+        double? timestampResolutionSeconds)
+    {
+        if (relativeTimeSeconds is not { } seconds || !double.IsFinite(seconds))
+        {
+            return "--";
+        }
+
+        var resolution = timestampResolutionSeconds;
+        var fractionalDigits = resolution is > 0 and var finiteResolution &&
+            double.IsFinite(finiteResolution)
+                ? GetFractionalSecondDigits(finiteResolution)
+                : 3;
+        var sign = seconds < 0 ? "-" : string.Empty;
+        var absoluteSeconds = Math.Abs(seconds);
+        var wholeSeconds = Math.Floor(absoluteSeconds);
+        var hours = (long)(wholeSeconds / 3600);
+        var minutes = (int)((wholeSeconds % 3600) / 60);
+        var secondPart = wholeSeconds % 60;
+        if (fractionalDigits == 0)
+        {
+            return $"{sign}{hours:00}:{minutes:00}:{secondPart:00}";
+        }
+
+        var scale = Math.Pow(10, fractionalDigits);
+        var fractional = (long)Math.Round(
+            (absoluteSeconds - wholeSeconds) * scale,
+            MidpointRounding.AwayFromZero);
+        if (fractional >= scale)
+        {
+            wholeSeconds++;
+            fractional = 0;
+            hours = (long)(wholeSeconds / 3600);
+            minutes = (int)((wholeSeconds % 3600) / 60);
+            secondPart = wholeSeconds % 60;
+        }
+
+        return $"{sign}{hours:00}:{minutes:00}:{secondPart:00}." +
+            fractional.ToString($"D{fractionalDigits}", CultureInfo.InvariantCulture);
+    }
+
+    private static int GetFractionalSecondDigits(double resolutionSeconds)
+    {
+        for (var digits = 0; digits <= 9; digits++)
+        {
+            var scaled = resolutionSeconds * Math.Pow(10, digits);
+            if (Math.Abs(scaled - Math.Round(scaled)) <= 1e-9)
+            {
+                return digits;
+            }
+        }
+
+        return 9;
+    }
+
+    private static string FormatDeviceDurationMilliseconds(
+        TimeSpan duration,
+        double? timestampResolutionSeconds)
+    {
+        var fractionalDigits = timestampResolutionSeconds is > 0 and var resolution &&
+            double.IsFinite(resolution)
+                ? GetFractionalSecondDigits(resolution * 1000)
+                : 3;
+        return $"{duration.TotalMilliseconds.ToString(
+            $"N{fractionalDigits}",
+            CultureInfo.CurrentCulture)} ms";
+    }
+
+    internal static bool TryCreateTimeSpanFromMilliseconds(
+        double value,
+        bool allowZero,
+        out TimeSpan result) =>
+        TryCreateTimeSpan(value, allowZero, TimeSpan.FromMilliseconds, out result);
+
+    internal static bool TryCreateTimeSpanFromSeconds(
+        double value,
+        bool allowZero,
+        out TimeSpan result) =>
+        TryCreateTimeSpan(value, allowZero, TimeSpan.FromSeconds, out result);
+
+    private static bool TryCreateTimeSpan(
+        double value,
+        bool allowZero,
+        Func<double, TimeSpan> factory,
+        out TimeSpan result)
+    {
+        result = TimeSpan.Zero;
+        if (!double.IsFinite(value) || value < 0 || !allowZero && value == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            result = factory(value);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    private sealed record Choice<T>(string Label, T Value);
+
+    private sealed record DbcMessageChoice(
+        CanMessageDefinition Message,
+        bool IsSupported,
+        string Label);
+
+    private sealed class DbcSignalValueRow : INotifyPropertyChanged
+    {
+        private string _valueText;
+
+        public DbcSignalValueRow(CanSignalDefinition signal, string valueText)
+        {
+            Signal = signal;
+            _valueText = valueText;
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public CanSignalDefinition Signal { get; }
+
+        public string Name => Signal.Name;
+
+        public string Unit => Signal.Unit;
+
+        public string ValueText
+        {
+            get => _valueText;
+            set
+            {
+                if (_valueText == value)
+                {
+                    return;
+                }
+
+                _valueText = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ValueText)));
+            }
+        }
+    }
+
+    private enum OnlineFrameViewMode
+    {
+        Stream,
+        Aggregate,
+    }
+
+    internal readonly record struct OnlineAggregateKey(
+        int ChannelIndex,
+        CanFrameDirection Direction,
+        uint Id,
+        CanFrameFormat Format,
+        CanFrameKind Kind)
+    {
+        public static OnlineAggregateKey From(OnlineCanFrame frame) =>
+            new(
+                frame.ChannelIndex,
+                frame.Direction,
+                frame.Frame.Id,
+                frame.Frame.Format,
+                frame.Frame.Kind);
+    }
+
+    internal sealed class OnlineAggregateFrameRow : INotifyPropertyChanged
+    {
+        private Guid _sessionId;
+        private double? _lastRelativeTimeSeconds;
+        private double? _timestampResolutionSeconds;
+        private TimeSpan? _lastPeriod;
+        private long _lastSequence;
+        private long _count;
+        private int _dlc;
+        private CanFrameKind _kind;
+
+        private OnlineAggregateFrameRow(OnlineCanFrame frame)
+        {
+            _sessionId = frame.SessionId;
+            Key = OnlineAggregateKey.From(frame);
+            FirstTimestampSeconds = frame.DeviceRelativeTimeSeconds;
+            _lastRelativeTimeSeconds = frame.DeviceRelativeTimeSeconds;
+            _timestampResolutionSeconds = frame.DeviceTimestampResolutionSeconds;
+            _lastSequence = frame.SessionSequence;
+            _count = 1;
+            _dlc = frame.Frame.DlcCode;
+            _kind = frame.Frame.Kind;
+            DataBytes = new ObservableCollection<AggregateByteCell>(
+                frame.Frame.Data.Select(value => new AggregateByteCell(value)));
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public OnlineAggregateKey Key { get; }
+
+        public double? FirstTimestampSeconds { get; }
+
+        public int ChannelIndex => Key.ChannelIndex;
+
+        public string ChannelText => $"CAN{ChannelIndex + 1}";
+
+        public CanFrameDirection Direction => Key.Direction;
+
+        public string DirectionText => Direction == CanFrameDirection.Receive ? "Rx" : "Tx";
+
+        public string IdText => FormatCanId(Key.Id, Key.Format);
+
+        public string FormatText => Key.Format == CanFrameFormat.Standard
+            ? T("OnlineConsole.Format.Standard", "标准")
+            : T("OnlineConsole.Format.Extended", "扩展");
+
+        public string KindText => _kind == CanFrameKind.Data
+            ? T("OnlineConsole.Kind.Data", "数据")
+            : T("OnlineConsole.Kind.Remote", "远程");
+
+        public long LastSequence => _lastSequence;
+
+        public string LastTimeText => FormatDeviceRelativeTime(
+            _lastRelativeTimeSeconds,
+            _timestampResolutionSeconds);
+
+        public long Count => _count;
+
+        public string PeriodText => _lastPeriod is null
+            ? "--"
+            : FormatDeviceDurationMilliseconds(
+                _lastPeriod.Value,
+                _timestampResolutionSeconds);
+
+        public int Dlc => _dlc;
+
+        public ObservableCollection<AggregateByteCell> DataBytes { get; }
+
+        public static OnlineAggregateFrameRow From(OnlineCanFrame frame) => new(frame);
+
+        public void ApplySnapshot(OnlineAggregateSnapshot snapshot, long now)
+        {
+            var frame = snapshot.Frame;
+            var changed = _sessionId != frame.SessionId || _lastSequence != frame.SessionSequence || _count != snapshot.Count;
+            _sessionId = frame.SessionId;
+            _lastRelativeTimeSeconds = frame.DeviceRelativeTimeSeconds;
+            _timestampResolutionSeconds = frame.DeviceTimestampResolutionSeconds;
+            _lastSequence = frame.SessionSequence;
+            _count = snapshot.Count;
+            _lastPeriod = snapshot.PeriodSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
+            _dlc = frame.Frame.DlcCode;
+            _kind = frame.Frame.Kind;
+            while (DataBytes.Count > frame.Frame.Data.Count) DataBytes.RemoveAt(DataBytes.Count - 1);
+            for (var i = 0; i < frame.Frame.Data.Count; i++)
+            {
+                if (i == DataBytes.Count) DataBytes.Add(new AggregateByteCell(frame.Frame.Data[i]));
+                DataBytes[i].ApplyBatch(frame.Frame.Data[i], snapshot.ChangedUntil[i] > now, snapshot.ChangedUntil[i]);
+                DataBytes[i].ClearExpired(now);
+            }
+            if (changed)
+            {
+                foreach (var name in new[] { nameof(LastSequence), nameof(LastTimeText), nameof(Count),
+                    nameof(PeriodText), nameof(Dlc), nameof(KindText) })
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            }
+        }
+
+        public bool ClearExpiredHighlights(long nowTicks)
+        {
+            foreach (var cell in DataBytes) cell.ClearExpired(nowTicks);
+            return DataBytes.Any(cell => cell.IsChanged);
+        }
+    }
+
+    internal sealed class AggregateByteCell : INotifyPropertyChanged
+    {
+        private byte _value;
+        private long _changedUntil;
+
+        public AggregateByteCell(byte value)
+        {
+            _value = value;
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public byte Value => _value;
+
+        public string Text => _value.ToString("X2");
+
+        public bool IsChanged => _changedUntil > 0;
+
+        public void ApplyBatch(byte value, bool changed, long changedUntil)
+        {
+            var textChanged = _value != value;
+            var wasChanged = IsChanged;
+            _value = value;
+            if (changed)
+            {
+                _changedUntil = changedUntil;
+            }
+
+            if (textChanged)
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
+            }
+
+            if (wasChanged != IsChanged)
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChanged)));
+            }
+        }
+
+        public void ClearExpired(long nowTicks)
+        {
+            if (_changedUntil <= 0 || nowTicks < _changedUntil)
+            {
+                return;
+            }
+
+            _changedUntil = 0;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChanged)));
+        }
+    }
+
+    private sealed class OnlineFrameRow : INotifyPropertyChanged
+    {
+        private OnlineCanFrame _frame;
+        private string? _timeText;
+        private string? _idText;
+        private string? _formatText;
+        private string? _kindText;
+        private string? _dataText;
+
+        private OnlineFrameRow(OnlineCanFrame frame)
+        {
+            _frame = frame;
+        }
+
+        public long Sequence => _frame.SessionSequence;
+
+        public string TimeText => _timeText ??= FormatDeviceRelativeTime(_frame);
+
+        public int ChannelIndex => _frame.ChannelIndex;
+
+        public string ChannelText => _frame.ChannelIndex == 0 ? "CAN1" : "CAN2";
+
+        public CanFrameDirection Direction => _frame.Direction;
+
+        public string DirectionText =>
+            _frame.Direction == CanFrameDirection.Receive ? "Rx" : "Tx";
+
+        public string IdText => _idText ??= FormatCanId(_frame.Frame.Id, _frame.Frame.Format);
+
+        public string FormatText => _formatText ??=
+            _frame.Frame.Format == CanFrameFormat.Standard
+                ? T("OnlineConsole.Format.Standard", "标准")
+                : T("OnlineConsole.Format.Extended", "扩展");
+
+        public string KindText => _kindText ??=
+            _frame.Frame.Kind == CanFrameKind.Data
+                ? T("OnlineConsole.Kind.Data", "数据")
+                : T("OnlineConsole.Kind.Remote", "远程");
+
+        public int Dlc => _frame.Frame.DlcCode;
+
+        public string DataText => _dataText ??= string.Join(
+            " ",
+            _frame.Frame.Data.Select(value => value.ToString("X2")));
+
+        public static OnlineFrameRow From(OnlineCanFrame frame) =>
+            new(frame);
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public bool Matches(OnlineCanFrame frame) =>
+            _frame.SessionId == frame.SessionId && _frame.SessionSequence == frame.SessionSequence;
+
+        public void Apply(OnlineCanFrame frame)
+        {
+            if (Matches(frame)) return;
+            _frame = frame;
+            _timeText = _idText = _formatText = _kindText = _dataText = null;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+        }
+    }
+
+    private sealed record TransmitRunRow(
+        Guid DefinitionId,
+        string Name,
+        string ChannelText,
+        bool IsRunning,
+        string MethodText,
+        string PeriodText,
+        string PlanText,
+        long PlannedCount,
+        long SuccessfulCount,
+        long FailedCount,
+        long MissedCount,
+        string ElapsedText,
+        string LastResultText,
+        string StartedAtText,
+        string EndedAtText,
+        string StateText)
+    {
+        public static TransmitRunRow From(PeriodicTransmitRunSnapshot snapshot) =>
+            new(
+                snapshot.DefinitionId,
+                snapshot.Name,
+                $"CAN{snapshot.ChannelIndex + 1}",
+                snapshot.IsRunning,
+                T("OnlineConsole.Periodic.Method.Software", "软件"),
+                $"{snapshot.Period.TotalMilliseconds:0.###} ms",
+                snapshot.EndMode switch
+                {
+                    PeriodicTransmitEndMode.Count => F(
+                        "OnlineConsole.Periodic.PlanCountFormat",
+                        "{0:N0} 次",
+                        snapshot.RequestedSendCount),
+                    PeriodicTransmitEndMode.Duration => $"{snapshot.RequestedDuration.TotalSeconds:0.###} s",
+                    _ => T("OnlineConsole.Periodic.PlanContinuous", "持续"),
+                },
+                snapshot.PlannedCount,
+                snapshot.SuccessfulCount,
+                snapshot.FailedCount,
+                snapshot.MissedCount,
+                $"{snapshot.Elapsed.TotalSeconds:0.0} s",
+                snapshot.LastSendSucceeded switch
+                {
+                    true => T("OnlineConsole.Periodic.Result.Success", "成功"),
+                    false => snapshot.LastError?.Code.ToString() ??
+                        T("OnlineConsole.Periodic.Result.Failed", "失败"),
+                    null => "--",
+                },
+                snapshot.StartedAt.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture),
+                snapshot.EndedAt?.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture) ?? "--",
+                snapshot.IsRunning
+                    ? T("OnlineConsole.Periodic.State.Running", "运行中")
+                    : FormatEndReason(snapshot.EndReason));
+
+        private static string FormatEndReason(PeriodicTransmitEndReason reason) => reason switch
+        {
+            PeriodicTransmitEndReason.Completed => T("OnlineConsole.Periodic.End.Completed", "已完成"),
+            PeriodicTransmitEndReason.UserStopped => T("OnlineConsole.Periodic.End.UserStopped", "用户停止"),
+            PeriodicTransmitEndReason.StopAll => T("OnlineConsole.Periodic.End.StopAll", "停止全部"),
+            PeriodicTransmitEndReason.TransmissionLocked => T("OnlineConsole.Periodic.End.TransmissionLocked", "发送锁定"),
+            PeriodicTransmitEndReason.ChannelStopped => T("OnlineConsole.Periodic.End.ChannelStopped", "通道停止"),
+            PeriodicTransmitEndReason.DeviceDisconnected => T("OnlineConsole.Periodic.End.DeviceDisconnected", "设备断开"),
+            PeriodicTransmitEndReason.DriverError => T("OnlineConsole.Periodic.End.DriverError", "驱动错误"),
+            PeriodicTransmitEndReason.AuditPersistenceFailed => T(
+                "OnlineConsole.Periodic.End.AuditPersistenceFailed",
+                "审计写入失败"),
+            _ => reason.ToString(),
+        };
+    }
+}

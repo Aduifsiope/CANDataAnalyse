@@ -14,6 +14,8 @@ public enum CanSessionDiagnosticCode
     CompleteSubscriptionOverflow,
     DeviceDisconnected,
     ChannelFaulted,
+    DeviceTimestampUnavailable,
+    DeviceTimestampContinuityLost,
 }
 
 public sealed record CanSessionDiagnostic(

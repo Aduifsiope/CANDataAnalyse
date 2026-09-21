@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using System.Text;
 using System.Threading;
 using System.Windows;
@@ -11,6 +12,7 @@ using System.Windows.Threading;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.App.Localization;
+using CanDataAnalyse.App.Online;
 using CanDataAnalyse.App.Workspace;
 using CanDataAnalyse.App.Windowing;
 using CanDataAnalyse.Core.Charting;
@@ -18,6 +20,7 @@ using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
+using CanDataAnalyse.Devices.Session;
 using Microsoft.Win32;
 
 namespace CanDataAnalyse.App;
@@ -59,6 +62,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private readonly ILocalizationService? _localization;
     private readonly Size _configuredMinimumWindowSize;
     private bool _isConstrainingToWorkArea;
+    private readonly DispatcherTimer? _onlineCanStatusTimer;
 
     public MainWindow()
     {
@@ -95,6 +99,11 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             _generationCancellation?.Cancel();
             _followTimer?.Stop();
             _followController?.Stop();
+            _onlineCanStatusTimer?.Stop();
+            if (Application.Current is App { OnlineCanIfInitialized: { } onlineCan })
+            {
+                onlineCan.StateChanged -= OnlineCan_StateChanged;
+            }
             _csvTemplateMatchService.Dispose();
             _csvTemplateDiscoveryService.Dispose();
         };
@@ -110,6 +119,18 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         FollowStatusText.Text = T(
             "Follow.Status.NotStarted",
             "实时跟随：未启动");
+
+        if (Application.Current is App { OnlineCanIfInitialized: { } onlineCan })
+        {
+            onlineCan.StateChanged += OnlineCan_StateChanged;
+            _onlineCanStatusTimer = new DispatcherTimer(
+                TimeSpan.FromMilliseconds(500),
+                DispatcherPriority.Background,
+                (_, _) => RefreshOnlineCanStatus(),
+                Dispatcher);
+            _onlineCanStatusTimer.Start();
+            RefreshOnlineCanStatus();
+        }
     }
 
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -121,6 +142,109 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             GenerateChart_Click(GenerateChartButton, new RoutedEventArgs());
             e.Handled = true;
         }
+        else if (e.Key == Key.D &&
+            Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            ShowOnlineCanConsole();
+            e.Handled = true;
+        }
+    }
+
+    private void OnlineCan_Click(object sender, RoutedEventArgs e) => ShowOnlineCanConsole();
+
+    private void ShowOnlineCanConsole()
+    {
+        if (Application.Current is App app)
+        {
+            app.ShowOnlineCanConsole(this, _controller.Database);
+        }
+    }
+
+    private void OnlineCan_StateChanged(object? sender, EventArgs e)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(RefreshOnlineCanStatus);
+            return;
+        }
+
+        RefreshOnlineCanStatus();
+    }
+
+    private void RefreshOnlineCanStatus()
+    {
+        if (Application.Current is not App { OnlineCanIfInitialized: { } onlineCan } ||
+            onlineCan.ActiveSession is not { } session)
+        {
+            OnlineCanHealthText.Text = T(
+                "Online.Health.Disconnected",
+                "在线设备状态：未连接");
+            ApplyOnlineCanBadge(
+                T("Online.State.Disconnected", "在线设备：未连接"),
+                Color.FromRgb(226, 232, 240),
+                Color.FromRgb(203, 213, 225),
+                Color.FromRgb(51, 65, 85));
+            return;
+        }
+
+        var snapshot = session.GetSnapshot();
+        var running = snapshot.Channels
+            .Where(channel => channel.State == CanChannelState.Running)
+            .Select(channel => $"CAN{channel.ChannelIndex + 1}")
+            .ToArray();
+        var receiveRate = snapshot.Channels.Sum(channel => channel.ReceiveFramesPerSecond);
+        var knownDrops = snapshot.Channels.Sum(channel =>
+            channel.KnownDeviceDrops +
+            channel.KnownDeviceOverflows +
+            channel.ApplicationQueueOverflows);
+        var queueDepth = snapshot.Channels.Sum(channel => channel.IngressQueueDepth);
+        OnlineCanHealthText.Text = string.Format(
+            CultureInfo.CurrentCulture,
+            T(
+                "Online.Health.Format",
+                "在线设备：{0}  通道：{1}  Rx：{2:N0} 帧/s  已知丢帧：{3:N0}  队列：{4:N0}  时钟：{5}"),
+            session.Device.DisplayName,
+            running.Length == 0 ? "--" : string.Join(" / ", running),
+            receiveRate,
+            knownDrops,
+            queueDepth,
+            snapshot.Integrity == CanSessionIntegrity.TimeContinuityLost
+                ? T("Online.Health.ClockFault", "异常")
+                : T("Online.Health.ClockHealthy", "正常"));
+        if (snapshot.DeviceState == CanDeviceSessionState.Faulted ||
+            snapshot.Integrity != CanSessionIntegrity.Complete)
+        {
+            ApplyOnlineCanBadge(
+                T("Online.State.Faulted", "在线设备：故障/数据不完整"),
+                Color.FromRgb(254, 226, 226),
+                Color.FromRgb(239, 68, 68),
+                Color.FromRgb(153, 27, 27));
+            return;
+        }
+
+        var text = running.Length == 0
+            ? T("Online.State.Connected", "在线设备：已连接")
+            : string.Format(
+                CultureInfo.CurrentCulture,
+                T("Online.State.RunningFormat", "在线：{0} 运行中"),
+                string.Join(" / ", running));
+        ApplyOnlineCanBadge(
+            text,
+            Color.FromRgb(220, 252, 231),
+            Color.FromRgb(34, 197, 94),
+            Color.FromRgb(22, 101, 52));
+    }
+
+    private void ApplyOnlineCanBadge(
+        string text,
+        Color background,
+        Color border,
+        Color foreground)
+    {
+        OnlineCanStateBadgeText.Text = text;
+        OnlineCanStateBadge.Background = new SolidColorBrush(background);
+        OnlineCanStateBadge.BorderBrush = new SolidColorBrush(border);
+        OnlineCanStateBadgeText.Foreground = new SolidColorBrush(foreground);
     }
 
     private void MainWindow_ContentRendered(object? sender, EventArgs e) =>

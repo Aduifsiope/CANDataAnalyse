@@ -13,7 +13,7 @@ public sealed class CanDeviceFrameValidationTests
             0x321,
             CanFrameFormat.Standard,
             requestedDataLength: 8,
-            deviceTimestampTicks: 42);
+            deviceTimestampRaw: 42);
 
         var core = frame.ToCoreFrame(2.5, 0, CanFrameDirection.Receive);
 
@@ -23,7 +23,7 @@ public sealed class CanDeviceFrameValidationTests
             Assert.That(core.Protocol, Is.EqualTo(CanProtocolType.ClassicCan));
             Assert.That(core.DlcCode, Is.EqualTo(8));
             Assert.That(core.Data, Is.Empty);
-            Assert.That(frame.DeviceTimestampTicks, Is.EqualTo(42));
+            Assert.That(frame.DeviceTimestampRaw, Is.EqualTo(42));
         });
     }
 

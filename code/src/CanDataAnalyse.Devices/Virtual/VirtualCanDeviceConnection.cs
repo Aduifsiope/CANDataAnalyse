@@ -2,6 +2,8 @@ using CanDataAnalyse.Devices.Adapters;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Time;
+using System.Numerics;
 
 namespace CanDataAnalyse.Devices.Virtual;
 
@@ -167,11 +169,12 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
         if (_scenario.TryCreateContinuousReceive(channelIndex, out var continuousFrames))
         {
             _scenario.RecordReceiveCall(channelIndex);
+            var continuousArrivalTime = _scenario.Clock.Capture();
             return new CanReceiveBatch(
                 channelIndex,
                 Interlocked.Increment(ref _batchSequence),
-                _scenario.Clock.Capture(),
-                continuousFrames!);
+                continuousArrivalTime,
+                StampReceiveFrames(continuousFrames!, continuousArrivalTime));
         }
 
         var next = await _scenario.GetReader(channelIndex).ReadAsync(cancellationToken)
@@ -188,11 +191,12 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
             throw new CanDeviceOperationException(next.Error);
         }
 
+        var batchArrivalTime = _scenario.Clock.Capture();
         return new CanReceiveBatch(
             channelIndex,
             Interlocked.Increment(ref _batchSequence),
-            _scenario.Clock.Capture(),
-            next.Frames,
+            batchArrivalTime,
+            StampReceiveFrames(next.Frames, batchArrivalTime),
             next.DevicePendingFrames,
             next.KnownDeviceDrops,
             next.KnownDeviceOverflows);
@@ -225,6 +229,7 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
             delay = _scenario.GetSendDelay(request.ChannelIndex);
         }
 
+        var submissionTime = _scenario.Clock.Capture();
         _scenario.RecordSendStarted();
         try
         {
@@ -236,13 +241,20 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
 
             if (!result.Succeeded)
             {
-                return CanSendConfirmation.Failed(result.Error!);
+                return CanSendConfirmation.Failed(result.Error!, submissionTime);
             }
 
             var confirmationTime = _scenario.Clock.Capture();
+            ulong? deviceTimestampRaw =
+                Device.Capabilities.DeviceTimestamp.SendConfirmationTimestampAvailable
+                    ? CaptureDeviceTimestamp(confirmationTime)
+                    : null;
             _scenario.Clock.Advance(
                 _scenario.GetPostSendCaptureClockAdvance(request.ChannelIndex));
-            return CanSendConfirmation.Succeeded(confirmationTime);
+            return CanSendConfirmation.Succeeded(
+                submissionTime,
+                confirmationTime,
+                deviceTimestampRaw);
         }
         finally
         {
@@ -311,5 +323,40 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
                     true));
             }
         }
+    }
+
+    private IReadOnlyList<CanDeviceFrame> StampReceiveFrames(
+        IReadOnlyList<CanDeviceFrame> frames,
+        HostTimeSample arrivalTime)
+    {
+        if (!Device.Capabilities.DeviceTimestamp.ReceiveTimestampAvailable)
+        {
+            return frames;
+        }
+
+        var deviceTimestampRaw = CaptureDeviceTimestamp(arrivalTime);
+        return frames
+            .Select(frame => frame.DeviceTimestampRaw is null
+                ? frame.WithDeviceTimestamp(deviceTimestampRaw)
+                : frame)
+            .ToArray();
+    }
+
+    private ulong CaptureDeviceTimestamp(HostTimeSample sample)
+    {
+        var capability = Device.Capabilities.DeviceTimestamp;
+        var raw = new BigInteger(sample.MonotonicTicks) * capability.TickDurationDenominator /
+            (new BigInteger(_scenario.Clock.MonotonicFrequency) *
+                capability.TickDurationNumerator);
+        var modulus = capability.CounterModulus is { } explicitModulus
+            ? new BigInteger(explicitModulus)
+            : BigInteger.One << capability.CounterBitWidth;
+        raw %= modulus;
+        if (raw < BigInteger.Zero)
+        {
+            raw += modulus;
+        }
+
+        return (ulong)raw;
     }
 }

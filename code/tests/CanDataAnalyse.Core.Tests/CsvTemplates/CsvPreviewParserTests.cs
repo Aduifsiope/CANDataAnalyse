@@ -364,6 +364,68 @@ public sealed class CsvPreviewParserTests
     }
 
     [Test]
+    public void BundledMillisecondMultiColumnTemplateParsesRepositorySampleWithoutFrameColumns()
+    {
+        var samplePath = FindRepositoryFile("assets", "csv-samples", "temp.csv");
+        var templatePath = FindRepositoryFile(
+            "assets",
+            "time-ms-multicolumn.cantemplate");
+        var template = new CsvTemplateSerializer().Load(templatePath);
+
+        var match = new CsvTemplateMatchValidator().Validate(samplePath, template);
+        var preview = new CsvPreviewParser().ParseFile(samplePath, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(match.Status, Is.EqualTo(CsvTemplateMatchStatus.Passed));
+            Assert.That(template.TimeUnit, Is.EqualTo(CsvTimeUnit.Milliseconds));
+            Assert.That(template.Columns.FrameFormat, Is.Null);
+            Assert.That(template.Columns.FrameKind, Is.Null);
+            Assert.That(preview.SuccessCount, Is.EqualTo(1));
+            Assert.That(preview.FailureCount, Is.Zero);
+            Assert.That(preview.Rows.Single().Frame.Id, Is.EqualTo(0x310));
+            Assert.That(
+                preview.Rows.Single().Frame.Format,
+                Is.EqualTo(CanFrameFormat.Standard));
+            Assert.That(
+                preview.Rows.Single().Frame.Data,
+                Is.EqualTo(new byte[] { 0x82, 0x3C, 0x81, 0xC4, 0x0E, 0x82, 0xBE, 0x04 }));
+            Assert.That(preview.Rows.Single().Channel, Is.EqualTo("0"));
+            Assert.That(preview.Rows.Single().Direction, Is.EqualTo("Rxd"));
+        });
+    }
+
+    [Test]
+    public void ParseFileRejectsTimestampUnitThatConflictsWithHeader()
+    {
+        var path = WriteUtf8Csv(
+            """
+            Time(ms),ID,DLC,Data
+            36.1,123,1,11
+            """);
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Columns = new CsvColumnMappings(
+                Timestamp: 1,
+                CanId: 2,
+                Dlc: 3,
+                Data: 4),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimeUnit = CsvTimeUnit.Seconds
+        };
+
+        var exception = Assert.Throws<CsvTimestampUnitMismatchException>(() =>
+            new CsvPreviewParser().ParseFile(path, template, 100));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.HeaderText, Is.EqualTo("Time(ms)"));
+            Assert.That(exception.HeaderUnit, Is.EqualTo(CsvTimeUnit.Milliseconds));
+            Assert.That(exception.TemplateUnit, Is.EqualTo(CsvTimeUnit.Seconds));
+        });
+    }
+
+    [Test]
     public void ParseFileSupportsUsbCanNumericTimestampAndSpacedHexSuffix()
     {
         var path = WriteGbkCsv(

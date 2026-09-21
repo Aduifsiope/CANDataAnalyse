@@ -1,0 +1,2 @@
+Time(ms),CAN_CHNL,ID,CAN(FD),BRS,Type,DLC,Data0,Data1,Data2,Data3,Data4,Data5,Data6,Data7
+36.1,0,0x310,CAN,1,Rxd,8,82,3c,81,c4,0e,82,be,04

@@ -21,6 +21,11 @@ public sealed class CsvLogFrameParser : ILogFrameParser
 
         var template = request.CsvTemplate;
         var encoding = new CsvEncodingDetector().Detect(request.FilePath).Encoding;
+        CsvTimestampHeaderUnitInspector.EnsureFileCompatible(
+            request.FilePath,
+            template,
+            encoding,
+            cancellationToken);
         var timestampResolver = LogTimestampResolver.ForCsv(
             request.FilePath,
             template,

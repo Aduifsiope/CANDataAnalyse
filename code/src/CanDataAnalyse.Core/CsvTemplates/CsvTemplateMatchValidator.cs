@@ -68,6 +68,25 @@ public sealed class CsvTemplateMatchValidator
                 new[] { new CsvTemplateMatchIssue("模板", exception.Message, 1) });
         }
 
+        var unitMismatch = CsvTimestampHeaderUnitInspector.FindMismatch(
+            sample.Lines,
+            template);
+        if (unitMismatch is not null)
+        {
+            return CsvTemplateMatchResult.Failed(
+                0,
+                0,
+                0,
+                new[]
+                {
+                    new CsvTemplateMatchIssue(
+                        "时间单位",
+                        unitMismatch.Message,
+                        1,
+                        unitMismatch.HeaderText)
+                });
+        }
+
         var issues = new Dictionary<
             (string FieldName, string Message, string? RawValue),
             int>();

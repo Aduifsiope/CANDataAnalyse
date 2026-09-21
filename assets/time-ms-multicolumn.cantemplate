@@ -1,0 +1,32 @@
+{
+  "Name": "Time(ms) 多列 Data",
+  "Delimiter": ",",
+  "HeaderRowCount": 1,
+  "Columns": {
+    "Timestamp": 1,
+    "CanId": 3,
+    "Dlc": 7,
+    "Data": null,
+    "DataColumns": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "Channel": 2,
+    "Direction": 6,
+    "FrameFormat": null,
+    "FrameKind": null
+  },
+  "TimestampFormat": "RelativeNumber",
+  "CanIdFormat": "Hexadecimal",
+  "DlcFormat": "DecimalOrHexadecimal",
+  "DataFormat": "MultipleColumnsHexBytes",
+  "TimeUnit": "Milliseconds",
+  "TimestampPattern": null,
+  "DataByteOrder": "AsWritten"
+}

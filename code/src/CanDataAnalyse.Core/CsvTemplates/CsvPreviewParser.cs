@@ -28,6 +28,11 @@ public sealed class CsvPreviewParser
         var successful = 0;
         var failed = 0;
         var encoding = new CsvEncodingDetector().Detect(filePath).Encoding;
+        CsvTimestampHeaderUnitInspector.EnsureFileCompatible(
+            filePath,
+            template,
+            encoding,
+            cancellationToken);
         var timestampResolver = LogTimestampResolver.ForCsv(filePath, template, encoding);
 
         using var reader = CsvTemplateFileReader.Open(filePath, encoding);

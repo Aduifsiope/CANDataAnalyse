@@ -8,6 +8,35 @@ namespace CanDataAnalyse.Core.Tests.LogParsing;
 public sealed class CsvLogFrameParserTests
 {
     [Test]
+    public void FormalParserRejectsTimestampUnitThatConflictsWithHeader()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.csv");
+        File.WriteAllText(
+            path,
+            "Time(ms),ID,DLC,Data" + Environment.NewLine +
+            "36.1,123,1,11",
+            new UTF8Encoding(false));
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Columns = new CsvColumnMappings(1, 2, 3, 4),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimeUnit = CsvTimeUnit.Seconds
+        };
+
+        try
+        {
+            Assert.ThrowsAsync<CsvTimestampUnitMismatchException>(async () =>
+                await new CsvLogFrameParser().ParseAsync(
+                    new LogParseRequest(path, template),
+                    (_, _) => ValueTask.CompletedTask));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
     public async Task FormalParserMatchesPreviewAndCountsInvalidAndRemoteRows()
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.csv");

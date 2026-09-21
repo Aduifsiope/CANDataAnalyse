@@ -131,6 +131,10 @@ public sealed class LiveChartLogSeriesSession
     {
         var template = request.CsvTemplate ??
             throw new ArgumentException("CSV 日志跟随必须提供 CSV 模板。", nameof(request));
+        CsvTimestampHeaderUnitInspector.EnsureFileCompatible(
+            request.FilePath,
+            template,
+            encoding);
         return new CsvIncrementalLogLineParser(
             template,
             LogTimestampResolver.ForCsv(request.FilePath, template, encoding));

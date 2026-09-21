@@ -15,14 +15,30 @@ public static class WindowWorkAreaBounds
         var height = Math.Clamp(requestedBounds.Height, 1d, workArea.Height);
         var horizontalTravel = Math.Max(0d, workArea.Width - width);
         var verticalTravel = Math.Max(0d, workArea.Height - height);
-        var left = Math.Clamp(
+        var left = ClampCoordinate(
             requestedBounds.Left,
             workArea.Left,
-            workArea.Left + horizontalTravel);
-        var top = Math.Clamp(
+            horizontalTravel);
+        var top = ClampCoordinate(
             requestedBounds.Top,
             workArea.Top,
-            workArea.Top + verticalTravel);
+            verticalTravel);
         return new Rect(left, top, width, height);
+    }
+
+    private static double ClampCoordinate(double value, double origin, double travel)
+    {
+        if (travel <= 0d)
+        {
+            return origin;
+        }
+
+        var maximum = origin + travel;
+        if (maximum <= origin)
+        {
+            return origin;
+        }
+
+        return Math.Clamp(value, origin, maximum);
     }
 }

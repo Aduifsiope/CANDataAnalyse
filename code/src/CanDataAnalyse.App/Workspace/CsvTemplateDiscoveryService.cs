@@ -200,10 +200,14 @@ public sealed class CsvTemplateDiscoveryService : IDisposable
                         false,
                         null,
                         structure.FailureReason,
-                        structure.FailureCode ==
-                            CsvTemplateStructureFailureCode.EncodingMismatch
-                            ? CsvTemplateCandidateFailureKind.EncodingMismatch
-                            : CsvTemplateCandidateFailureKind.StructureMismatch,
+                        structure.FailureCode switch
+                        {
+                            CsvTemplateStructureFailureCode.EncodingMismatch =>
+                                CsvTemplateCandidateFailureKind.EncodingMismatch,
+                            CsvTemplateStructureFailureCode.TimestampUnitMismatch =>
+                                CsvTemplateCandidateFailureKind.TimestampUnitMismatch,
+                            _ => CsvTemplateCandidateFailureKind.StructureMismatch
+                        },
                         structure.DetectedColumnCount,
                         structure.RequiredColumnCount);
                 }

@@ -34,7 +34,8 @@ public enum CsvTemplateStructureFailureCode
     ColumnCountMismatch = 2,
     NoCandidateRows = 3,
     InvalidTemplate = 4,
-    ReadFailure = 5
+    ReadFailure = 5,
+    TimestampUnitMismatch = 6
 }
 
 public sealed class CsvTemplateStructurePreflight
@@ -105,12 +106,24 @@ public sealed class CsvTemplateStructurePreflight
             var fields = CsvRecordReader.Parse(line, template.Delimiter[0]);
             var detectedColumns = fields.Count;
             var requiredColumn = MaximumConfiguredColumn(template);
-            return detectedColumns >= requiredColumn
-                ? CsvTemplateStructurePreflightResult.Compatible(detectedColumns)
-                : CsvTemplateStructurePreflightResult.Incompatible(
+            if (detectedColumns < requiredColumn)
+            {
+                return CsvTemplateStructurePreflightResult.Incompatible(
                     $"CSV 数据行只有 {detectedColumns} 列，模板需要第 {requiredColumn} 列。",
                     detectedColumns,
                     CsvTemplateStructureFailureCode.ColumnCountMismatch,
+                    requiredColumn);
+            }
+
+            var unitMismatch = CsvTimestampHeaderUnitInspector.FindMismatch(
+                sample.Lines,
+                template);
+            return unitMismatch is null
+                ? CsvTemplateStructurePreflightResult.Compatible(detectedColumns)
+                : CsvTemplateStructurePreflightResult.Incompatible(
+                    unitMismatch.Message,
+                    detectedColumns,
+                    CsvTemplateStructureFailureCode.TimestampUnitMismatch,
                     requiredColumn);
         }
         catch (OperationCanceledException)

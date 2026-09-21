@@ -241,6 +241,25 @@
                         IsEnabled="False"
                         Click="ResumeFollowLatest_Click" />
                 </StackPanel>
+                <Separator />
+                <Button x:Name="OnlineCanButton"
+                        Content="{DynamicResource Online.Entry}"
+                        Padding="12,4"
+                        ToolTip="{DynamicResource Online.Entry.ToolTip}"
+                        Click="OnlineCan_Click" />
+                <Border x:Name="OnlineCanStateBadge"
+                        Background="#E2E8F0"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        Margin="4,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="OnlineCanStateBadgeText"
+                               Text="{DynamicResource Online.State.Disconnected}"
+                               Foreground="#334155"
+                               FontWeight="SemiBold" />
+                </Border>
             </ToolBar>
             <ToolBar Band="0"
                      BandIndex="1"
@@ -288,7 +307,7 @@
                                Margin="0,4,0,0"
                                TextTrimming="CharacterEllipsis" />
                     <StackPanel Orientation="Horizontal"
-                                Margin="0,4,0,0">
+                                 Margin="0,4,0,0">
                         <TextBlock x:Name="CsvMatchStatusText"
                                    Text="{DynamicResource CsvMatch.NotApplicable}"
                                    Foreground="#64748B"
@@ -327,6 +346,11 @@
                                    Margin="12,0,0,0"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
+                    <TextBlock x:Name="OnlineCanHealthText"
+                               Text="{DynamicResource Online.Health.Disconnected}"
+                               Foreground="#64748B"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <StackPanel Grid.Column="1"
                             Width="320"

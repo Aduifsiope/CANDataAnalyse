@@ -48,25 +48,26 @@ M12 的 `LogFollowController` 是文件尾轮询，不是设备接收接口。M2
 
 ### 2.3 不把在线身份塞入离线 CanFrame
 
-M21A 的 `CanFrame` 继续表达可解码的 CAN 帧。M21B 新增 `OnlineCanFrame` 信封保存会话、适配器、设备、通道、主机时钟、设备时钟、批次和序号。
+M21A 的 `CanFrame` 继续表达可解码的 CAN 帧。M21B 新增 `OnlineCanFrame` 信封保存会话、适配器、设备、通道、设备时间戳域、原始设备计数、设备相对时间、批次和序号。本文原定的 PC 主时间方案已被正式需求修订取代；主机时钟只保留为应用运行诊断信息。
 
-适配器返回不带伪时间的 `CanDeviceFrame`；会话将它转换为：
+适配器返回不带伪时间的 `CanDeviceFrame`，并在 SDK 确实提供时附带原始设备时间戳及有效状态；会话将它转换为：
 
-- `CanFrame.TimestampSeconds`：从在线会话单调时钟起点计算的相对秒数，供现有解码链以后复用。
-- `OnlineCanFrame.HostTimestamp`：电脑本地绝对时间，供界面、ASC 和证据定位。
-- `OnlineCanFrame.HostMonotonicTicks`：原始单调时钟值，供排序、超时、持续时间和 `DeltaT`。
+- `CanFrame.TimestampSeconds` 或后续等价字段：从该设备时间戳域首个有效计数换算出的相对秒数，供解码、曲线、记录和测试复用；时间戳无效时必须表达为不可用，不能伪造为零或 PC 时间。
+- `OnlineCanFrame.DeviceTimestampRaw`：厂商返回的原始整数计数，用于复核、回绕处理和无损导出。
+- `OnlineCanFrame.DeviceTimeDomainId`：标识整机共享或通道独立的时间戳域，禁止跨独立域直接计算 `DeltaT`。
+- `OnlineCanFrame.HostTimestamp` 与 `HostMonotonicTicks`：仅用于操作日志、取消、等待、关闭、接收健康和软件发送调度，不参与帧业务时间排序或协议证据计算。
 
 Classic Remote 帧需要在 `CanFrame` 增加明确工厂；CAN FD Remote 在能力校验阶段拒绝。
 
-### 2.4 时间戳必须在 Adapter 边界采集
+### 2.4 设备时间戳必须在 Adapter 边界保留
 
-接收批次的主机时间由具体 Adapter 在 SDK 返回或回调进入应用的第一处代码立即采集。会话层不得等帧排队后重新取时。
+具体 Adapter 必须在 SDK 返回或回调进入应用的第一处代码保留每帧原始设备时间戳和有效标志。会话层不得等帧排队后用 PC 时间重新标记，也不得丢失厂商返回的位宽、分辨率、作用域和复位语义。
 
-发送时间只在 SDK 确认发送成功后采集。失败发送不进入统一帧流。
+发送确认只有在 SDK 明确提供与接收帧可比较的设备发送时间戳时，才进入同一设备相对时间线。只返回发送成功而不返回设备时间戳的适配器，其发送业务时间为空；失败发送不进入统一帧流。
 
-一个 SDK 批次的全部帧共享同一组绝对时间和单调时间；不人为给批内帧添加时间差。
+一个 SDK 批次中的每帧保留自己的原始设备计数。相同计数保持相同相对时间，并使用批内位置和会话序号保持稳定顺序；不人为给批内帧添加时间差。
 
-同一在线会话使用的共享主机时钟为每次采样附加单调递增的 `CaptureSequence`，并保存采集瞬间的直接前驱时间快照。时钟连续性监视器始终比较真实的 `seq(n-1) -> seq(n)`，不使用样本进入分发器的顺序推断时钟变化。因此，较早样本因线程调度晚到不会产生误报，乱序到达也不能掩盖真实的单调时钟倒退、墙上时钟倒退或跳变。这些字段只用于时钟诊断；不得用它们替换、重算或回写 Adapter 已采集的绝对时间与单调时间。
+主机单调时钟仍可为应用运行事件附加顺序和连续性诊断，但这些字段只用于运行健康；不得用它们替换、重算、平移或回写 Adapter 提供的设备时间戳和已经建立的设备相对时间。
 
 ### 2.5 接收和显示解耦
 
@@ -74,7 +75,7 @@ Classic Remote 帧需要在 `CanFrame` 增加明确工厂；CAN FD Remote 在能
 
 统一分发器按批次进入应用的顺序分配全局 `SessionSequence`，同批次内严格保留 Adapter 返回顺序。CAN1 高负载或 UI 卡顿不得让 CAN2 停止取数。
 
-跨通道 Adapter 返回可能因线程调度而晚于实际采集时间，因此统一帧流的发布顺序不承诺 `HostMonotonicTicks` 单调递增。`SessionSequence` 只表达入口/发布顺序；需要事件时间顺序的记录、`DeltaT` 和协议判断消费者必须在 M23 接入前按 `HostMonotonicTicks` 排序，并以 `SessionSequence` 处理相同时间戳的稳定次序，不能直接假定相邻发布帧的时间差非负。
+跨通道 Adapter 返回可能因线程调度而晚于设备采样，因此 `SessionSequence` 只表达入口/发布顺序。共享同一设备时间戳域的帧可按展开后的设备相对时间排序，并以 `SessionSequence` 处理相同计数的稳定次序；属于独立时间戳域的跨通道帧不得仅凭相对时间推断物理先后或计算 `DeltaT`。
 
 ### 2.6 有界队列不得静默丢帧
 
@@ -140,13 +141,25 @@ public sealed record CanDeviceCapabilities(
     CanBitrateCapabilities Bitrates,
     CanDeviceTimestampCapability DeviceTimestamp);
 
+public sealed record CanDeviceTimestampCapability(
+    bool ReceiveTimestampAvailable,
+    bool SendConfirmationTimestampAvailable,
+    ulong TickDurationNumerator,
+    ulong TickDurationDenominator,
+    int CounterBitWidth,
+    ulong? CounterModulus,
+    CanTimestampDomainScope DomainScope,
+    CanTimestampResetBehavior ResetBehavior);
+
 [Flags]
 public enum CanProtocolCapabilities { ClassicCan = 1, CanFd = 2 }
 
 public enum CanChannelMode { Normal, ListenOnly }
+
+public enum CanTimestampDomainScope { Unknown, Device, Channel }
 ```
 
-波特率能力不以一个厂商枚举暴露给上层，而使用设备无关值对象表达固定列表、范围或 Adapter 自定义校验。所有不支持的通道、协议、模式和波特率必须在调用 Adapter 初始化前返回明确错误。
+`TickDurationNumerator / TickDurationDenominator` 表示一个原始计数对应的精确秒数，例如 CANalyst-II 的 `0.1 ms` 表示为 `1 / 10000` 秒，不能先转换为浮点常量。分辨率不等于准确度或抖动；只有经过实物标定的准确度与抖动才作为其他能力字段报告。波特率能力不以一个厂商枚举暴露给上层，而使用设备无关值对象表达固定列表、范围或 Adapter 自定义校验。所有不支持的通道、协议、模式、波特率和时间能力必须在调用 Adapter 初始化前返回明确错误。
 
 ### 4.2 通道配置
 
@@ -203,17 +216,6 @@ public interface ICanDeviceConnection : IAsyncDisposable
 ### 4.4 Adapter 原始帧与批次
 
 ```csharp
-public sealed record HostTimeSample(
-    DateTimeOffset LocalTimestamp,
-    long MonotonicTicks,
-    long CaptureSequence,
-    HostTimeSamplePredecessor? Predecessor);
-
-public readonly record struct HostTimeSamplePredecessor(
-    DateTimeOffset LocalTimestamp,
-    long MonotonicTicks,
-    long CaptureSequence);
-
 public sealed record CanDeviceFrame(
     uint Id,
     CanFrameFormat Format,
@@ -223,12 +225,12 @@ public sealed record CanDeviceFrame(
     ReadOnlyMemory<byte> Data,
     bool BitRateSwitch,
     bool ErrorStateIndicator,
-    long? DeviceTimestampTicks);
+    ulong? DeviceTimestampRaw,
+    bool IsDeviceTimestampValid);
 
 public sealed record CanReceiveBatch(
     int ChannelIndex,
     long AdapterBatchSequence,
-    HostTimeSample ArrivalTime,
     IReadOnlyList<CanDeviceFrame> Frames,
     int? DevicePendingFrames,
     long KnownDeviceDrops,
@@ -246,9 +248,10 @@ public sealed record OnlineCanFrame(
     string DeviceInstanceId,
     int ChannelIndex,
     CanFrameDirection Direction,
-    DateTimeOffset HostTimestamp,
-    long HostMonotonicTicks,
-    long? DeviceTimestampTicks,
+    ulong? DeviceTimestampRaw,
+    string? DeviceTimeDomainId,
+    long? DeviceTimeEpoch,
+    TimeSpan? DeviceRelativeTime,
     long AdapterBatchSequence,
     int BatchIndex,
     long SessionSequence,
@@ -259,8 +262,9 @@ public sealed record OnlineCanFrame(
 
 - `SessionSequence` 在一个在线会话中唯一且严格递增，接收与成功发送共用同一序列。
 - `Frame.Channel`、`Frame.Direction` 与信封一致。
-- 同批次帧的 `HostTimestamp` 和 `HostMonotonicTicks` 完全相同。
-- `Frame.TimestampSeconds` 由 `HostMonotonicTicks` 相对会话起点计算，不读取墙上时钟。
+- 同批次帧分别保留 SDK 提供的原始设备计数；相同计数不人为递增时间。
+- `DeviceRelativeTime` 只由同一 `DeviceTimeDomainId`、同一时间纪元中的原始设备计数和能力声明换算；无有效设备计数时为 `null`。
+- `Frame.TimestampSeconds` 复用 `DeviceRelativeTime` 时不得损失原始计数或伪造不可用时间；若现有 Core 类型无法表达不可用，必须先扩展模型，不能用 `0` 或 PC 时间代替。
 - 不按 CAN ID 合并帧；设备、通道、ID 和格式共同保留完整身份。
 
 ### 4.6 操作结果和错误翻译
@@ -323,7 +327,7 @@ while running:
         adapter-specific wait occurs inside Adapter
 ```
 
-CAN1/CAN2 不共享接收锁。统一分发器是单写序号点，只执行轻量校验、时钟诊断、计数和分发，不能进行 DBC 解码或 UI 更新。
+CAN1/CAN2 不共享接收锁。统一分发器是单写序号点，只执行轻量校验、设备时间戳域换算、计数和分发，不能进行 DBC 解码或 UI 更新。
 
 ### 5.3 发送
 
@@ -331,7 +335,7 @@ CAN1/CAN2 不共享接收锁。统一分发器是单写序号点，只执行轻�
 
 1. 验证会话、通道、能力、协议、ID、DLC 和通道模式。
 2. 调用 Adapter 发送。
-3. Adapter 在 SDK 返回成功后立即采集确认时间。
+3. Adapter 在 SDK 返回成功后保留 SDK 明确提供的设备发送时间戳；没有可比较的设备发送时间戳时，发送业务时间保持不可用，PC 单调时间只用于调度与运行审计。
 4. 成功确认进入统一帧流并分配 `SessionSequence`；失败只更新发送诊断。
 
 同一物理设备连接上的配置、启动、停止和发送命令使用一个命令门串行进入 Adapter。公共 API 允许多个调用方并发提交，但不会让两个通道同时进入厂商 SDK 的发送函数；这是兼容未知厂商线程安全约束的明确设计，不代表 CAN1/CAN2 接收被串行化。M22 只有在实物 SDK 明确声明并经过压力验证后，才能放宽为并行发送。
@@ -372,38 +376,34 @@ public enum CanSessionIntegrity
 {
     Complete,
     Incomplete,
-    TimeContinuityLost
+    DeviceTimeContinuityLost
 }
 ```
 
-设备丢帧、驱动溢出、入口队列溢出或 Complete 订阅溢出会永久进入 `Incomplete`。单调时钟倒退或显式系统休眠通知会进入 `TimeContinuityLost`。状态不会因后续恢复而自动变回 Complete。
+设备丢帧、驱动溢出、入口队列溢出或 Complete 订阅溢出会永久进入 `Incomplete`。原始设备计数发生无法解释的倒退、清零或跳变时进入 `DeviceTimeContinuityLost`，建立新的时间纪元，并使跨纪元的时间判断不可用。电脑休眠或主机单调时钟异常进入应用运行健康诊断；若同时造成接收缺失则锁存 `Incomplete`，但不得改写设备相对时间。状态不会因后续恢复而自动变回 Complete。
 
 ## 7. 时钟与顺序
 
-### 7.1 时钟接口
+### 7.1 设备时间戳换算
 
-```csharp
-public interface IHostClock
-{
-    long MonotonicFrequency { get; }
-    HostTimeSample Capture();
-}
-```
+每个已打开设备依据 `CanDeviceTimestampCapability` 建立一个或多个时间戳域。设备级作用域的 CAN1/CAN2 共用零点、展开计数和时间纪元；通道级作用域为每个通道分别建立，禁止跨域直接计算 `DeltaT`。
 
-生产实现使用 `DateTimeOffset.Now` 与 `Stopwatch.GetTimestamp()`；虚拟实现可精确推进、倒退或跳变。
+换算以原始整数计数和 `TickDurationNumerator / TickDurationDenominator` 的精确比例完成。只有最终显示或既有 API 边界需要时才转换为 `TimeSpan` 或浮点秒，且原始计数始终保留。界面小数位依据设备时间戳分辨率决定，不把显示位数解释为准确度。
 
-### 7.2 连续性检查
+### 7.2 回绕、复位与不可用时间
 
-`HostClockContinuityMonitor` 比较相邻批次：
+设备时间戳域按同一域内的原始接收顺序检查：
 
-- 绝对时间倒退：任意负增量均记录 WallClockMovedBackward。
-- 异常跳变：`abs(wallDelta - monotonicDelta) >= 2 秒` 记录 WallClockJumped。
-- 单调时间倒退：记录 MonotonicClockMovedBackward，并锁存时间连续性失效。
-- 相同单调 tick 合法，顺序由 `SessionSequence` 决定。
-- 无帧期间不能仅凭“长时间无数据”判断电脑休眠。
-- 提供 `ReportTimeContinuityLost(SystemSuspendOrResume)`，供以后 App 的系统电源事件调用；M21B 由虚拟测试验证。
+- 原始计数递增：按精确比例换算为相对时间。
+- 原始计数相同：合法，时间保持相同，顺序由 `SessionSequence` 决定。
+- 已声明有限位宽或模数且符合连续运行中的正常回绕：展开为连续计数并累计回绕次数。
+- 已知设备或通道重新初始化导致计数清零：结束旧时间纪元并建立新纪元。
+- 无法解释的倒退、清零或跳变：产生持续诊断、建立新时间纪元，跨纪元 `DeltaT`、超时和协议判定不可用。
+- 时间戳无效或缺失：保留帧，但 `DeviceRelativeTime` 为空，不使用 PC 时间补齐。
 
-墙上时钟异常只产生诊断，不修改已采集帧，也不回写后续帧时间；只要单调时间连续，持续时间计算继续使用单调时间。
+### 7.3 主机运行时钟
+
+生产实现仍可使用 `DateTimeOffset.Now` 记录操作日志，使用 `Stopwatch.GetTimestamp()` 实现取消、等待、关闭、接收健康和软件发送调度。虚拟实现可精确推进以测试这些运行机制。主机时钟异常只影响应用运行健康，不修改已采集帧，不回写后续帧设备时间，也不作为帧排序、曲线、记录或协议证据时间。
 
 ## 8. 状态快照
 
@@ -522,9 +522,9 @@ M22/M23 的界面拓扑已在《在线 CAN 主工作台与设备控制台界面�
 
 ### 阶段 7：时钟与状态
 
-实现时钟连续性监测、每通道帧率、累计数、最后时间、队列深度和快照。
+实现设备时间戳能力、时间戳域换算与连续性监测，以及每通道帧率、累计数、最后设备相对时间、队列深度和快照。
 
-先写测试：墙上时钟倒退/跳变不改帧、单调时钟连续时 DeltaT 正确、单调倒退和显式休眠锁存、同 tick 由序号稳定排序。
+先写测试：不同分辨率按精确比例换算、设备级与通道级时间戳域、正常回绕、重新初始化清零、异常倒退建立新纪元、无效时间戳不回退 PC 时间，以及相同设备计数由序号稳定排序。另验证墙上时钟或主机单调时间变化不改写设备相对时间。
 
 ### 阶段 8：集成和压力回归
 
@@ -542,13 +542,13 @@ M22/M23 的界面拓扑已在《在线 CAN 主工作台与设备控制台界面�
 2. 虚拟设备能力不足时初始化前明确拒绝，Adapter 调用计数保持 0。
 3. 单设备约束：第二个 Open 在第一个 Close 前失败，Close 后可新建会话。
 4. CAN1/CAN2 独立配置、独立启停，同时接收和发送。
-5. 同批 100 帧拥有相同绝对/单调时间，序号连续且 payload 顺序不变。
+5. 同批 100 帧分别保留原始设备计数；相同计数拥有相同设备相对时间，序号连续且 payload 顺序不变。
 6. 跨通道同 ID 保留不同通道身份，后续解码键不会碰撞。
-7. 成功 Tx 帧的时间晚于或等于 Adapter 成功确认；失败 Tx 无在线帧。
+7. SDK 提供可比较设备发送时间戳时，成功 Tx 保留该原始时间；SDK 不提供时成功 Tx 的设备相对时间为空；失败 Tx 无在线帧。
 8. 接收泵不依赖 Dispatcher、图表、信号选择或界面可见性。
 9. 设备已知丢帧、驱动溢出、入口溢出和 Complete 订阅溢出均可查询且锁存。
-10. 墙上时钟倒退/跳变只发诊断；单调时间不倒退时持续时间仍正确。
-11. 单调时钟异常或休眠报告使时间完整性失效，已采集时间不被修正。
+10. 适配器分别声明接收/发送时间戳可用性、精确分辨率、位宽或模数、时间戳域作用域和复位行为；不同设备常量互不复用。
+11. 设备计数正常回绕连续，异常清零或倒退建立新纪元；主机时间异常或休眠不修正已采集设备时间。
 12. 设备断开、测试取消和 Dispose 均无未观察异常或后台任务泄漏。
 
 ## 13. 验证命令

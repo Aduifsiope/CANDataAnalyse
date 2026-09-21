@@ -1,4 +1,5 @@
 using CanDataAnalyse.Devices.Errors;
+using CanDataAnalyse.Devices.Capabilities;
 
 namespace CanDataAnalyse.Devices.Session;
 
@@ -27,7 +28,29 @@ public enum CanSessionIntegrity
     TimeContinuityLost,
 }
 
-public sealed record OnlineCanSessionOptions(int IngressBatchCapacity = 256)
+public enum CanSessionPrimaryTimeSource
+{
+    DeviceRelativeTime,
+}
+
+public enum CanDeviceTimeDomainContinuity
+{
+    AwaitingFirstTimestamp,
+    Continuous,
+    ContinuityLost,
+}
+
+public sealed record CanDeviceTimeDomainSnapshot(
+    string DomainId,
+    long Epoch,
+    ulong? ZeroRawTimestamp,
+    long WrapCount,
+    CanDeviceTimeDomainContinuity Continuity,
+    double TimestampResolutionSeconds);
+
+public sealed record OnlineCanSessionOptions(
+    int IngressBatchCapacity = 256,
+    bool RequireExplicitTransmitUnlock = false)
 {
     public int ValidatedIngressBatchCapacity => IngressBatchCapacity > 0
         ? IngressBatchCapacity
@@ -37,10 +60,13 @@ public sealed record OnlineCanSessionOptions(int IngressBatchCapacity = 256)
 public sealed record CanChannelStatusSnapshot(
     int ChannelIndex,
     CanChannelState State,
+    CanChannelConfiguration? Configuration,
+    bool IsTransmitUnlocked,
     double ReceiveFramesPerSecond,
     long TotalReceivedFrames,
     long TotalTransmittedFrames,
     DateTimeOffset? LastReceiveTime,
+    double? LastReceiveDeviceRelativeTimeSeconds,
     long IngressQueueDepth,
     int? DevicePendingFrames,
     long KnownDeviceDrops,
@@ -51,6 +77,9 @@ public sealed record OnlineCanSessionSnapshot(
     Guid SessionId,
     CanDeviceSessionState DeviceState,
     CanSessionIntegrity Integrity,
+    CanSessionPrimaryTimeSource PrimaryTimeSource,
+    CanDeviceTimestampCapability DeviceTimestampCapability,
+    IReadOnlyList<CanDeviceTimeDomainSnapshot> DeviceTimeDomains,
     long MonotonicFrequency,
     long TotalReceivedFrames,
     long TotalTransmittedFrames,

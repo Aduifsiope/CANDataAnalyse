@@ -534,6 +534,20 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void MainWindowShowsOnlineDeviceEntryBadgeAndDetailedHealthStatus()
+    {
+        var window = new MainWindow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<Button>(window, "OnlineCanButton"), Is.Not.Null);
+            Assert.That(GetField<Border>(window, "OnlineCanStateBadge"), Is.Not.Null);
+            Assert.That(GetField<TextBlock>(window, "OnlineCanStateBadgeText"), Is.Not.Null);
+            Assert.That(GetField<TextBlock>(window, "OnlineCanHealthText"), Is.Not.Null);
+        });
+    }
+
+    [Test]
     public void Main_toolbar_contains_follow_controls()
     {
         var window = new MainWindow();
@@ -1383,6 +1397,83 @@ public sealed class MainWindowLayoutTests
             Assert.That(
                 template.EffectiveFrameTextMappings.RemoteFrameAliases,
                 Is.EqualTo(new[] { "remote", "rtr" }));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorNewStartsBlankAndRequiresExplicitNumericTimeUnit()
+    {
+        var window = new CsvTemplateEditorWindow();
+        var newTemplate = typeof(CsvTemplateEditorWindow).GetMethod(
+            "NewTemplate_Click",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+
+        newTemplate!.Invoke(window, [null, new RoutedEventArgs()]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetField<TextBox>(window, "TimestampColumnTextBox").Text, Is.Empty);
+            Assert.That(GetField<TextBox>(window, "CanIdColumnTextBox").Text, Is.Empty);
+            Assert.That(GetField<TextBox>(window, "DlcColumnTextBox").Text, Is.Empty);
+            Assert.That(GetField<TextBox>(window, "DataColumnTextBox").Text, Is.Empty);
+            Assert.That(GetField<TextBox>(window, "FrameFormatColumnTextBox").Text, Is.Empty);
+            Assert.That(GetField<TextBox>(window, "FrameKindColumnTextBox").Text, Is.Empty);
+            Assert.That(GetField<ComboBox>(window, "TimeUnitComboBox").SelectedIndex, Is.EqualTo(-1));
+        });
+
+        GetField<TextBox>(window, "TimestampColumnTextBox").Text = "1";
+        GetField<TextBox>(window, "CanIdColumnTextBox").Text = "2";
+        GetField<TextBox>(window, "DlcColumnTextBox").Text = "3";
+        GetField<TextBox>(window, "DataColumnTextBox").Text = "4";
+        var createTemplate = typeof(CsvTemplateEditorWindow).GetMethod(
+            "CreateTemplateFromEditor",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var missingUnit = Assert.Throws<TargetInvocationException>(() =>
+            createTemplate.Invoke(window, null));
+        Assert.That(
+            missingUnit!.InnerException,
+            Is.TypeOf<CsvTemplateValidationException>());
+        GetField<ComboBox>(window, "TimeUnitComboBox").SelectedValue =
+            CsvTimeUnit.Milliseconds;
+
+        var template = (CsvTemplate)createTemplate.Invoke(window, null)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(template.TimeUnit, Is.EqualTo(CsvTimeUnit.Milliseconds));
+            Assert.That(template.Columns.FrameFormat, Is.Null);
+            Assert.That(template.Columns.FrameKind, Is.Null);
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorNewSuggestsNumericTimeUnitFromMappedHeader()
+    {
+        var csv = WriteTempFile("time-ms.csv");
+        File.WriteAllText(
+            csv,
+            "Time(ms),ID,DLC,Data" + Environment.NewLine +
+            "36.1,123,1,11");
+        var window = new CsvTemplateEditorWindow();
+        typeof(CsvTemplateEditorWindow)
+            .GetMethod(
+                "NewTemplate_Click",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, [null, new RoutedEventArgs()]);
+        GetField<TextBox>(window, "TimestampColumnTextBox").Text = "1";
+
+        var selected = (bool)typeof(CsvTemplateEditorWindow)
+            .GetMethod(
+                "TrySelectPreviewCsv",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, [new[] { csv }, false])!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(selected, Is.True);
+            Assert.That(
+                GetField<ComboBox>(window, "TimeUnitComboBox").SelectedValue,
+                Is.EqualTo(CsvTimeUnit.Milliseconds));
         });
     }
 

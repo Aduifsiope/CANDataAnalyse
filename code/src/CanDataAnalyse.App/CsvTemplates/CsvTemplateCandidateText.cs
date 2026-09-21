@@ -23,6 +23,8 @@ internal static class CsvTemplateCandidateText
                 T("CsvDiscovery.Structure.DirectoryUnavailable", "目录不可用"),
             CsvTemplateCandidateFailureKind.CsvFileUnreadable =>
                 T("CsvDiscovery.Structure.FileUnreadable", "文件无法解码"),
+            CsvTemplateCandidateFailureKind.TimestampUnitMismatch =>
+                T("CsvDiscovery.Structure.TimestampUnitMismatch", "时间单位不匹配"),
             _ => T("CsvDiscovery.StructureFailed", "未通过")
         };
     }
@@ -62,6 +64,10 @@ internal static class CsvTemplateCandidateText
                 T(
                     "CsvDiscovery.Failure.FileUnreadable",
                     "CSV 文件编码无法识别或文件内容无法解码。"),
+            CsvTemplateCandidateFailureKind.TimestampUnitMismatch =>
+                T(
+                    "CsvDiscovery.Failure.TimestampUnitMismatch",
+                    "CSV 时间戳列表头单位与模板选择的时间单位不一致。"),
             _ => T("CsvDiscovery.Failure.Unknown", "模板匹配失败。")
         };
 

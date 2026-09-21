@@ -60,11 +60,11 @@ public sealed class VirtualCanDeviceProviderTests
         Assert.Multiple(() =>
         {
             Assert.That(batch.Frames.Select(frame => frame.Id), Is.EqualTo(new uint[] { 1, 2 }));
-            Assert.That(batch.ArrivalTime.LocalTimestamp,
+            Assert.That(batch.ArrivalTime!.LocalTimestamp,
                 Is.EqualTo(scenario.Clock.Capture().LocalTimestamp));
-            Assert.That(batch.ArrivalTime.MonotonicTicks,
+            Assert.That(batch.ArrivalTime!.MonotonicTicks,
                 Is.EqualTo(scenario.Clock.Capture().MonotonicTicks));
-            Assert.That(batch.ArrivalTime.CaptureSequence, Is.GreaterThan(0));
+            Assert.That(batch.ArrivalTime!.CaptureSequence, Is.GreaterThan(0));
             Assert.That(batch.ChannelIndex, Is.EqualTo(1));
         });
     }
@@ -98,7 +98,14 @@ public sealed class VirtualCanDeviceProviderTests
             CanBitrateCapabilities.Fixed(
                 new[] { 500_000 },
                 new[] { 2_000_000 }),
-            CanDeviceTimestampCapability.Counter);
+            CanDeviceTimestampCapability.CreateCounter(
+                receiveTimestampAvailable: true,
+                sendConfirmationTimestampAvailable: true,
+                tickDurationNumerator: 1,
+                tickDurationDenominator: 1_000,
+                counterBitWidth: 32,
+                scope: CanDeviceTimestampScope.Device,
+                resetBehavior: CanDeviceTimestampResetBehavior.DeviceOpen));
         return new VirtualDeviceScenario("virtual-1", capabilities, clock: clock);
     }
 

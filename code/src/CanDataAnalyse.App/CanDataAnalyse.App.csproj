@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\CanDataAnalyse.Core\CanDataAnalyse.Core.csproj" />
     <ProjectReference Include="..\CanDataAnalyse.Devices\CanDataAnalyse.Devices.csproj" />
+    <ProjectReference Include="..\CanDataAnalyse.Devices.CanalystII\CanDataAnalyse.Devices.CanalystII.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -28,6 +29,10 @@
       <Link>Templates\usbcan-tool-8-column.cantemplate</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="..\..\..\assets\time-ms-multicolumn.cantemplate">
+      <Link>Templates\time-ms-multicolumn.cantemplate</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <PropertyGroup>
@@ -38,5 +43,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12.0</LangVersion>
     <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
 </Project>

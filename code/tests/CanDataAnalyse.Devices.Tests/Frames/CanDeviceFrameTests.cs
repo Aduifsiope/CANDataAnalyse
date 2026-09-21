@@ -16,7 +16,7 @@ public sealed class CanDeviceFrameTests
             payload,
             bitRateSwitch: true,
             errorStateIndicator: true,
-            deviceTimestampTicks: 1234);
+            deviceTimestampRaw: 1234);
 
         payload[0] = 0xFF;
         var frame = deviceFrame.ToCoreFrame(
@@ -36,7 +36,7 @@ public sealed class CanDeviceFrameTests
             Assert.That(frame.BitRateSwitch, Is.True);
             Assert.That(frame.ErrorStateIndicator, Is.True);
             Assert.That(frame.Data[0], Is.EqualTo(0));
-            Assert.That(deviceFrame.DeviceTimestampTicks, Is.EqualTo(1234));
+            Assert.That(deviceFrame.DeviceTimestampRaw, Is.EqualTo(1234));
         });
     }
 }

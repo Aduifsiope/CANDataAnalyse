@@ -12,6 +12,90 @@ namespace CanDataAnalyse.Devices.Tests.Session;
 public sealed class OnlineCanSessionTests
 {
     [Test]
+    public async Task ExplicitTransmitLockBlocksSendUntilNormalRunningChannelIsUnlocked()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock,
+            new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        var request = new CanSendRequest(
+            0,
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x123,
+                CanFrameFormat.Standard,
+                new byte[] { 1 }));
+
+        var locked = await session.SendAsync(request);
+        var unlocked = session.UnlockTransmission(0);
+        var sent = await session.SendAsync(request);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(locked.Error?.Code, Is.EqualTo(CanDeviceErrorCode.ChannelStateInvalid));
+            Assert.That(unlocked.Succeeded, Is.True);
+            Assert.That(sent.Succeeded, Is.True);
+            Assert.That(session.GetSnapshot().Channels[0].IsTransmitUnlocked, Is.True);
+            Assert.That(scenario.SendCallCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task StartingChannelAgainRelocksTransmission()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock,
+            new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        Assert.That(session.UnlockTransmission(0).Succeeded, Is.True);
+
+        await session.StopChannelAsync(0);
+        await session.StartChannelAsync(0);
+        var snapshot = session.GetSnapshot().Channels[0];
+        var result = await session.SendAsync(new CanSendRequest(
+            0,
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x123,
+                CanFrameFormat.Standard,
+                new byte[] { 1 })));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.Configuration?.Mode, Is.EqualTo(CanChannelMode.Normal));
+            Assert.That(snapshot.IsTransmitUnlocked, Is.False);
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.ChannelStateInvalid));
+            Assert.That(scenario.SendCallCount, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task ListenOnlyChannelCannotBeUnlocked()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock,
+            new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
+        var session = await OpenSession(manager);
+        await session.ConfigureChannelAsync(
+            VirtualCanDeviceProviderTests.ClassicConfiguration(0, CanChannelMode.ListenOnly));
+        await session.StartChannelAsync(0);
+
+        var result = session.UnlockTransmission(0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.ChannelStateInvalid));
+            Assert.That(session.GetSnapshot().Channels[0].IsTransmitUnlocked, Is.False);
+        });
+    }
+
+    [Test]
     public async Task StartReturnsWhileSynchronouslyCompletingAdapterContinuesReceiving()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario()
@@ -165,6 +249,46 @@ public sealed class OnlineCanSessionTests
             Assert.That(failure.Error?.Code, Is.EqualTo(CanDeviceErrorCode.SendFailed));
             Assert.That(subscription.Reader.TryRead(out _), Is.False);
             Assert.That(session.GetSnapshot().TotalTransmittedFrames, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task SendFailureFaultsAndRelocksOnlyTheAffectedChannel()
+    {
+        var failure = CanOperationResult.Failure(
+            CanDeviceErrorCode.SendFailed,
+            "Virtual driver rejected the transmit request.",
+            "VIRTUAL_SEND_FAILED",
+            true);
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetSendResult(0, failure);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock,
+            new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+        await ConfigureAndStart(session, 1);
+        Assert.That(session.UnlockTransmission(0).Succeeded, Is.True);
+        Assert.That(session.UnlockTransmission(1).Succeeded, Is.True);
+        var result = await session.SendAsync(new CanSendRequest(
+            0,
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x123,
+                CanFrameFormat.Standard,
+                new byte[] { 1 })));
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.SendFailed));
+            Assert.That(snapshot.DeviceState, Is.EqualTo(CanDeviceSessionState.Open));
+            Assert.That(snapshot.Channels[0].State, Is.EqualTo(CanChannelState.Faulted));
+            Assert.That(snapshot.Channels[0].IsTransmitUnlocked, Is.False);
+            Assert.That(snapshot.Channels[1].State, Is.EqualTo(CanChannelState.Running));
+            Assert.That(snapshot.Channels[1].IsTransmitUnlocked, Is.True);
+            Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                Does.Contain(CanSessionDiagnosticCode.ChannelFaulted));
         });
     }
 
@@ -565,7 +689,7 @@ public sealed class OnlineCanSessionTests
     }
 
     [Test]
-    public async Task WallClockJumpDoesNotChangeMonotonicRelativeFrameTime()
+    public async Task WallClockJumpDoesNotChangeDeviceRelativeFrameTime()
     {
         var clock = new FakeHostClock();
         var scenario = VirtualCanDeviceProviderTests.CreateScenario(clock);
@@ -592,10 +716,153 @@ public sealed class OnlineCanSessionTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(frame.Frame.TimestampSeconds, Is.EqualTo(1).Within(1e-9));
+            Assert.That(frame.Frame.TimestampSeconds, Is.Zero.Within(1e-9));
+            Assert.That(frame.DeviceRelativeTimeSeconds, Is.Zero.Within(1e-9));
             Assert.That(session.GetSnapshot().Integrity, Is.EqualTo(CanSessionIntegrity.Complete));
             Assert.That(session.GetSnapshot().Diagnostics.Select(item => item.Code),
                 Does.Contain(CanSessionDiagnosticCode.WallClockJumped));
+        });
+    }
+
+    [Test]
+    public async Task ReceiveFramesUseDeclaredDeviceCounterResolution()
+    {
+        var clock = new FakeHostClock();
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario(clock);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "device-time-test",
+            4,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+
+        scenario.EnqueueReceiveBatch(0, new[]
+        {
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x100,
+                CanFrameFormat.Standard,
+                new byte[] { 1 },
+                deviceTimestampRaw: 50_000),
+        });
+        var first = await subscription.Reader.ReadAsync();
+        clock.Advance(TimeSpan.FromHours(3));
+        scenario.EnqueueReceiveBatch(0, new[]
+        {
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x100,
+                CanFrameFormat.Standard,
+                new byte[] { 2 },
+                deviceTimestampRaw: 50_250),
+        });
+        var second = await subscription.Reader.ReadAsync();
+        var snapshot = session.GetSnapshot();
+        var timeDomain = snapshot.DeviceTimeDomains.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.DeviceRelativeTimeSeconds, Is.Zero.Within(1e-12));
+            Assert.That(second.DeviceRelativeTimeSeconds, Is.EqualTo(0.25).Within(1e-12));
+            Assert.That(second.Frame.TimestampSeconds, Is.EqualTo(0.25).Within(1e-12));
+            Assert.That(second.DeviceTimestampResolutionSeconds,
+                Is.EqualTo(0.001).Within(1e-12));
+            Assert.That(second.HostTimestamp - first.HostTimestamp,
+                Is.EqualTo(TimeSpan.FromHours(3)));
+            Assert.That(snapshot.PrimaryTimeSource,
+                Is.EqualTo(CanSessionPrimaryTimeSource.DeviceRelativeTime));
+            Assert.That(snapshot.DeviceTimestampCapability,
+                Is.SameAs(session.Device.Capabilities.DeviceTimestamp));
+            Assert.That(timeDomain.DomainId, Is.EqualTo(second.DeviceTimeDomainId));
+            Assert.That(timeDomain.ZeroRawTimestamp, Is.EqualTo(50_000));
+            Assert.That(timeDomain.Epoch, Is.Zero);
+            Assert.That(timeDomain.WrapCount, Is.Zero);
+            Assert.That(timeDomain.Continuity,
+                Is.EqualTo(CanDeviceTimeDomainContinuity.Continuous));
+        });
+    }
+
+    [Test]
+    public async Task InvalidDeviceTimestampDoesNotFallBackToHostTime()
+    {
+        var clock = new FakeHostClock();
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario(clock);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "invalid-device-time-test",
+            2,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+        clock.Advance(TimeSpan.FromHours(2));
+        scenario.EnqueueReceiveBatch(0, new[]
+        {
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x100,
+                CanFrameFormat.Standard,
+                new byte[] { 1 },
+                deviceTimestampRaw: (ulong)uint.MaxValue + 1),
+        });
+
+        var frame = await subscription.Reader.ReadAsync();
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(frame.DeviceRelativeTimeSeconds, Is.Null);
+            Assert.That(frame.Frame.TimestampSeconds, Is.NaN);
+            Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                Does.Contain(CanSessionDiagnosticCode.DeviceTimestampUnavailable));
+        });
+    }
+
+    [Test]
+    public async Task UnexpectedForwardDeviceTimestampJumpStartsNewSessionEpoch()
+    {
+        var clock = new FakeHostClock();
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario(clock);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "device-time-jump-test",
+            4,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+        scenario.EnqueueReceiveBatch(0, new[]
+        {
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x100,
+                CanFrameFormat.Standard,
+                new byte[] { 1 },
+                deviceTimestampRaw: 100),
+            CanDeviceFrame.CreateClassicDataFrame(
+                0x100,
+                CanFrameFormat.Standard,
+                new byte[] { 2 },
+                deviceTimestampRaw: uint.MaxValue - 100UL),
+        });
+
+        _ = await subscription.Reader.ReadAsync();
+        var afterJump = await subscription.Reader.ReadAsync();
+        var snapshot = session.GetSnapshot();
+        var domain = snapshot.DeviceTimeDomains.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterJump.DeviceRelativeTimeSeconds, Is.Zero);
+            Assert.That(afterJump.DeviceTimeEpoch, Is.EqualTo(1));
+            Assert.That(snapshot.Integrity,
+                Is.EqualTo(CanSessionIntegrity.TimeContinuityLost));
+            Assert.That(domain.ZeroRawTimestamp, Is.EqualTo(uint.MaxValue - 100UL));
+            Assert.That(domain.Continuity,
+                Is.EqualTo(CanDeviceTimeDomainContinuity.ContinuityLost));
+            Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                Does.Contain(CanSessionDiagnosticCode.DeviceTimestampContinuityLost));
         });
     }
 
@@ -946,7 +1213,7 @@ public sealed class OnlineCanSessionTests
     }
 
     [Test]
-    public async Task SendPreservesAdapterConfirmationTimeWhenSessionObservesItLater()
+    public async Task SendPreservesDeviceConfirmationTimeWhenSessionObservesItLater()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario()
             .SetPostSendCaptureClockAdvance(0, TimeSpan.FromSeconds(5));
@@ -973,7 +1240,8 @@ public sealed class OnlineCanSessionTests
         {
             Assert.That(result.Succeeded, Is.True);
             Assert.That(frame.HostMonotonicTicks, Is.EqualTo(TimeSpan.TicksPerSecond));
-            Assert.That(frame.Frame.TimestampSeconds, Is.EqualTo(1).Within(1e-9));
+            Assert.That(frame.Frame.TimestampSeconds, Is.Zero.Within(1e-9));
+            Assert.That(frame.DeviceRelativeTimeSeconds, Is.Zero.Within(1e-9));
             Assert.That(scenario.Clock.Capture().MonotonicTicks,
                 Is.EqualTo(6 * TimeSpan.TicksPerSecond));
         });

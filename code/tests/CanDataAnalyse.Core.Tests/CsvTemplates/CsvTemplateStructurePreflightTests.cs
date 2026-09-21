@@ -106,6 +106,50 @@ public sealed class CsvTemplateStructurePreflightTests
         });
     }
 
+    [Test]
+    public void RejectsNumericTimestampUnitThatConflictsWithHeader()
+    {
+        var path = WriteUtf8(
+            """
+            Time(ms),ID,DLC,Data
+            36.1,123,1,11
+            """);
+        var template = RelativeTemplate() with
+        {
+            TimeUnit = CsvTimeUnit.Seconds
+        };
+
+        var result = new CsvTemplateStructurePreflight().Check(path, template);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsCompatible, Is.False);
+            Assert.That(
+                result.FailureCode,
+                Is.EqualTo(CsvTemplateStructureFailureCode.TimestampUnitMismatch));
+            Assert.That(result.FailureReason, Does.Contain("Time(ms)"));
+            Assert.That(result.FailureReason, Does.Contain("毫秒"));
+        });
+    }
+
+    [Test]
+    public void AcceptsNumericTimestampUnitThatMatchesHeader()
+    {
+        var path = WriteUtf8(
+            """
+            Time(ms),ID,DLC,Data
+            36.1,123,1,11
+            """);
+        var template = RelativeTemplate() with
+        {
+            TimeUnit = CsvTimeUnit.Milliseconds
+        };
+
+        var result = new CsvTemplateStructurePreflight().Check(path, template);
+
+        Assert.That(result.IsCompatible, Is.True, result.FailureReason);
+    }
+
     private static CsvTemplate RelativeTemplate() =>
         CsvTemplate.CreateCurrentSampleTemplate() with
         {

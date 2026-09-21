@@ -37,3 +37,7 @@ __pycache__/
 # OS files
 Thumbs.db
 Desktop.ini
+
+# Local CAN FD regression inputs (large and potentially project-specific)
+/assets/canfd-samples/*.asc
+/assets/canfd-samples/*.dbc

@@ -2,6 +2,7 @@ namespace CanDataAnalyse.Devices.Errors;
 
 public enum CanDeviceErrorCode
 {
+    DriverUnavailable,
     DeviceNotFound,
     DeviceBusy,
     DeviceNotOpen,
@@ -15,6 +16,7 @@ public enum CanDeviceErrorCode
     ApplicationQueueOverflow,
     Canceled,
     InternalError,
+    CloseFailed,
 }
 
 public sealed record CanDeviceError(

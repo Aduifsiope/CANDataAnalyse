@@ -40,11 +40,33 @@ public sealed record CanReceiveBatch
         KnownDeviceOverflows = knownDeviceOverflows;
     }
 
+    private CanReceiveBatch(int channelIndex, int? devicePendingFrames)
+    {
+        if (channelIndex < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(channelIndex));
+        }
+
+        if (devicePendingFrames < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(devicePendingFrames));
+        }
+
+        ChannelIndex = channelIndex;
+        AdapterBatchSequence = 0;
+        ArrivalTime = null;
+        Frames = Array.Empty<CanDeviceFrame>();
+        DevicePendingFrames = devicePendingFrames;
+    }
+
+    public static CanReceiveBatch Empty(int channelIndex, int? devicePendingFrames = 0) =>
+        new(channelIndex, devicePendingFrames);
+
     public int ChannelIndex { get; }
 
     public long AdapterBatchSequence { get; }
 
-    public HostTimeSample ArrivalTime { get; }
+    public HostTimeSample? ArrivalTime { get; }
 
     public IReadOnlyList<CanDeviceFrame> Frames { get; }
 
@@ -75,11 +97,31 @@ public sealed record CanSendRequest
 
 public sealed record CanSendConfirmation(
     CanOperationResult Result,
-    HostTimeSample? ConfirmationTime)
+    HostTimeSample? SubmissionTime,
+    HostTimeSample? ConfirmationTime,
+    ulong? DeviceTimestampRaw = null)
 {
-    public static CanSendConfirmation Succeeded(HostTimeSample confirmationTime) =>
-        new(CanOperationResult.Success(), confirmationTime);
+    public static CanSendConfirmation Succeeded(
+        HostTimeSample confirmationTime,
+        ulong? deviceTimestampRaw = null) =>
+        new(
+            CanOperationResult.Success(),
+            confirmationTime,
+            confirmationTime,
+            deviceTimestampRaw);
 
-    public static CanSendConfirmation Failed(CanDeviceError error) =>
-        new(new CanOperationResult(false, error), null);
+    public static CanSendConfirmation Succeeded(
+        HostTimeSample submissionTime,
+        HostTimeSample confirmationTime,
+        ulong? deviceTimestampRaw = null) =>
+        new(
+            CanOperationResult.Success(),
+            submissionTime,
+            confirmationTime,
+            deviceTimestampRaw);
+
+    public static CanSendConfirmation Failed(
+        CanDeviceError error,
+        HostTimeSample? submissionTime = null) =>
+        new(new CanOperationResult(false, error), submissionTime, null, null);
 }

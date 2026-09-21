@@ -405,6 +405,54 @@ public sealed class CsvTemplateDiscoveryServiceTests
     private CsvTemplateDiscoveryService CreateService() =>
         new(new CsvTemplateLibrary(_directory));
 
+    [Test]
+    public async Task BundledTemplatesAutomaticallyMatchMillisecondMultiColumnSample()
+    {
+        var repositoryRoot = FindRepositoryRoot();
+        foreach (var templatePath in Directory.EnumerateFiles(
+                     Path.Combine(repositoryRoot, "assets"),
+                     "*.cantemplate",
+                     SearchOption.TopDirectoryOnly))
+        {
+            File.Copy(
+                templatePath,
+                Path.Combine(_directory, Path.GetFileName(templatePath)));
+        }
+
+        var correctTemplate = new CsvTemplateSerializer().Load(Path.Combine(
+            repositoryRoot,
+            "assets",
+            "time-ms-multicolumn.cantemplate"));
+        SaveTemplate(
+            "wrong-seconds.cantemplate",
+            correctTemplate with
+            {
+                Name = "错误秒单位",
+                TimeUnit = CsvTimeUnit.Seconds
+            });
+
+        using var service = CreateService();
+        var result = await service.DiscoverAsync(Path.Combine(
+            repositoryRoot,
+            "assets",
+            "csv-samples",
+            "temp.csv"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(CsvTemplateDiscoveryStatus.Matched));
+            Assert.That(result.SelectedCandidate, Is.Not.Null);
+            Assert.That(
+                result.SelectedCandidate!.Template!.Name,
+                Is.EqualTo("Time(ms) 多列 Data"));
+            Assert.That(result.SelectedCandidate.Match!.SuccessRate, Is.EqualTo(1d));
+            Assert.That(
+                result.Candidates.Single(candidate => candidate.TemplateName == "错误秒单位")
+                    .FailureKind,
+                Is.EqualTo(CsvTemplateCandidateFailureKind.TimestampUnitMismatch));
+        });
+    }
+
     private void SaveTemplate(string fileName, CsvTemplate template) =>
         new CsvTemplateSerializer().Save(
             Path.Combine(_directory, fileName),

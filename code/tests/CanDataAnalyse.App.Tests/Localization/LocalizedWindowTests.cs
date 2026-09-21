@@ -18,6 +18,7 @@ public sealed class LocalizedWindowTests
     public void SetUp()
     {
         var application = Application.Current ?? new Application();
+        application.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         LocalizationRuntime.Initialize(
             new LocalizationService(
                 application.Resources,

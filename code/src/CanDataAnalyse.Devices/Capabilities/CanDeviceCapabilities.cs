@@ -1,5 +1,6 @@
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Devices.Errors;
+using CanDataAnalyse.Devices.Transmission;
 
 namespace CanDataAnalyse.Devices.Capabilities;
 
@@ -18,10 +19,176 @@ public enum CanChannelMode
     SelfReception,
 }
 
-public enum CanDeviceTimestampCapability
+public enum CanDeviceTimestampScope
 {
     None,
-    Counter,
+    Unknown,
+    Device,
+    Channel,
+}
+
+public enum CanDeviceTimestampResetBehavior
+{
+    Unknown,
+    DevicePowerCycle,
+    DeviceOpen,
+    ChannelStart,
+}
+
+public sealed record CanDeviceTimestampCapability
+{
+    private CanDeviceTimestampCapability(
+        bool receiveTimestampAvailable,
+        bool sendConfirmationTimestampAvailable,
+        ulong tickDurationNumerator,
+        ulong tickDurationDenominator,
+        int counterBitWidth,
+        ulong? counterModulus,
+        CanDeviceTimestampScope scope,
+        CanDeviceTimestampResetBehavior resetBehavior)
+    {
+        ReceiveTimestampAvailable = receiveTimestampAvailable;
+        SendConfirmationTimestampAvailable = sendConfirmationTimestampAvailable;
+        TickDurationNumerator = tickDurationNumerator;
+        TickDurationDenominator = tickDurationDenominator;
+        CounterBitWidth = counterBitWidth;
+        CounterModulus = counterModulus;
+        Scope = scope;
+        ResetBehavior = resetBehavior;
+    }
+
+    public static CanDeviceTimestampCapability None { get; } = new(
+        receiveTimestampAvailable: false,
+        sendConfirmationTimestampAvailable: false,
+        tickDurationNumerator: 0,
+        tickDurationDenominator: 1,
+        counterBitWidth: 0,
+        counterModulus: null,
+        scope: CanDeviceTimestampScope.None,
+        resetBehavior: CanDeviceTimestampResetBehavior.Unknown);
+
+    public bool ReceiveTimestampAvailable { get; }
+
+    public bool SendConfirmationTimestampAvailable { get; }
+
+    public ulong TickDurationNumerator { get; }
+
+    public ulong TickDurationDenominator { get; }
+
+    public int CounterBitWidth { get; }
+
+    public ulong? CounterModulus { get; }
+
+    public CanDeviceTimestampScope Scope { get; }
+
+    public CanDeviceTimestampResetBehavior ResetBehavior { get; }
+
+    public bool IsAvailable => ReceiveTimestampAvailable || SendConfirmationTimestampAvailable;
+
+    public double SecondsPerTick => IsAvailable
+        ? (double)TickDurationNumerator / TickDurationDenominator
+        : double.NaN;
+
+    public int FractionalSecondDigits => IsAvailable
+        ? GetTerminatingDecimalDigits(TickDurationNumerator, TickDurationDenominator)
+        : 0;
+
+    public static CanDeviceTimestampCapability CreateCounter(
+        bool receiveTimestampAvailable,
+        bool sendConfirmationTimestampAvailable,
+        ulong tickDurationNumerator,
+        ulong tickDurationDenominator,
+        int counterBitWidth,
+        CanDeviceTimestampScope scope,
+        CanDeviceTimestampResetBehavior resetBehavior,
+        ulong? counterModulus = null)
+    {
+        if (!receiveTimestampAvailable && !sendConfirmationTimestampAvailable)
+        {
+            throw new ArgumentException("At least one timestamp direction must be available.");
+        }
+
+        if (tickDurationNumerator == 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(tickDurationNumerator),
+                "Timestamp tick duration must be a positive ratio.");
+        }
+
+        if (tickDurationDenominator == 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(tickDurationDenominator),
+                "Timestamp tick duration must be a positive ratio.");
+        }
+
+        if (counterBitWidth is < 1 or > 64)
+        {
+            throw new ArgumentOutOfRangeException(nameof(counterBitWidth));
+        }
+
+        if (counterModulus is 0 or 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(counterModulus));
+        }
+
+        if (counterModulus is { } declaredModulus &&
+            counterBitWidth < 64 &&
+            declaredModulus > (1UL << counterBitWidth))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(counterModulus),
+                "Timestamp modulus cannot exceed the declared counter width.");
+        }
+
+        if (scope == CanDeviceTimestampScope.None)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scope));
+        }
+
+        return new CanDeviceTimestampCapability(
+            receiveTimestampAvailable,
+            sendConfirmationTimestampAvailable,
+            tickDurationNumerator,
+            tickDurationDenominator,
+            counterBitWidth,
+            counterModulus,
+            scope,
+            resetBehavior);
+    }
+
+    private static int GetTerminatingDecimalDigits(ulong numerator, ulong denominator)
+    {
+        var divisor = GreatestCommonDivisor(numerator, denominator);
+        var reducedDenominator = denominator / divisor;
+        var twos = 0;
+        var fives = 0;
+        while (reducedDenominator % 2 == 0)
+        {
+            reducedDenominator /= 2;
+            twos++;
+        }
+
+        while (reducedDenominator % 5 == 0)
+        {
+            reducedDenominator /= 5;
+            fives++;
+        }
+
+        return reducedDenominator == 1
+            ? Math.Clamp(Math.Max(twos, fives), 0, 9)
+            : 9;
+    }
+
+    private static ulong GreatestCommonDivisor(ulong left, ulong right)
+    {
+        while (right != 0)
+        {
+            (left, right) = (right, left % right);
+        }
+
+        return left;
+    }
 }
 
 public sealed class CanBitrateCapabilities
@@ -140,7 +307,9 @@ public sealed record CanDeviceCapabilities
         CanProtocolCapabilities protocols,
         IReadOnlySet<CanChannelMode> channelModes,
         CanBitrateCapabilities bitrates,
-        CanDeviceTimestampCapability deviceTimestamp)
+        CanDeviceTimestampCapability deviceTimestamp,
+        SoftwarePeriodicTransmitCapability? softwarePeriodicTransmit = null,
+        int transmitQueueCapacity = 256)
     {
         if (channelCount <= 0)
         {
@@ -158,11 +327,18 @@ public sealed record CanDeviceCapabilities
             throw new ArgumentException("At least one channel mode is required.", nameof(channelModes));
         }
 
+        if (transmitQueueCapacity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(transmitQueueCapacity));
+        }
+
         ChannelCount = channelCount;
         Protocols = protocols;
         ChannelModes = new HashSet<CanChannelMode>(channelModes);
         Bitrates = bitrates ?? throw new ArgumentNullException(nameof(bitrates));
-        DeviceTimestamp = deviceTimestamp;
+        DeviceTimestamp = deviceTimestamp ?? throw new ArgumentNullException(nameof(deviceTimestamp));
+        SoftwarePeriodicTransmit = softwarePeriodicTransmit;
+        TransmitQueueCapacity = transmitQueueCapacity;
     }
 
     public int ChannelCount { get; }
@@ -174,6 +350,10 @@ public sealed record CanDeviceCapabilities
     public CanBitrateCapabilities Bitrates { get; }
 
     public CanDeviceTimestampCapability DeviceTimestamp { get; }
+
+    public SoftwarePeriodicTransmitCapability? SoftwarePeriodicTransmit { get; }
+
+    public int TransmitQueueCapacity { get; }
 
     public CanOperationResult Validate(CanChannelConfiguration configuration)
     {
@@ -192,7 +372,9 @@ public sealed record CanDeviceCapabilities
             !Bitrates.Supports(
                 configuration.Protocol,
                 configuration.ArbitrationBitrate,
-                configuration.DataBitrate))
+                configuration.DataBitrate) ||
+            (configuration.AcceptanceFilter is not null &&
+                !Enum.IsDefined(configuration.AcceptanceFilter.Mode)))
         {
             return CanOperationResult.Failure(CanDeviceErrorCode.ConfigurationNotSupported);
         }
@@ -207,11 +389,37 @@ public sealed record CanDeviceDescriptor(
     string AdapterType,
     string DeviceInstanceId,
     string DisplayName,
-    CanDeviceCapabilities Capabilities);
+    CanDeviceCapabilities Capabilities,
+    CanDeviceVersionInfo? VersionInfo = null);
+
+public sealed record CanDeviceVersionInfo(
+    string HardwareType,
+    string SerialNumber,
+    string HardwareVersion,
+    string FirmwareVersion,
+    string DriverVersion,
+    string InterfaceLibraryVersion,
+    string AdapterDiagnostic = "");
+
+public enum CanAcceptanceFilterMode
+{
+    AllFrameFormats = 1,
+    StandardOnly = 2,
+    ExtendedOnly = 3,
+}
+
+public sealed record CanAcceptanceFilter(
+    uint AcceptanceCode,
+    uint AcceptanceMask,
+    CanAcceptanceFilterMode Mode = CanAcceptanceFilterMode.AllFrameFormats)
+{
+    public static CanAcceptanceFilter AcceptAll { get; } = new(0, uint.MaxValue);
+}
 
 public sealed record CanChannelConfiguration(
     int ChannelIndex,
     CanProtocolType Protocol,
     int ArbitrationBitrate,
     int? DataBitrate,
-    CanChannelMode Mode);
+    CanChannelMode Mode,
+    CanAcceptanceFilter? AcceptanceFilter = null);

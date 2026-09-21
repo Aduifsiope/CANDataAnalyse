@@ -35,7 +35,8 @@ public enum CsvTemplateCandidateFailureKind
     StructureMismatch = 3,
     MatchBelowThreshold = 4,
     TemplateDirectoryUnavailable = 5,
-    CsvFileUnreadable = 6
+    CsvFileUnreadable = 6,
+    TimestampUnitMismatch = 7
 }
 
 public sealed record CsvTemplateDiscoveryProgress(

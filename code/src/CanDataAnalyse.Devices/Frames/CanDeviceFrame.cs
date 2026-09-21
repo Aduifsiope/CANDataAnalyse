@@ -17,7 +17,7 @@ public sealed class CanDeviceFrame
         IReadOnlyList<byte> data,
         bool bitRateSwitch,
         bool errorStateIndicator,
-        long? deviceTimestampTicks)
+        ulong? deviceTimestampRaw)
     {
         Id = id;
         Format = format;
@@ -28,7 +28,7 @@ public sealed class CanDeviceFrame
         _readOnlyData = Array.AsReadOnly(_data);
         BitRateSwitch = bitRateSwitch;
         ErrorStateIndicator = errorStateIndicator;
-        DeviceTimestampTicks = deviceTimestampTicks;
+        DeviceTimestampRaw = deviceTimestampRaw;
     }
 
     public uint Id { get; }
@@ -47,7 +47,7 @@ public sealed class CanDeviceFrame
 
     public bool ErrorStateIndicator { get; }
 
-    public long? DeviceTimestampTicks { get; }
+    public ulong? DeviceTimestampRaw { get; }
 
     public static CanDeviceFrame CreateCanFdDataFrame(
         uint id,
@@ -56,7 +56,7 @@ public sealed class CanDeviceFrame
         ReadOnlySpan<byte> data,
         bool bitRateSwitch = false,
         bool errorStateIndicator = false,
-        long? deviceTimestampTicks = null)
+        ulong? deviceTimestampRaw = null)
     {
         var validated = CanFrame.CreateCanFdDataFrame(
             timestampSeconds: 0,
@@ -76,14 +76,14 @@ public sealed class CanDeviceFrame
             validated.Data,
             validated.BitRateSwitch,
             validated.ErrorStateIndicator,
-            deviceTimestampTicks);
+            deviceTimestampRaw);
     }
 
     public static CanDeviceFrame CreateClassicDataFrame(
         uint id,
         CanFrameFormat format,
         ReadOnlySpan<byte> data,
-        long? deviceTimestampTicks = null)
+        ulong? deviceTimestampRaw = null)
     {
         var validated = CanFrame.CreateClassicDataFrame(
             timestampSeconds: 0,
@@ -91,14 +91,14 @@ public sealed class CanDeviceFrame
             format: format,
             data: data.ToArray());
 
-        return FromValidatedFrame(validated, deviceTimestampTicks);
+        return FromValidatedFrame(validated, deviceTimestampRaw);
     }
 
     public static CanDeviceFrame CreateClassicRemoteFrame(
         uint id,
         CanFrameFormat format,
         int requestedDataLength,
-        long? deviceTimestampTicks = null)
+        ulong? deviceTimestampRaw = null)
     {
         var validated = CanFrame.CreateClassicRemoteFrame(
             timestampSeconds: 0,
@@ -106,7 +106,7 @@ public sealed class CanDeviceFrame
             format: format,
             requestedDataLength: requestedDataLength);
 
-        return FromValidatedFrame(validated, deviceTimestampTicks);
+        return FromValidatedFrame(validated, deviceTimestampRaw);
     }
 
     public CanFrame ToCoreFrame(
@@ -145,9 +145,21 @@ public sealed class CanDeviceFrame
         };
     }
 
+    public CanDeviceFrame WithDeviceTimestamp(ulong? deviceTimestampRaw) =>
+        new(
+            Id,
+            Format,
+            Kind,
+            Protocol,
+            DlcCode,
+            _data,
+            BitRateSwitch,
+            ErrorStateIndicator,
+            deviceTimestampRaw);
+
     private static CanDeviceFrame FromValidatedFrame(
         CanFrame frame,
-        long? deviceTimestampTicks)
+        ulong? deviceTimestampRaw)
     {
         return new CanDeviceFrame(
             frame.Id,
@@ -158,6 +170,6 @@ public sealed class CanDeviceFrame
             frame.Data,
             frame.BitRateSwitch,
             frame.ErrorStateIndicator,
-            deviceTimestampTicks);
+            deviceTimestampRaw);
     }
 }
