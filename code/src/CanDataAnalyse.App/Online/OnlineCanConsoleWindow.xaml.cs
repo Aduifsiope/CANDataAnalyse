@@ -207,11 +207,30 @@ public partial class OnlineCanConsoleWindow : Window
             try
             {
                 var devices = await _workspace.EnumerateAsync();
+                var enumerationErrors = _workspace.LastEnumerationErrors;
                 DeviceComboBox.ItemsSource = devices;
                 DeviceComboBox.SelectedIndex = devices.Count > 0 ? 0 : -1;
-                ConsoleStatusText.Text = devices.Count > 0
-                    ? F("OnlineConsole.Status.DevicesFoundFormat", "发现 {0} 个 CAN 设备。", devices.Count)
-                    : T("OnlineConsole.Status.NoDevices", "未发现 CANalyst-II，请检查 USB 连接和驱动。");
+                ConsoleStatusText.Text = (devices.Count, enumerationErrors.Count) switch
+                {
+                    ( > 0, > 0) => F(
+                        "OnlineConsole.Status.DevicesFoundWithErrorsFormat",
+                        "发现 {0} 个 CAN 设备；另有 {1} 个适配器不可用（{2}）。",
+                        devices.Count,
+                        enumerationErrors.Count,
+                        enumerationErrors[0].AdapterErrorCode),
+                    ( > 0, _) => F(
+                        "OnlineConsole.Status.DevicesFoundFormat",
+                        "发现 {0} 个 CAN 设备。",
+                        devices.Count),
+                    (_, > 0) => F(
+                        "OnlineConsole.Status.NoDevicesWithErrorsFormat",
+                        "未发现可用 CAN 设备；有 {0} 个适配器不可用（{1}）。请检查对应驱动和运行库。",
+                        enumerationErrors.Count,
+                        enumerationErrors[0].AdapterErrorCode),
+                    _ => T(
+                        "OnlineConsole.Status.NoDevices",
+                        "未发现受支持的 CAN 设备，请检查 USB 连接和驱动。"),
+                };
             }
             catch (Exception exception)
             {

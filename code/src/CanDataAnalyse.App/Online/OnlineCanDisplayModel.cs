@@ -27,7 +27,13 @@ internal sealed record OnlineDisplayPage(
 internal sealed class OnlineCanDisplayModel
 {
     internal const int Capacity = 20_000;
-    private readonly Queue<OnlineCanFrame> _history = new(Capacity);
+    private readonly OnlineCanFrame?[] _history = new OnlineCanFrame?[Capacity];
+    private readonly OnlineCanFrame?[] _matches = new OnlineCanFrame?[Capacity];
+    private readonly List<Aggregate> _aggregateMatches = new(Capacity);
+    private int _historyStart;
+    private int _historyCount;
+    private int _matchCount;
+    private long _aggregateOrdinal;
     private readonly Dictionary<Key, Aggregate> _aggregates = new();
     private readonly Queue<Key> _aggregateOrder = new();
     private Guid? _session;
@@ -37,7 +43,11 @@ internal sealed class OnlineCanDisplayModel
 
     public void Clear()
     {
-        _history.Clear();
+        Array.Clear(_history);
+        Array.Clear(_matches);
+        _aggregateMatches.Clear();
+        _historyStart = _historyCount = _matchCount = 0;
+        _aggregateOrdinal = 0;
         _aggregates.Clear();
         _aggregateOrder.Clear();
         LastSequence = 0;
@@ -54,15 +64,22 @@ internal sealed class OnlineCanDisplayModel
                 _session = frame.SessionId;
             }
 
-            if (_history.Count == Capacity) _history.Dequeue();
-            _history.Enqueue(frame);
+            if (_historyCount == Capacity)
+            {
+                _history[_historyStart] = frame;
+                _historyStart = (_historyStart + 1) % Capacity;
+            }
+            else
+            {
+                _history[(_historyStart + _historyCount++) % Capacity] = frame;
+            }
             LastSequence = frame.SessionSequence;
             var key = Key.From(frame);
             if (!_aggregates.TryGetValue(key, out var aggregate))
             {
                 if (_aggregates.Count == Capacity)
                     _aggregates.Remove(_aggregateOrder.Dequeue());
-                aggregate = new Aggregate(frame);
+                aggregate = new Aggregate(frame, _aggregateOrdinal++);
                 _aggregates.Add(key, aggregate);
                 _aggregateOrder.Enqueue(key);
             }
@@ -79,54 +96,117 @@ internal sealed class OnlineCanDisplayModel
         var size = Math.Clamp(query.PageSize, 1, 128);
         if (query.Aggregate)
         {
-            var filtered = _aggregateOrder.Select(key => _aggregates[key])
-                .Where(item => Matches(item.Frame, query));
-            var matches = Sort(filtered, query, item => query.SortMember switch
+            _aggregateMatches.Clear();
+            foreach (var key in _aggregateOrder)
             {
-                "Count" => item.Count,
-                "PeriodText" => item.Period ?? double.NegativeInfinity,
-                _ => SortValue(item.Frame, query.SortMember)
-            }).ToArray();
-            var offset = Math.Clamp(query.Offset, 0, Math.Max(0, matches.Length - size));
-            return new(_revision, queryRevision, matches.Length, offset, [],
-                matches.Skip(offset).Take(size).Select(item => item.Snapshot()).ToArray());
+                var item = _aggregates[key];
+                if (Matches(item.Frame, query)) _aggregateMatches.Add(item);
+            }
+            if (query.SortMember is not null)
+                _aggregateMatches.Sort((left, right) =>
+                {
+                    var result = query.SortDescending
+                        ? CompareAggregates(right, left, query.SortMember)
+                        : CompareAggregates(left, right, query.SortMember);
+                    return result != 0 ? result : left.Ordinal.CompareTo(right.Ordinal);
+                });
+            var offset = Math.Clamp(query.Offset, 0, Math.Max(0, _aggregateMatches.Count - size));
+            var rows = new OnlineAggregateSnapshot[Math.Min(size, _aggregateMatches.Count)];
+            for (var i = 0; i < rows.Length; i++) rows[i] = _aggregateMatches[offset + i].Snapshot();
+            return new(_revision, queryRevision, _aggregateMatches.Count, offset, [], rows);
         }
 
-        var frames = Sort(_history.Where(frame => Matches(frame, query)), query,
-            frame => SortValue(frame, query.SortMember)).ToArray();
-        var start = query.Follow ? Math.Max(0, frames.Length - size) : query.Offset;
+        // The normal tail view reads the ring directly. Filter/sort work uses bounded,
+        // reusable storage; only the visible page crosses the worker/UI boundary.
+        var useMatches = query.Channel is not null || query.Direction is not null ||
+            query.Id.Length != 0 || query.SortMember is not null;
+        var count = _historyCount;
+        if (useMatches)
+        {
+            count = 0;
+            for (var i = 0; i < _historyCount; i++)
+            {
+                var frame = HistoryAt(i);
+                if (Matches(frame, query)) _matches[count++] = frame;
+            }
+            if (count < _matchCount) Array.Clear(_matches, count, _matchCount - count);
+            _matchCount = count;
+            if (query.SortMember is not null)
+                Array.Sort(_matches, 0, count, Comparer<OnlineCanFrame?>.Create((left, right) =>
+                {
+                    var result = query.SortDescending
+                        ? CompareFrames(right!, left!, query.SortMember)
+                        : CompareFrames(left!, right!, query.SortMember);
+                    return result != 0 ? result : left!.SessionSequence.CompareTo(right!.SessionSequence);
+                }));
+        }
+        else if (_matchCount != 0)
+        {
+            Array.Clear(_matches, 0, _matchCount);
+            _matchCount = 0;
+        }
+        var start = query.Follow ? Math.Max(0, count - size) : query.Offset;
         if (!query.Follow && query.AnchorSequence is { } anchor)
         {
-            var index = Array.FindIndex(frames, frame => frame.SessionSequence == anchor);
-            start = index < 0 ? 0 : index;
+            start = 0;
+            for (var i = 0; i < count; i++)
+                if ((useMatches ? _matches[i]! : HistoryAt(i)).SessionSequence == anchor)
+                {
+                    start = i;
+                    break;
+                }
         }
-        start = Math.Clamp(start, 0, Math.Max(0, frames.Length - size));
-        return new(_revision, queryRevision, frames.Length, start,
-            frames.Skip(start).Take(size).ToArray(), []);
+        start = Math.Clamp(start, 0, Math.Max(0, count - size));
+        var page = new OnlineCanFrame[Math.Min(size, count)];
+        for (var i = 0; i < page.Length; i++)
+            page[i] = useMatches ? _matches[start + i]! : HistoryAt(start + i);
+        return new(_revision, queryRevision, count, start, page, []);
     }
 
-    private static bool Matches(OnlineCanFrame frame, OnlineDisplayQuery query) =>
-        (query.Channel is null || query.Channel == frame.ChannelIndex) &&
-        (query.Direction is null || query.Direction == frame.Direction) &&
-        (query.Id.Length == 0 || ("0x" + frame.Frame.Id.ToString(
-            frame.Frame.Format == CanFrameFormat.Standard ? "X3" : "X8"))
-            .Contains(query.Id, StringComparison.OrdinalIgnoreCase));
+    private OnlineCanFrame HistoryAt(int index) => _history[(_historyStart + index) % Capacity]!;
 
-    private static IEnumerable<T> Sort<T>(IEnumerable<T> source, OnlineDisplayQuery query,
-        Func<T, IComparable> selector) => query.SortMember is null ? source :
-        query.SortDescending ? source.OrderByDescending(selector) : source.OrderBy(selector);
-
-    private static IComparable SortValue(OnlineCanFrame frame, string? member) => member switch
+    private static bool Matches(OnlineCanFrame frame, OnlineDisplayQuery query)
     {
-        "TimeText" or "LastTimeText" => frame.DeviceRelativeTimeSeconds ?? double.NegativeInfinity,
-        "ChannelText" => frame.ChannelIndex,
-        "DirectionText" => (int)frame.Direction,
-        "IdText" => frame.Frame.Id,
-        "FormatText" => (int)frame.Frame.Format,
-        "KindText" => (int)frame.Frame.Kind,
-        "Dlc" => frame.Frame.DlcCode,
-        "DataText" => Convert.ToHexString(frame.Frame.Data.ToArray()),
-        _ => frame.SessionSequence
+        if (query.Channel is { } channel && channel != frame.ChannelIndex ||
+            query.Direction is { } direction && direction != frame.Direction) return false;
+        if (query.Id.Length == 0) return true;
+        Span<char> id = stackalloc char[10];
+        id[0] = '0';
+        id[1] = 'x';
+        frame.Frame.Id.TryFormat(id[2..], out var length,
+            frame.Frame.Format == CanFrameFormat.Standard ? "X3" : "X8");
+        return ((ReadOnlySpan<char>)id[..(length + 2)]).Contains(query.Id.AsSpan(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int CompareFrames(OnlineCanFrame left, OnlineCanFrame right, string member) => member switch
+    {
+        "TimeText" or "LastTimeText" => (left.DeviceRelativeTimeSeconds ?? double.NegativeInfinity)
+            .CompareTo(right.DeviceRelativeTimeSeconds ?? double.NegativeInfinity),
+        "ChannelText" => left.ChannelIndex.CompareTo(right.ChannelIndex),
+        "DirectionText" => ((int)left.Direction).CompareTo((int)right.Direction),
+        "IdText" => left.Frame.Id.CompareTo(right.Frame.Id),
+        "FormatText" => ((int)left.Frame.Format).CompareTo((int)right.Frame.Format),
+        "KindText" => ((int)left.Frame.Kind).CompareTo((int)right.Frame.Kind),
+        "Dlc" => left.Frame.DlcCode.CompareTo(right.Frame.DlcCode),
+        "DataText" => CompareData(left.Frame.Data, right.Frame.Data),
+        _ => left.SessionSequence.CompareTo(right.SessionSequence)
+    };
+
+    private static int CompareData(IReadOnlyList<byte> left, IReadOnlyList<byte> right)
+    {
+        for (var i = 0; i < Math.Min(left.Count, right.Count); i++)
+        {
+            var result = left[i].CompareTo(right[i]);
+            if (result != 0) return result;
+        }
+        return left.Count.CompareTo(right.Count);
+    }
+
+    private static int CompareAggregates(Aggregate left, Aggregate right, string member) => member switch
+    {
+        "Count" => left.Count.CompareTo(right.Count),
+        "PeriodText" => (left.Period ?? double.NegativeInfinity).CompareTo(right.Period ?? double.NegativeInfinity),
+        _ => CompareFrames(left.Frame, right.Frame, member)
     };
 
     private readonly record struct Key(int Channel, CanFrameDirection Direction,
@@ -136,8 +216,9 @@ internal sealed class OnlineCanDisplayModel
             frame.Direction, frame.Frame.Id, frame.Frame.Format, frame.Frame.Kind);
     }
 
-    private sealed class Aggregate(OnlineCanFrame first)
+    private sealed class Aggregate(OnlineCanFrame first, long ordinal)
     {
+        public long Ordinal { get; } = ordinal;
         public OnlineCanFrame Frame { get; private set; } = first;
         private long _count = 1;
         private double? _period;

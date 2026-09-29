@@ -9,6 +9,7 @@ public sealed class CsvIncrementalLogLineParser : IIncrementalLogLineParser
     private readonly LogTimestampResolver? _timestampResolver;
     private readonly LogParseAccumulator _accumulator = new();
     private int _remainingHeaderRows;
+    private double _elapsedIntervalSeconds;
 
     public long TotalLines => _accumulator.TotalLines;
 
@@ -38,6 +39,13 @@ public sealed class CsvIncrementalLogLineParser : IIncrementalLogLineParser
         try
         {
             var parsed = CsvFrameRowParser.Parse(line, _template);
+            var parsedTimestamp = parsed.TimestampSeconds;
+            if (_template.TimestampValueMode == CsvTimestampValueMode.Interval)
+            {
+                _elapsedIntervalSeconds += parsedTimestamp;
+                parsedTimestamp = _elapsedIntervalSeconds;
+            }
+
             if (parsed.InferredFrameFormat)
             {
                 _accumulator.CountInferredFrameFormat();
@@ -55,8 +63,8 @@ public sealed class CsvIncrementalLogLineParser : IIncrementalLogLineParser
                 return IncrementalLogLineParseResult.ErrorFrame;
             }
 
-            var timestamp = _timestampResolver?.ResolveCsv(parsed.TimestampSeconds)
-                ?? parsed.TimestampSeconds;
+            var timestamp = _timestampResolver?.ResolveCsv(parsedTimestamp)
+                ?? parsedTimestamp;
             var outputTimestamp = _accumulator.AddDataFrame(
                 timestamp,
                 preserveAbsolute: _timestampResolver is not null);

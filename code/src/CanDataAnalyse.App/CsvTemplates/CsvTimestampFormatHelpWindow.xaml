@@ -1,0 +1,166 @@
+<Window x:Class="CanDataAnalyse.App.CsvTemplates.CsvTimestampFormatHelpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource CsvTimeHelp.Title}"
+        Icon="/CanDataAnalyse.App;component/Assets/can-analyzer.ico"
+        Width="720"
+        Height="640"
+        MinWidth="560"
+        MinHeight="440"
+        MaxWidth="920"
+        MaxHeight="820"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="#F4F6F8">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="{DynamicResource CsvTimeHelp.Heading}"
+                       FontSize="20"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="{DynamicResource CsvTimeHelp.Intro}"
+                       Margin="0,5,0,0"
+                       Foreground="#64748B"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border Background="#FFFFFF"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource CsvTimeHelp.TokensHeading}"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,10" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Text="{DynamicResource CsvTimeHelp.Column.Token}" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Column.Meaning}" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="2" Text="{DynamicResource CsvTimeHelp.Column.Example}" FontWeight="SemiBold" />
+
+                            <TextBlock x:Name="YearTokenText" Grid.Row="1" Text="yyyy" FontFamily="Consolas" Margin="0,7,0,0" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Token.Year}" Margin="0,7,0,0" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="2026" Margin="0,7,0,0" />
+
+                            <TextBlock Grid.Row="2" Text="MM" FontFamily="Consolas" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Token.Month}" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="09" Margin="0,5,0,0" />
+
+                            <TextBlock Grid.Row="3" Text="dd" FontFamily="Consolas" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Token.Day}" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="3" Grid.Column="2" Text="22" Margin="0,5,0,0" />
+
+                            <TextBlock Grid.Row="4" Text="HH / mm / ss" FontFamily="Consolas" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Token.Clock}" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="14:05:12" Margin="0,5,0,0" />
+
+                            <TextBlock Grid.Row="5" Text="fff" FontFamily="Consolas" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Token.Millisecond}" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="5" Grid.Column="2" Text="123" Margin="0,5,0,0" />
+
+                            <TextBlock Grid.Row="6" Text="uuu" FontFamily="Consolas" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Token.Microsecond}" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="6" Grid.Column="2" Text="456" Margin="0,5,0,0" />
+
+                            <TextBlock Grid.Row="7" Text="SSS" FontFamily="Consolas" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="7" Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Token.TotalSeconds}" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="7" Grid.Column="2" Text="039" Margin="0,5,0,0" />
+
+                            <TextBlock Grid.Row="8" Text="XXX" FontFamily="Consolas" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="8" Grid.Column="1" Text="{DynamicResource CsvTimeHelp.Token.Ignore}" Margin="0,5,0,0" />
+                            <TextBlock Grid.Row="8" Grid.Column="2" Text="abc" Margin="0,5,0,0" />
+
+                            <TextBlock Grid.Row="9"
+                                       Grid.ColumnSpan="3"
+                                       Text="{DynamicResource CsvTimeHelp.CaseNote}"
+                                       Foreground="#B45309"
+                                       Margin="0,10,0,0"
+                                       TextWrapping="Wrap" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="{DynamicResource CsvTimeHelp.ExamplesHeading}"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Margin="0,16,0,8" />
+
+                <Border Background="#FFFFFF"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource CsvTimeHelp.Example.FullDate}" FontWeight="SemiBold" />
+                        <TextBlock x:Name="FullDatePatternText"
+                                   Text="yyyy/MM/dd HH:mm:ss.fff.uuu"
+                                   FontFamily="Consolas"
+                                   Foreground="#1D4ED8"
+                                   Margin="0,4,0,0" />
+                        <TextBlock Text="2026/09/22 14:05:12.123.456"
+                                   FontFamily="Consolas"
+                                   Margin="0,2,0,0" />
+
+                        <Separator Margin="0,10" />
+                        <TextBlock Text="{DynamicResource CsvTimeHelp.Example.TimeOnly}" FontWeight="SemiBold" />
+                        <TextBlock Text="HH:mm:ss.fff.uuu.XXX"
+                                   FontFamily="Consolas"
+                                   Foreground="#1D4ED8"
+                                   Margin="0,4,0,0" />
+                        <TextBlock Text="14:05:12.123.456.abc"
+                                   FontFamily="Consolas"
+                                   Margin="0,2,0,0" />
+
+                        <Separator Margin="0,10" />
+                        <TextBlock Text="{DynamicResource CsvTimeHelp.Example.Relative}" FontWeight="SemiBold" />
+                        <TextBlock Text="SSS.fff.uuu"
+                                   FontFamily="Consolas"
+                                   Foreground="#1D4ED8"
+                                   Margin="0,4,0,0" />
+                        <TextBlock Text="000.005.246"
+                                   FontFamily="Consolas"
+                                   Margin="0,2,0,0" />
+                        <TextBlock Text="{DynamicResource CsvTimeHelp.IntervalNote}"
+                                   Foreground="#64748B"
+                                   Margin="0,4,0,0"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Button Grid.Row="2"
+                Content="{DynamicResource Common.Close}"
+                HorizontalAlignment="Right"
+                MinWidth="90"
+                Margin="0,12,0,0"
+                Padding="12,4"
+                IsCancel="True" />
+    </Grid>
+</Window>

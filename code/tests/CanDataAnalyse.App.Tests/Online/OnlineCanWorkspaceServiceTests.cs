@@ -12,6 +12,22 @@ namespace CanDataAnalyse.App.Tests.Online;
 public sealed class OnlineCanWorkspaceServiceTests
 {
     [Test]
+    public async Task EmptyDisplayDrainDoesNotAllocateBatchBuffers()
+    {
+        var clock = new FakeHostClock();
+        await using var composition = OnlineCanCompositionRoot.Create(new[] { CreateProvider(clock) }, clock);
+        var workspace = composition.Workspace;
+        var device = (await workspace.EnumerateAsync()).Single();
+        Assert.That((await workspace.ConnectAsync(device)).Succeeded, Is.True);
+        workspace.DrainDisplayFrames(4096);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) workspace.DrainDisplayFrames(4096);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        TestContext.Progress.WriteLine($"1,000 empty drains allocated {allocated:N0} bytes.");
+        Assert.That(allocated, Is.LessThan(64_000));
+    }
+
+    [Test]
     public async Task SlowSynchronousDeviceScanReturnsControlToUiCallerImmediately()
     {
         var provider = new SlowSynchronousProvider(TimeSpan.FromMilliseconds(300));

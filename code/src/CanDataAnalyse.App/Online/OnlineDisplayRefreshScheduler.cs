@@ -2,7 +2,8 @@ using System.Windows.Threading;
 
 namespace CanDataAnalyse.App.Online;
 
-// One pending UI operation, at input priority so continuous interaction cannot starve it.
+// Input priority is gated by pending native messages in WPF. Render work uses the
+// foreground queue; coalescing and the minimum interval keep input responsive.
 internal sealed class OnlineDisplayRefreshScheduler : IDisposable
 {
     private readonly Dispatcher _dispatcher;
@@ -18,7 +19,7 @@ internal sealed class OnlineDisplayRefreshScheduler : IDisposable
     {
         _dispatcher = dispatcher;
         _refresh = refresh;
-        _deferred = new DispatcherTimer(DispatcherPriority.Input, dispatcher);
+        _deferred = new DispatcherTimer(DispatcherPriority.Render, dispatcher);
         _deferred.Tick += (_, _) => { _deferred.Stop(); Run(); };
     }
 
@@ -34,7 +35,7 @@ internal sealed class OnlineDisplayRefreshScheduler : IDisposable
         Interlocked.Increment(ref _requests);
         if (Volatile.Read(ref _enabled) == 0 || Volatile.Read(ref _disposed) != 0 ||
             Interlocked.CompareExchange(ref _pending, 1, 0) != 0) return;
-        _ = _dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(Run));
+        _ = _dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(Run));
     }
 
     private void Run()

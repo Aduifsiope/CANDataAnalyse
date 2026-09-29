@@ -3,6 +3,8 @@
     <ProjectReference Include="..\CanDataAnalyse.Core\CanDataAnalyse.Core.csproj" />
     <ProjectReference Include="..\CanDataAnalyse.Devices\CanDataAnalyse.Devices.csproj" />
     <ProjectReference Include="..\CanDataAnalyse.Devices.CanalystII\CanDataAnalyse.Devices.CanalystII.csproj" />
+    <ProjectReference Include="..\CanDataAnalyse.Devices.GcUsbCan\CanDataAnalyse.Devices.GcUsbCan.csproj" />
+    <ProjectReference Include="..\CanDataAnalyse.Devices.ZlgUsbCanII\CanDataAnalyse.Devices.ZlgUsbCanII.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -31,6 +33,10 @@
     </Content>
     <Content Include="..\..\..\assets\time-ms-multicolumn.cantemplate">
       <Link>Templates\time-ms-multicolumn.cantemplate</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\..\assets\battery-error-dec2hex-interval.cantemplate">
+      <Link>Templates\battery-error-dec2hex-interval.cantemplate</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

@@ -182,6 +182,49 @@ public sealed class CsvPreviewParserTests
     }
 
     [Test]
+    public void ParseFileSupportsSegmentedIntervalsAndDec2HexFormulas()
+    {
+        var path = WriteGbkCsv(
+            "index,time,Name,ID,Type,Format,Len,Data0,Data1,Data2,Data3,Data4,Data5,Data6,Data7\n" +
+            "1,039.287.020,接收,=DEC2HEX(516),DATA,STANDARD,8,=DEC2HEX(0),=DEC2HEX(0),=DEC2HEX(2),=DEC2HEX(0),=DEC2HEX(0),=DEC2HEX(12),=DEC2HEX(0),=DEC2HEX(0)\n" +
+            "2,000.005.246,接收,=DEC2HEX(265),DATA,STANDARD,8,=DEC2HEX(76),=DEC2HEX(72),=DEC2HEX(0),=DEC2HEX(0),=DEC2HEX(64),=DEC2HEX(69),=DEC2HEX(0),=DEC2HEX(0)");
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Name = "DEC2HEX 间隔时间",
+            Columns = new CsvColumnMappings(
+                Timestamp: 2,
+                CanId: 4,
+                Dlc: 7,
+                Data: null,
+                DataColumns: new[] { 8, 9, 10, 11, 12, 13, 14, 15 },
+                Direction: 3,
+                FrameFormat: 6,
+                FrameKind: 5),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimestampPattern = "SSS.fff.uuu",
+            TimestampValueMode = CsvTimestampValueMode.Interval,
+            DataFormat = CsvDataFormat.MultipleColumnsHexBytes
+        };
+
+        var match = new CsvTemplateMatchValidator().Validate(path, template);
+        var result = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(match.Status, Is.EqualTo(CsvTemplateMatchStatus.Passed));
+            Assert.That(result.SuccessCount, Is.EqualTo(2));
+            Assert.That(result.FailureCount, Is.Zero);
+            Assert.That(result.Rows[0].Frame.Id, Is.EqualTo(0x204));
+            Assert.That(result.Rows[0].Frame.Data,
+                Is.EqualTo(new byte[] { 0, 0, 2, 0, 0, 12, 0, 0 }));
+            Assert.That(result.Rows[1].Frame.Id, Is.EqualTo(0x109));
+            Assert.That(
+                result.Rows[1].Frame.TimestampSeconds - result.Rows[0].Frame.TimestampSeconds,
+                Is.EqualTo(0.005246).Within(0.000001));
+        });
+    }
+
+    [Test]
     public void ParseFileUsesConfiguredTimeUnitAndDecimalId()
     {
         var path = WriteUtf8Csv(

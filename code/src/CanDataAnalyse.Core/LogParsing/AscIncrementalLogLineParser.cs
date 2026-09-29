@@ -43,7 +43,12 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
     }
 
     public LogParseSummary BuildSummary(LogParseStatus status) =>
-        _accumulator.Build(status);
+        _accumulator.Build(status) with
+        {
+            CorrectedTimestampAnomalies = _timestampResolver?.CorrectedAscTimestamps ?? 0
+        };
+
+    internal bool TimestampsAreRelative => _timestampMode == AscTimestampMode.Relative;
 
     private IncrementalLogLineParseResult ParseLine(ReadOnlySpan<char> line)
     {
@@ -679,7 +684,9 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
             timestamp = _accumulatedRelativeSeconds;
         }
 
-        return _timestampResolver?.ResolveAsc(timestamp) ?? timestamp;
+        return _timestampResolver?.ResolveAsc(
+            timestamp,
+            _timestampMode == AscTimestampMode.Relative) ?? timestamp;
     }
 
     private static bool IsKnownInternalEvent(

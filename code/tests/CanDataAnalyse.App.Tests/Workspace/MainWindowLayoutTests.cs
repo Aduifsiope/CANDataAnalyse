@@ -1202,9 +1202,11 @@ public sealed class MainWindowLayoutTests
         var relative = GetField<RadioButton>(window, "RelativeTimeRadioButton");
         var dateTime = GetField<RadioButton>(window, "DateTimeRadioButton");
         var trailing = GetField<RadioButton>(window, "TrailingTimeRadioButton");
+        var custom = GetField<RadioButton>(window, "CustomTimestampFormatRadioButton");
         var numericPanel = GetField<FrameworkElement>(window, "NumericTimeOptionsPanel");
-        var textPanel = GetField<FrameworkElement>(window, "TextTimeOptionsPanel");
+        var textPanel = GetField<FrameworkElement>(window, "TimestampPatternCard");
         var fixedPanel = GetField<FrameworkElement>(window, "FixedTimeOptionsPanel");
+        var intervalMode = GetField<FrameworkElement>(window, "TimestampIntervalCheckBox");
 
         trailing.IsChecked = true;
         Assert.Multiple(() =>
@@ -1212,6 +1214,7 @@ public sealed class MainWindowLayoutTests
             Assert.That(numericPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(textPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(fixedPanel.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(intervalMode.Visibility, Is.EqualTo(Visibility.Collapsed));
         });
 
         relative.IsChecked = true;
@@ -1220,17 +1223,67 @@ public sealed class MainWindowLayoutTests
             Assert.That(numericPanel.Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(textPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(fixedPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(intervalMode.Visibility, Is.EqualTo(Visibility.Visible));
         });
 
         dateTime.IsChecked = true;
         Assert.Multiple(() =>
         {
             Assert.That(numericPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(textPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(fixedPanel.Visibility, Is.EqualTo(Visibility.Visible));
+        });
+
+        custom.IsChecked = true;
+        GetField<TextBox>(window, "TimestampPatternTextBox").Text = "SSS.fff.uuu";
+        Assert.Multiple(() =>
+        {
+            Assert.That(numericPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(textPanel.Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(fixedPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(intervalMode.Visibility, Is.EqualTo(Visibility.Visible));
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorKeepsTimestampPatternSeparateFromTimeTypeCard()
+    {
+        var window = new CsvTemplateEditorWindow();
+        var typeCard = GetField<Border>(window, "TimestampTypeCard");
+        var patternCard = GetField<Border>(window, "TimestampPatternCard");
+        var patternTextBox = GetField<TextBox>(window, "TimestampPatternTextBox");
+        var custom = GetField<RadioButton>(window, "CustomTimestampFormatRadioButton");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(patternCard.Parent, Is.SameAs(typeCard.Parent));
+            Assert.That(typeCard.IsAncestorOf(patternCard), Is.False);
+            Assert.That(patternCard.IsAncestorOf(patternTextBox), Is.True);
+            Assert.That(typeCard.IsAncestorOf(custom), Is.True);
+        });
+    }
+
+    [Test]
+    public void CsvTemplateEditorLoadsPatternedTemplateAsExactTimestampType()
+    {
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            TimestampFormat = CsvTimestampFormat.DateTimeText,
+            TimestampPattern = "yyyy/MM/dd HH:mm:ss.fff"
+        };
+        var window = new CsvTemplateEditorWindow(initialTemplate: template);
+
+        Assert.Multiple(() =>
+        {
             Assert.That(
-                GetField<TextBlock>(window, "TimestampPatternHintText").Text,
-                Does.Contain("可选"));
+                GetField<RadioButton>(window, "CustomTimestampFormatRadioButton").IsChecked,
+                Is.True);
+            Assert.That(
+                GetField<FrameworkElement>(window, "TimestampPatternCard").Visibility,
+                Is.EqualTo(Visibility.Visible));
+            Assert.That(
+                GetField<TextBox>(window, "TimestampPatternTextBox").Text,
+                Is.EqualTo(template.TimestampPattern));
         });
     }
 
@@ -1302,11 +1355,32 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
+    public void CsvTemplateEditorProvidesTimestampFormatHelpWindow()
+    {
+        var editor = new CsvTemplateEditorWindow();
+        var helpButton = GetField<Button>(editor, "TimestampFormatHelpButton");
+        var help = new CsvTimestampFormatHelpWindow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(helpButton.Content?.ToString(), Is.Not.Empty);
+            Assert.That(help.WindowStartupLocation, Is.EqualTo(WindowStartupLocation.CenterOwner));
+            Assert.That(
+                ((TextBlock)help.FindName("YearTokenText")).Text,
+                Is.EqualTo("yyyy"));
+            Assert.That(
+                ((TextBlock)help.FindName("FullDatePatternText")).Text,
+                Is.EqualTo("yyyy/MM/dd HH:mm:ss.fff.uuu"));
+        });
+    }
+
+    [Test]
     public void CsvTemplateEditorSavesOnlyOptionsRelevantToSelectedModes()
     {
         var window = new CsvTemplateEditorWindow();
-        GetField<RadioButton>(window, "RelativeTimeRadioButton").IsChecked = true;
-        GetField<TextBox>(window, "TimestampPatternTextBox").Text = "stale-pattern";
+        GetField<RadioButton>(window, "CustomTimestampFormatRadioButton").IsChecked = true;
+        GetField<TextBox>(window, "TimestampPatternTextBox").Text = "SSS.fff.uuu";
+        GetField<CheckBox>(window, "TimestampIntervalCheckBox").IsChecked = true;
         GetField<RadioButton>(window, "SingleDataFormatRadioButton").IsChecked = true;
         GetField<TextBox>(window, "DataColumnTextBox").Text = "20";
         GetField<TextBox>(window, "Data0ColumnTextBox").Text = "21";
@@ -1319,7 +1393,6 @@ public sealed class MainWindowLayoutTests
                 BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(window, null)!;
 
-        GetField<RadioButton>(window, "DateTimeRadioButton").IsChecked = true;
         GetField<TextBox>(window, "TimestampPatternTextBox").Text =
             "yyyy/MM/dd HH:mm:ss.fff";
         GetField<TextBox>(window, "TimestampSampleTextBox").Text =
@@ -1340,7 +1413,8 @@ public sealed class MainWindowLayoutTests
         Assert.Multiple(() =>
         {
             Assert.That(singleTemplate.TimestampFormat, Is.EqualTo(CsvTimestampFormat.RelativeNumber));
-            Assert.That(singleTemplate.TimestampPattern, Is.Null);
+            Assert.That(singleTemplate.TimestampPattern, Is.EqualTo("SSS.fff.uuu"));
+            Assert.That(singleTemplate.TimestampValueMode, Is.EqualTo(CsvTimestampValueMode.Interval));
             Assert.That(singleTemplate.Columns.Data, Is.EqualTo(20));
             Assert.That(singleTemplate.Columns.DataColumns, Is.Empty);
             Assert.That(
@@ -1362,7 +1436,7 @@ public sealed class MainWindowLayoutTests
     public void CsvTemplateEditorValidatesTimestampSampleAndSavesFrameAliases()
     {
         var window = new CsvTemplateEditorWindow();
-        GetField<RadioButton>(window, "DateTimeRadioButton").IsChecked = true;
+        GetField<RadioButton>(window, "CustomTimestampFormatRadioButton").IsChecked = true;
         var pattern = GetField<TextBox>(window, "TimestampPatternTextBox");
         var sample = GetField<TextBox>(window, "TimestampSampleTextBox");
         var validation = GetField<TextBlock>(window, "TimestampValidationText");
@@ -1531,7 +1605,7 @@ public sealed class MainWindowLayoutTests
     public void CsvTemplateEditorAllowsTestingAnExactPatternWithoutAnOptionalSample()
     {
         var window = new CsvTemplateEditorWindow();
-        GetField<RadioButton>(window, "DateTimeRadioButton").IsChecked = true;
+        GetField<RadioButton>(window, "CustomTimestampFormatRadioButton").IsChecked = true;
         GetField<TextBox>(window, "TimestampPatternTextBox").Text =
             "'['yyyy-MM-dd HH:mm:ss.fff']'";
         GetField<TextBox>(window, "TimestampSampleTextBox").Text = string.Empty;
@@ -1555,7 +1629,7 @@ public sealed class MainWindowLayoutTests
     public void CsvTemplateEditorShowsInvalidTimestampSampleImmediately()
     {
         var window = new CsvTemplateEditorWindow();
-        GetField<RadioButton>(window, "TimeOfDayRadioButton").IsChecked = true;
+        GetField<RadioButton>(window, "CustomTimestampFormatRadioButton").IsChecked = true;
         GetField<TextBox>(window, "TimestampPatternTextBox").Text =
             "HH:mm:ss.fff";
         GetField<TextBox>(window, "TimestampSampleTextBox").Text =

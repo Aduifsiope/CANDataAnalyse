@@ -20,6 +20,7 @@ public partial class CsvTemplateEditorWindow : Window
     private string? _csvPath;
     private TextBox[] _dataColumnTextBoxes = Array.Empty<TextBox>();
     private CsvTimestampFormat _selectedTimestampFormat;
+    private bool _isCustomTimestampFormatSelected;
     private CsvDataFormat _selectedDataFormat;
     private bool _isLoadingTemplate;
     private bool _isNewTemplateDraft;
@@ -123,6 +124,7 @@ public partial class CsvTemplateEditorWindow : Window
 
         TimestampPatternTextBox.Text = string.Empty;
         TimestampSampleTextBox.Text = string.Empty;
+        TimestampIntervalCheckBox.IsChecked = false;
         var mappings = CsvFrameTextMappings.Default;
         StandardFrameAliasesTextBox.Text = JoinAliases(mappings.StandardFrameAliases);
         ExtendedFrameAliasesTextBox.Text = JoinAliases(mappings.ExtendedFrameAliases);
@@ -488,6 +490,8 @@ public partial class CsvTemplateEditorWindow : Window
 
     private CsvTemplate CreateTemplateFromEditor()
     {
+        var timestampFormat = GetTimestampFormatForSave();
+        ValidateTimestampPatternForSave(timestampFormat);
         var template = new CsvTemplate(
             TemplateNameTextBox.Text,
             CsvFileEncoding.Utf8,
@@ -526,7 +530,7 @@ public partial class CsvTemplateEditorWindow : Window
                 FrameKind: ParseOptionalInt(
                     FrameKindColumnTextBox.Text,
                     T("CsvEditor.Field.FrameKindColumn", "帧类型列"))),
-            _selectedTimestampFormat,
+            timestampFormat,
             SelectedValue(CanIdFormatComboBox, CsvCanIdFormat.Hexadecimal),
             CsvDlcFormat.DecimalOrHexadecimal,
             _selectedDataFormat,
@@ -535,8 +539,11 @@ public partial class CsvTemplateEditorWindow : Window
             CreateFrameTextMappings(),
             _selectedDataFormat == CsvDataFormat.SingleColumnHexBytes
                 ? SelectedValue(DataByteOrderComboBox, CsvDataByteOrder.AsWritten)
-                : CsvDataByteOrder.AsWritten);
-        ValidateTimestampPatternForSave();
+                : CsvDataByteOrder.AsWritten,
+            timestampFormat == CsvTimestampFormat.RelativeNumber &&
+                TimestampIntervalCheckBox.IsChecked == true
+                ? CsvTimestampValueMode.Interval
+                : CsvTimestampValueMode.Timestamp);
         template.Validate();
         return template;
     }
@@ -566,6 +573,8 @@ public partial class CsvTemplateEditorWindow : Window
         TimeUnitComboBox.SelectedValue = template.TimeUnit;
         TimestampPatternTextBox.Text = template.TimestampPattern ?? string.Empty;
         TimestampSampleTextBox.Text = string.Empty;
+        TimestampIntervalCheckBox.IsChecked =
+            template.TimestampValueMode == CsvTimestampValueMode.Interval;
         var mappings = template.EffectiveFrameTextMappings;
         StandardFrameAliasesTextBox.Text = JoinAliases(mappings.StandardFrameAliases);
         ExtendedFrameAliasesTextBox.Text = JoinAliases(mappings.ExtendedFrameAliases);
@@ -574,7 +583,7 @@ public partial class CsvTemplateEditorWindow : Window
         ErrorFrameAliasesTextBox.Text = JoinAliases(mappings.ErrorFrameAliases);
         CanIdFormatComboBox.SelectedValue = template.CanIdFormat;
         DataByteOrderComboBox.SelectedValue = template.DataByteOrder;
-        SetTimestampFormat(template.TimestampFormat);
+        SetTimestampFormat(template.TimestampFormat, template.TimestampPattern);
         SetDataFormat(template.DataFormat);
         _currentTemplatePath = filePath;
         _isLoadingTemplate = false;
@@ -640,8 +649,7 @@ public partial class CsvTemplateEditorWindow : Window
 
     private string? GetTimestampPattern()
     {
-        if (_selectedTimestampFormat is not
-            (CsvTimestampFormat.DateTimeText or CsvTimestampFormat.TimeOfDayText))
+        if (!_isCustomTimestampFormatSelected)
         {
             return null;
         }
@@ -653,6 +661,11 @@ public partial class CsvTemplateEditorWindow : Window
 
     private CsvTimeUnit GetSelectedTimeUnit()
     {
+        if (_isCustomTimestampFormatSelected)
+        {
+            return CsvTimeUnit.Seconds;
+        }
+
         if (TimeUnitComboBox.SelectedValue is CsvTimeUnit selected)
         {
             return selected;
@@ -671,6 +684,15 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void TimestampFormatRadioButton_Checked(object sender, RoutedEventArgs e)
     {
+        _isCustomTimestampFormatSelected =
+            ReferenceEquals(sender, CustomTimestampFormatRadioButton);
+        if (_isCustomTimestampFormatSelected)
+        {
+            UpdateTimestampInputState();
+            UpdateTimestampValidation();
+            return;
+        }
+
         _selectedTimestampFormat = sender switch
         {
             RadioButton radio when ReferenceEquals(radio, RelativeTimeRadioButton) =>
@@ -696,6 +718,7 @@ public partial class CsvTemplateEditorWindow : Window
         if (_isLoadingTemplate ||
             !_isNewTemplateDraft ||
             string.IsNullOrWhiteSpace(_csvPath) ||
+            _isCustomTimestampFormatSelected ||
             _selectedTimestampFormat is not
                 (CsvTimestampFormat.RelativeNumber or CsvTimestampFormat.UnixTimestamp) ||
             DelimiterTextBox.Text.Length != 1 ||
@@ -737,9 +760,21 @@ public partial class CsvTemplateEditorWindow : Window
         UpdateDataColumnInputState();
     }
 
-    private void SetTimestampFormat(CsvTimestampFormat format)
+    private void SetTimestampFormat(CsvTimestampFormat format, string? pattern = null)
     {
         _selectedTimestampFormat = format;
+        _isCustomTimestampFormatSelected =
+            !string.IsNullOrWhiteSpace(pattern) &&
+            format is CsvTimestampFormat.RelativeNumber or
+                CsvTimestampFormat.DateTimeText or
+                CsvTimestampFormat.TimeOfDayText;
+        if (_isCustomTimestampFormatSelected)
+        {
+            CustomTimestampFormatRadioButton.IsChecked = true;
+            UpdateTimestampInputState();
+            return;
+        }
+
         switch (format)
         {
             case CsvTimestampFormat.RelativeNumber:
@@ -779,33 +814,76 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void UpdateTimestampInputState()
     {
-        var isNumeric = _selectedTimestampFormat is
+        if (NumericTimeOptionsPanel is null ||
+            TimestampPatternCard is null ||
+            FixedTimeOptionsPanel is null ||
+            TimestampIntervalCheckBox is null ||
+            TimeUnitComboBox is null ||
+            TimestampPatternTextBox is null ||
+            TimestampPatternHintText is null)
+        {
+            return;
+        }
+
+        var isNumeric = !_isCustomTimestampFormatSelected &&
+            _selectedTimestampFormat is
             CsvTimestampFormat.RelativeNumber or CsvTimestampFormat.UnixTimestamp;
-        var isText = _selectedTimestampFormat is
-            CsvTimestampFormat.DateTimeText or CsvTimestampFormat.TimeOfDayText;
         NumericTimeOptionsPanel.Visibility = isNumeric
             ? Visibility.Visible
             : Visibility.Collapsed;
-        TextTimeOptionsPanel.Visibility = isText
+        TimestampPatternCard.Visibility = _isCustomTimestampFormatSelected
             ? Visibility.Visible
             : Visibility.Collapsed;
-        FixedTimeOptionsPanel.Visibility = !isNumeric && !isText
+        FixedTimeOptionsPanel.Visibility = !isNumeric && !_isCustomTimestampFormatSelected
             ? Visibility.Visible
             : Visibility.Collapsed;
+        var hasInferredFormat = CsvTimestampPatternValidator.TryInferFormat(
+            TimestampPatternTextBox.Text,
+            out var inferredFormat,
+            out _);
+        var customRelative = _isCustomTimestampFormatSelected &&
+            hasInferredFormat &&
+            inferredFormat == CsvTimestampFormat.RelativeNumber;
+        TimestampIntervalCheckBox.Visibility =
+            (!_isCustomTimestampFormatSelected &&
+                _selectedTimestampFormat == CsvTimestampFormat.RelativeNumber) ||
+            customRelative
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        TimeUnitComboBox.IsEnabled = true;
         TimestampPatternHintText.Text =
-            _selectedTimestampFormat == CsvTimestampFormat.DateTimeText
+            !hasInferredFormat
+                ? T(
+                    "CsvEditor.ExactFormatHint",
+                    "填写格式串后，系统会识别它表示完整日期、仅时分秒或累计秒。")
+                : customRelative
+                ? T(
+                    "CsvEditor.RelativePatternHint",
+                    "可选。S 表示总秒，f 表示秒的小数位，u 表示微秒，X 表示匹配但忽略；例如 SSS.fff.uuu。")
+                : inferredFormat == CsvTimestampFormat.DateTimeText
                 ? T(
                     "CsvEditor.DateTimePatternHint",
-                    "可选。示例：yyyy/MM/dd HH:mm:ss.fff；通常留空即可。")
+                    "可选。支持年月日时分秒、毫秒、微秒和忽略段，例如 yyyy/MM/dd HH:mm:ss.fff.uuu.XXX。")
                 : T(
                     "CsvEditor.TimePatternHint",
-                    "可选。示例：hh\\:mm\\:ss\\.fff；通常留空即可。");
+                    "可选。支持时分秒、毫秒、微秒和忽略段，例如 HH:mm:ss.fff.uuu.XXX。");
     }
 
     private void TimestampValidationInput_Changed(
         object sender,
-        TextChangedEventArgs e) =>
+        TextChangedEventArgs e)
+    {
+        UpdateTimestampInputState();
         UpdateTimestampValidation();
+    }
+
+    private void TimestampFormatHelp_Click(object sender, RoutedEventArgs e)
+    {
+        new CsvTimestampFormatHelpWindow
+        {
+            Owner = this
+        }.ShowDialog();
+    }
 
     private void UpdateTimestampValidation()
     {
@@ -817,8 +895,7 @@ public partial class CsvTemplateEditorWindow : Window
             return;
         }
 
-        if (_selectedTimestampFormat is not
-            (CsvTimestampFormat.DateTimeText or CsvTimestampFormat.TimeOfDayText))
+        if (!_isCustomTimestampFormatSelected)
         {
             TimestampValidationText.Text = string.Empty;
             return;
@@ -831,23 +908,46 @@ public partial class CsvTemplateEditorWindow : Window
             TimestampValidationText.Foreground =
                 new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
             TimestampValidationText.Text = T(
-                "CsvEditor.TimestampValidation.Auto",
-                "留空时使用内置格式自动识别。");
+                "CsvEditor.TimestampValidation.CustomRequired",
+                "请选择精确时间格式后填写格式串。");
             return;
         }
 
         if (hasPattern && !hasSample)
         {
+            var inferred = CsvTimestampPatternValidator.TryInferFormat(
+                TimestampPatternTextBox.Text,
+                out _,
+                out _);
+            TimestampValidationText.Foreground = new SolidColorBrush(
+                inferred
+                    ? Color.FromRgb(0x64, 0x74, 0x8B)
+                    : Color.FromRgb(0xDC, 0x26, 0x26));
+            TimestampValidationText.Text = inferred
+                ? T(
+                    "CsvEditor.TimestampValidation.SampleOptional",
+                    "精确格式已启用；实际时间样例为可选，填写后才会校验。")
+                : T(
+                    "CsvEditor.TimestampValidation.InvalidPattern",
+                    "格式串无法判断为完整日期、仅时分秒或累计秒。");
+            return;
+        }
+
+        if (!CsvTimestampPatternValidator.TryInferFormat(
+                TimestampPatternTextBox.Text,
+                out var validationFormat,
+                out _))
+        {
             TimestampValidationText.Foreground =
-                new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+                new SolidColorBrush(Color.FromRgb(0xDC, 0x26, 0x26));
             TimestampValidationText.Text = T(
-                "CsvEditor.TimestampValidation.SampleOptional",
-                "精确格式已启用；实际时间样例为可选，填写后才会校验。");
+                "CsvEditor.TimestampValidation.InvalidPattern",
+                "格式串无法判断为完整日期、仅时分秒或累计秒。");
             return;
         }
 
         var result = CsvTimestampPatternValidator.Validate(
-            _selectedTimestampFormat,
+            validationFormat,
             TimestampPatternTextBox.Text,
             TimestampSampleTextBox.Text);
         TimestampValidationText.Foreground = result.IsValid
@@ -860,19 +960,39 @@ public partial class CsvTemplateEditorWindow : Window
                 "样例与格式不匹配。");
     }
 
-    private void ValidateTimestampPatternForSave()
+    private CsvTimestampFormat GetTimestampFormatForSave()
     {
+        if (!_isCustomTimestampFormatSelected)
+        {
+            return _selectedTimestampFormat;
+        }
+
+        if (CsvTimestampPatternValidator.TryInferFormat(
+                TimestampPatternTextBox.Text,
+                out var format,
+                out _))
+        {
+            return format;
+        }
+
+        throw new CsvTemplateValidationException(T(
+            "CsvEditor.TimestampValidation.InvalidPattern",
+            "格式串无法判断为完整日期、仅时分秒或累计秒。"));
+    }
+
+    private void ValidateTimestampPatternForSave(CsvTimestampFormat format)
+    {
+        if (!_isCustomTimestampFormatSelected)
+        {
+            return;
+        }
+
         var pattern = GetTimestampPattern();
         if (pattern is null)
         {
-            if (!string.IsNullOrWhiteSpace(TimestampSampleTextBox.Text))
-            {
-                throw new CsvTemplateValidationException(T(
-                    "CsvEditor.TimestampValidation.PatternRequired",
-                    "填写时间样例时必须同时填写精确格式。"));
-            }
-
-            return;
+            throw new CsvTemplateValidationException(T(
+                "CsvEditor.TimestampValidation.PatternRequired",
+                "选择精确时间格式后必须填写格式串。"));
         }
 
         if (string.IsNullOrWhiteSpace(TimestampSampleTextBox.Text))
@@ -881,7 +1001,7 @@ public partial class CsvTemplateEditorWindow : Window
         }
 
         var result = CsvTimestampPatternValidator.Validate(
-            _selectedTimestampFormat,
+            format,
             pattern,
             TimestampSampleTextBox.Text);
         if (!result.IsValid)

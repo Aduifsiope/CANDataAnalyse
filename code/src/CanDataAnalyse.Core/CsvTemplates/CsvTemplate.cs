@@ -13,7 +13,8 @@ public sealed record CsvTemplate(
     CsvTimeUnit TimeUnit = CsvTimeUnit.Seconds,
     string? TimestampPattern = null,
     CsvFrameTextMappings? FrameTextMappings = null,
-    CsvDataByteOrder DataByteOrder = CsvDataByteOrder.AsWritten)
+    CsvDataByteOrder DataByteOrder = CsvDataByteOrder.AsWritten,
+    CsvTimestampValueMode TimestampValueMode = CsvTimestampValueMode.Timestamp)
 {
     public CsvFrameTextMappings EffectiveFrameTextMappings =>
         FrameTextMappings ?? CsvFrameTextMappings.Default;
@@ -61,12 +62,20 @@ public sealed record CsvTemplate(
 
         // Encoding is retained only for templates saved before M19.
         ValidateEnum(TimestampFormat, "时间格式");
+        ValidateEnum(TimestampValueMode, "时间值含义");
         ValidateEnum(TimeUnit, "时间单位");
         ValidateEnum(CanIdFormat, "CAN ID 格式");
         ValidateEnum(DlcFormat, "DLC 格式");
         ValidateEnum(DataFormat, "Data 格式");
         ValidateEnum(DataByteOrder, "Data 字节顺序");
         EffectiveFrameTextMappings.Validate();
+
+        if (TimestampValueMode == CsvTimestampValueMode.Interval &&
+            TimestampFormat != CsvTimestampFormat.RelativeNumber)
+        {
+            throw new CsvTemplateValidationException(
+                "逐帧时间间隔模式只能用于相对时间。");
+        }
 
         if (DataFormat != CsvDataFormat.SingleColumnHexBytes &&
             DataByteOrder != CsvDataByteOrder.AsWritten)

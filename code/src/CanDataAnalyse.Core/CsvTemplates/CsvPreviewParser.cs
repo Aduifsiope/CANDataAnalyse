@@ -27,6 +27,7 @@ public sealed class CsvPreviewParser
         var attempted = 0;
         var successful = 0;
         var failed = 0;
+        var elapsedIntervalSeconds = 0d;
         var encoding = new CsvEncodingDetector().Detect(filePath).Encoding;
         CsvTimestampHeaderUnitInspector.EnsureFileCompatible(
             filePath,
@@ -53,6 +54,13 @@ public sealed class CsvPreviewParser
             try
             {
                 var parsed = CsvFrameRowParser.Parse(line, template);
+                var parsedTimestamp = parsed.TimestampSeconds;
+                if (template.TimestampValueMode == CsvTimestampValueMode.Interval)
+                {
+                    elapsedIntervalSeconds += parsedTimestamp;
+                    parsedTimestamp = elapsedIntervalSeconds;
+                }
+
                 if (parsed.Kind != CanFrameKind.Data)
                 {
                     // Remote and error frames validate the template too, but
@@ -62,7 +70,7 @@ public sealed class CsvPreviewParser
                 }
 
                 var frame = CanFrame.CreateDataFrame(
-                    timestampResolver.ResolveCsv(parsed.TimestampSeconds),
+                    timestampResolver.ResolveCsv(parsedTimestamp),
                     parsed.Id,
                     parsed.Format,
                     parsed.Data);

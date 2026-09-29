@@ -26,6 +26,9 @@ internal sealed class OnlineCanWorkspaceService
 
     public OnlineCanSession? ActiveSession => _sessionManager.ActiveSession;
 
+    public IReadOnlyList<CanDeviceError> LastEnumerationErrors =>
+        _sessionManager.LastEnumerationErrors;
+
     public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
         CancellationToken cancellationToken = default) =>
         RunBlockingDeviceOperationAsync(
@@ -218,12 +221,13 @@ internal sealed class OnlineCanWorkspaceService
             subscription = _displaySubscription;
         }
 
-        if (subscription is null)
+        if (subscription is null || !subscription.Reader.TryRead(out var first))
         {
             return Array.Empty<OnlineCanFrame>();
         }
 
-        var frames = new List<OnlineCanFrame>(Math.Min(maximumCount, 1024));
+        var available = subscription.Reader.CanCount ? subscription.Reader.Count : 15;
+        var frames = new List<OnlineCanFrame>(Math.Min(maximumCount, Math.Max(16, available + 1))) { first };
         while (frames.Count < maximumCount && subscription.Reader.TryRead(out var frame))
         {
             frames.Add(frame);

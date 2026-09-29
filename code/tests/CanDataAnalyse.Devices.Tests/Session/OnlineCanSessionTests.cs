@@ -610,6 +610,40 @@ public sealed class OnlineCanSessionTests
         });
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ErrorFramesProduceDiagnosticWithoutDroppingValidFramesOrMarkingDataLoss(
+        bool includeDataFrame)
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var frames = includeDataFrame
+            ? new[] { CanDeviceFrame.CreateClassicDataFrame(
+                0x123,
+                CanFrameFormat.Standard,
+                new byte[] { 1 }) }
+            : Array.Empty<CanDeviceFrame>();
+        scenario.EnqueueReceiveBatch(0, frames, reportedErrorFrames: 1);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock);
+        var session = await OpenSession(manager);
+        await ConfigureAndStart(session, 0);
+
+        await WaitUntilAsync(() => session.GetSnapshot().Diagnostics.Any(item =>
+            item.Code == CanSessionDiagnosticCode.DeviceErrorFrameReported));
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.Integrity, Is.EqualTo(CanSessionIntegrity.Complete));
+            Assert.That(snapshot.Channels[0].State, Is.EqualTo(CanChannelState.Running));
+            Assert.That(snapshot.Channels[0].TotalReceivedFrames,
+                Is.EqualTo(includeDataFrame ? 1 : 0));
+            Assert.That(snapshot.Channels[0].LastReceiveTime.HasValue,
+                Is.EqualTo(includeDataFrame));
+        });
+    }
+
     [Test]
     public async Task IngressQueueDepthReturnsToZeroAfterAllBatchesAreDispatched()
     {

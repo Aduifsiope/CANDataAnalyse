@@ -31,8 +31,9 @@ public sealed class OnlineCanConsoleWindowTests
     [TestCase(1, 100, false)]
     [TestCase(200, 20, false)]
     [TestCase(200, 20, true)]
+    [TestCase(200, 20, false, 15000)]
     public async Task LiveArrivalUpdatesVisibleRowsDuringContinuousInputWithoutManualRefresh(
-        int batchSize, int intervalMs, bool aggregate)
+        int batchSize, int intervalMs, bool aggregate, int durationMs = 1200)
     {
         var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
             new HashSet<CanChannelMode> { CanChannelMode.Normal },
@@ -68,6 +69,10 @@ public sealed class OnlineCanConsoleWindowTests
             var largestGapMs = 0.0;
             var produced = warmFrames;
             var maximumLagFrames = 0L;
+            var lastInputMs = 0.0;
+            var maximumInputGapMs = 0.0;
+            var gc2 = GC.CollectionCount(2);
+            var allocatedBefore = GC.GetTotalAllocatedBytes();
             using var producer = new System.Threading.Timer(_ =>
             {
                 var sequence = Interlocked.Add(ref produced, batchSize);
@@ -79,6 +84,9 @@ public sealed class OnlineCanConsoleWindowTests
             Action? input = null;
             input = () =>
             {
+                var inputMs = watch.Elapsed.TotalMilliseconds;
+                maximumInputGapMs = Math.Max(maximumInputGapMs, inputMs - lastInputMs);
+                lastInputMs = inputMs;
                 var latest = rows.Count == 0 ? 0 : (long)rows[^1]!.GetType()
                     .GetProperty(aggregate ? "LastSequence" : "Sequence")!.GetValue(rows[^1])!;
                 if (latest > warmFrames)
@@ -91,7 +99,7 @@ public sealed class OnlineCanConsoleWindowTests
                     displayedSequence = latest;
                     displayedChanges++;
                 }
-                if (watch.ElapsedMilliseconds >= 1200)
+                if (watch.ElapsedMilliseconds >= durationMs)
                 {
                     loop.Continue = false;
                     return;
@@ -103,11 +111,13 @@ public sealed class OnlineCanConsoleWindowTests
             System.Windows.Threading.Dispatcher.PushFrame(loop);
             largestGapMs = Math.Max(largestGapMs, watch.Elapsed.TotalMilliseconds - lastDisplayMs);
             TestContext.Progress.WriteLine($"Live arrival ({batchSize} frames/{intervalMs}ms, aggregate={aggregate}): produced={produced}, consumed={pump.LastSequence}, displayed={displayedSequence}, updates={displayedChanges}, maximum display gap={largestGapMs:F1}ms, maximum lag={maximumLagFrames} frames");
+            TestContext.Progress.WriteLine($"Duration={durationMs}ms, maximum input gap={maximumInputGapMs:F1}ms, Gen2 collections={GC.CollectionCount(2) - gc2}, process allocations={GC.GetTotalAllocatedBytes() - allocatedBefore:N0} bytes.");
             Assert.Multiple(() =>
             {
                 Assert.That(pump.LastSequence, Is.GreaterThanOrEqualTo(10));
                 Assert.That(displayedChanges, Is.GreaterThanOrEqualTo(8));
                 Assert.That(largestGapMs, Is.LessThan(250), "Continuous input must not starve the frame display.");
+                Assert.That(maximumInputGapMs, Is.LessThan(250), "Periodic work must not block input processing.");
                 Assert.That(maximumLagFrames, Is.LessThanOrEqualTo((int)Math.Ceiling(250.0 / intervalMs) * batchSize),
                     "The table must show recent frames, not just animate an old backlog.");
             });

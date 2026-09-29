@@ -15,6 +15,12 @@ public enum CsvTimestampFormat
     UnixTimestamp = 4
 }
 
+public enum CsvTimestampValueMode
+{
+    Timestamp = 0,
+    Interval = 1
+}
+
 public enum CsvTimeUnit
 {
     Seconds = 0,

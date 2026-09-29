@@ -75,7 +75,8 @@ public sealed class VirtualDeviceScenario
         TimeSpan? delay = null,
         int? devicePendingFrames = null,
         long knownDeviceDrops = 0,
-        long knownDeviceOverflows = 0)
+        long knownDeviceOverflows = 0,
+        long reportedErrorFrames = 0)
     {
         var channel = GetChannel(channelIndex);
         channel.Writer.TryWrite(new VirtualReceiveEvent(
@@ -84,7 +85,8 @@ public sealed class VirtualDeviceScenario
             devicePendingFrames,
             knownDeviceDrops,
             knownDeviceOverflows,
-            null));
+            null,
+            reportedErrorFrames));
         return this;
     }
 
@@ -346,5 +348,6 @@ public sealed class VirtualDeviceScenario
         int? DevicePendingFrames,
         long KnownDeviceDrops,
         long KnownDeviceOverflows,
-        CanDeviceError? Error);
+        CanDeviceError? Error,
+        long ReportedErrorFrames = 0);
 }

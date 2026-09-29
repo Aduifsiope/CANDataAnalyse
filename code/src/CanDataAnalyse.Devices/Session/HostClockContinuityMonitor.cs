@@ -9,6 +9,7 @@ public enum CanSessionDiagnosticCode
     MonotonicClockMovedBackward,
     SystemSuspendOrResume,
     DeviceDropsReported,
+    DeviceErrorFrameReported,
     DriverOverflowReported,
     ApplicationQueueOverflow,
     CompleteSubscriptionOverflow,

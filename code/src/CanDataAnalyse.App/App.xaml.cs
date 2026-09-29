@@ -7,6 +7,8 @@ using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.App.Online;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Devices.CanalystII;
+using CanDataAnalyse.Devices.GcUsbCan;
+using CanDataAnalyse.Devices.ZlgUsbCanII;
 using CanDataAnalyse.Devices.Session;
 using CanDataAnalyse.Devices.Time;
 
@@ -40,7 +42,12 @@ public partial class App : Application
             store);
         var clock = new SystemHostClock();
         _onlineCan = OnlineCanCompositionRoot.Create(
-            new[] { new CanalystIIDeviceProvider(clock) },
+            new CanDataAnalyse.Devices.Adapters.ICanDeviceProvider[]
+            {
+                new CanalystIIDeviceProvider(clock),
+                new GcUsbCanDeviceProvider(clock),
+                new ZlgUsbCanIIDeviceProvider(clock),
+            },
             clock,
             new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
         base.OnStartup(e);

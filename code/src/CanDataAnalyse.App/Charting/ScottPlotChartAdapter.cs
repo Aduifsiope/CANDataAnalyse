@@ -35,7 +35,9 @@ public sealed class ScottPlotChartAdapter
         _plotControl = plotControl;
     }
 
-    public IReadOnlyList<Plot> Plots => _seriesByPlot.Keys.ToArray();
+    public IReadOnlyList<Plot> Plots => _seriesByPlot.Count == 0
+        ? Array.Empty<Plot>()
+        : _plotControl.Multiplot.GetPlots().ToArray();
 
     public void RefreshLocalizedText()
     {
@@ -298,6 +300,7 @@ public sealed class ScottPlotChartAdapter
         bool isVisible)
     {
         var found = false;
+        var stackedPlotChanged = false;
         if (_signalPlotsBySeries.TryGetValue(key, out var signal))
         {
             signal.IsVisible = isVisible;
@@ -328,10 +331,29 @@ public sealed class ScottPlotChartAdapter
             found = true;
         }
 
+        foreach (var (plot, series) in _seriesByPlot)
+        {
+            if (series is null || !series.Source.Key.Equals(key))
+            {
+                continue;
+            }
+
+            plot.Axes.Left.IsVisible = isVisible;
+            found = true;
+            stackedPlotChanged = true;
+            break;
+        }
+
         if (found)
         {
-            UpdateMarkerVisibility(GetCurrentViewport(
-                Math.Max(1, (int)Math.Round(_plotControl.ActualWidth))));
+            var viewport = GetCurrentViewport(
+                Math.Max(1, (int)Math.Round(_plotControl.ActualWidth)));
+            if (stackedPlotChanged)
+            {
+                ReflowStackedPlots(viewport);
+            }
+
+            UpdateMarkerVisibility(viewport);
         }
 
         return found;
@@ -617,6 +639,8 @@ public sealed class ScottPlotChartAdapter
             var plot = new Plot();
             ConfigurePlot(plot, viewport);
             plot.Title(false);
+            var isVisible = IsSeriesVisible(snapshot, series.Source.Key);
+            plot.Axes.Left.IsVisible = isVisible;
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
             plot.Axes.Bottom.Label.IsVisible = index == snapshot.Series.Count - 1;
@@ -625,7 +649,7 @@ public sealed class ScottPlotChartAdapter
                 series,
                 plot.Axes.Left,
                 GetLineWidth(snapshot, series.Source.Key),
-                IsSeriesVisible(snapshot, series.Source.Key));
+                isVisible);
             _markerSeriesByKey[series.Source.Key] = markerSeries;
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
             ApplyYRange(
@@ -645,9 +669,7 @@ public sealed class ScottPlotChartAdapter
             _plotControl.Multiplot.Subplots.Add(plots[index]);
         }
 
-        _plotControl.Multiplot.Layout = new ScottPlot.MultiplotLayouts.Rows();
-        _plotControl.Multiplot.SharedAxes.ShareX(plots);
-        ApplyMeasuredStackedLayout(plots, viewport.PixelWidth);
+        ReflowStackedPlots(viewport);
     }
 
     private void RenderLiveStackedFromScratch(
@@ -669,6 +691,8 @@ public sealed class ScottPlotChartAdapter
             var plot = new Plot();
             ConfigurePlot(plot, viewport);
             plot.Title(false);
+            var isVisible = IsSeriesVisible(snapshot, series.Source.Key);
+            plot.Axes.Left.IsVisible = isVisible;
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
             plot.Axes.Bottom.Label.IsVisible = index == snapshot.Series.Count - 1;
@@ -677,7 +701,7 @@ public sealed class ScottPlotChartAdapter
                 series,
                 plot.Axes.Left,
                 GetLineWidth(snapshot, series.Source.Key),
-                IsSeriesVisible(snapshot, series.Source.Key));
+                isVisible);
             _liveLoggersBySeries.Add(series.Source.Key, logger);
             _liveStateBySeries[series.Source.Key] = LiveSeriesState.From(series);
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
@@ -698,9 +722,7 @@ public sealed class ScottPlotChartAdapter
             _plotControl.Multiplot.Subplots.Add(plots[index]);
         }
 
-        _plotControl.Multiplot.Layout = new ScottPlot.MultiplotLayouts.Rows();
-        _plotControl.Multiplot.SharedAxes.ShareX(plots);
-        ApplyMeasuredStackedLayout(plots, viewport.PixelWidth);
+        ReflowStackedPlots(viewport);
     }
 
     private void UpdateLiveStacked(
@@ -708,7 +730,7 @@ public sealed class ScottPlotChartAdapter
         ChartWorkspaceViewport viewport,
         IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges)
     {
-        var plots = Plots.ToArray();
+        var plots = _seriesByPlot.Keys.ToArray();
         for (var index = 0; index < snapshot.Series.Count; index++)
         {
             var series = snapshot.Series[index];
@@ -724,6 +746,9 @@ public sealed class ScottPlotChartAdapter
                 RenderLiveStackedFromScratch(snapshot, viewport, preservedYRanges);
                 return;
             }
+            var isVisible = IsSeriesVisible(snapshot, series.Source.Key);
+            logger.IsVisible = isVisible;
+            plot.Axes.Left.IsVisible = isVisible;
             plot.Axes.Bottom.TickLabelStyle.IsVisible =
                 index == snapshot.Series.Count - 1;
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
@@ -736,9 +761,50 @@ public sealed class ScottPlotChartAdapter
                 preservedYRanges);
         }
 
-        _plotControl.Multiplot.SharedAxes.ShareX(plots);
-        ApplyMeasuredStackedLayout(plots, viewport.PixelWidth);
+        ReflowStackedPlots(viewport);
     }
+
+    private void ReflowStackedPlots(ChartWorkspaceViewport viewport)
+    {
+        var visiblePlots = _seriesByPlot
+            .Where(entry => entry.Value is not null &&
+                IsRenderedSeriesVisible(entry.Value.Source.Key))
+            .Select(entry => entry.Key)
+            .ToArray();
+        var activePlots = visiblePlots.Length > 0
+            ? visiblePlots
+            : _seriesByPlot.Keys.Take(1).ToArray();
+        if (activePlots.Length == 0)
+        {
+            return;
+        }
+
+        if (!Plots.SequenceEqual(activePlots))
+        {
+            _plotControl.Multiplot.Reset(activePlots[0]);
+            for (var index = 1; index < activePlots.Length; index++)
+            {
+                _plotControl.Multiplot.Subplots.Add(activePlots[index]);
+            }
+        }
+
+        foreach (var plot in _seriesByPlot.Keys)
+        {
+            plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
+            plot.Axes.Bottom.TickLabelStyle.IsVisible = false;
+            plot.Axes.Bottom.Label.IsVisible = false;
+        }
+
+        activePlots[^1].Axes.Bottom.TickLabelStyle.IsVisible = true;
+        activePlots[^1].Axes.Bottom.Label.IsVisible = true;
+        _plotControl.Multiplot.Layout = new ScottPlot.MultiplotLayouts.Rows();
+        _plotControl.Multiplot.SharedAxes.ShareX(activePlots);
+        ApplyMeasuredStackedLayout(activePlots, viewport.PixelWidth);
+    }
+
+    private bool IsRenderedSeriesVisible(ChartSeriesKey key) =>
+        _signalPlotsBySeries.TryGetValue(key, out var signal) && signal.IsVisible ||
+        _liveLoggersBySeries.TryGetValue(key, out var logger) && logger.IsVisible;
 
     private void ApplyMeasuredStackedLayout(
         IReadOnlyList<Plot> plots,

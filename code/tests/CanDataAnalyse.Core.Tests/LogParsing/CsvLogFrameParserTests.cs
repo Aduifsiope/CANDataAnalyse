@@ -138,6 +138,65 @@ public sealed class CsvLogFrameParserTests
     }
 
     [Test]
+    public async Task FormalParserAccumulatesSegmentedRelativeIntervals()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.csv");
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Name = "DEC2HEX 间隔时间",
+            Columns = new CsvColumnMappings(
+                Timestamp: 2,
+                CanId: 4,
+                Dlc: 7,
+                Data: null,
+                DataColumns: new[] { 8, 9, 10, 11, 12, 13, 14, 15 },
+                Direction: 3,
+                FrameFormat: 6,
+                FrameKind: 5),
+            TimestampFormat = CsvTimestampFormat.RelativeNumber,
+            TimestampPattern = "SSS.fff.uuu",
+            TimestampValueMode = CsvTimestampValueMode.Interval,
+            DataFormat = CsvDataFormat.MultipleColumnsHexBytes
+        };
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        File.WriteAllText(
+            path,
+            "index,time,Name,ID,Type,Format,Len,Data0,Data1,Data2,Data3,Data4,Data5,Data6,Data7\n" +
+            "1,039.287.020,接收,=DEC2HEX(516),DATA,STANDARD,8,=DEC2HEX(0),=DEC2HEX(0),=DEC2HEX(2),=DEC2HEX(0),=DEC2HEX(0),=DEC2HEX(12),=DEC2HEX(0),=DEC2HEX(0)\n" +
+            "2,000.005.246,接收,=DEC2HEX(265),DATA,STANDARD,8,=DEC2HEX(76),=DEC2HEX(72),=DEC2HEX(0),=DEC2HEX(0),=DEC2HEX(64),=DEC2HEX(69),=DEC2HEX(0),=DEC2HEX(0)",
+            Encoding.GetEncoding(936));
+
+        try
+        {
+            var frames = new List<CanFrame>();
+            var summary = await new CsvLogFrameParser().ParseAsync(
+                new LogParseRequest(path, template),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+            var preview = new CsvPreviewParser().ParseFile(path, template, 100);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.DataFrames, Is.EqualTo(2));
+                Assert.That(summary.ErrorLines, Is.Zero);
+                Assert.That(frames, Has.Count.EqualTo(2));
+                Assert.That(
+                    frames[1].TimestampSeconds - frames[0].TimestampSeconds,
+                    Is.EqualTo(0.005246).Within(0.000001));
+                Assert.That(frames.Select(frame => frame.TimestampSeconds),
+                    Is.EqualTo(preview.Rows.Select(row => row.Frame.TimestampSeconds)));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
     public void RequiresCsvTemplate()
     {
         var request = new LogParseRequest("sample.csv");

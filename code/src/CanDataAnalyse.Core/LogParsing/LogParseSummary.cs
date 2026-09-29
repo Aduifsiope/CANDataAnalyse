@@ -14,4 +14,5 @@ public sealed record LogParseSummary(
     long ClassicDataFrames = 0,
     long CanFdDataFrames = 0,
     long CanFdBitRateSwitchFrames = 0,
-    long CanFdErrorStateIndicatorFrames = 0);
+    long CanFdErrorStateIndicatorFrames = 0,
+    long CorrectedTimestampAnomalies = 0);

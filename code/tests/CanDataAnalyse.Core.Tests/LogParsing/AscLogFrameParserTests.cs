@@ -1,11 +1,152 @@
+using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
+using CanDataAnalyse.Core.SignalDecoding;
 using System.Diagnostics;
 
 namespace CanDataAnalyse.Core.Tests.LogParsing;
 
 public sealed class AscLogFrameParserTests
 {
+    [Test]
+    public async Task RepairsRecognizableHundredSecondCarryAnd32BitCounterWrap()
+    {
+        var path = WriteTempFile(
+            """
+            date Thu Sep 24 09:11:05 AM 2026
+            base hex timestamps absolute
+            93299.704900 1 339 Rx d 1 01
+            93200.000800 1 339 Rx d 1 02
+            93300.100700 1 339 Rx d 1 03
+            429496.650700 1 339 Rx d 1 04
+            0.021000 1 339 Rx d 1 05
+            14.846000 1 339 Rx d 1 06
+            """);
+
+        try
+        {
+            var frames = new List<CanFrame>();
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+            var selected = new SelectedSignal(
+                0x339,
+                CanFrameFormat.Standard,
+                "BMS2_InfoPack",
+                "bms2_statusPackCurrentAvg",
+                "A",
+                "#1f77b4",
+                true);
+            var source = new ChartSeriesSource(new SignalTimeSeries(
+                selected,
+                frames.Select(frame => frame.TimestampSeconds),
+                frames.Select(frame => (double)frame.Data[0])));
+            var display = new ChartDisplayDataBuilder().Build(
+                new[] { source },
+                new ChartViewport(
+                    frames[0].TimestampSeconds,
+                    frames[^1].TimestampSeconds,
+                    1000));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(frames.Select(frame => frame.TimestampSeconds), Is.Ordered);
+                Assert.That(frames[1].TimestampSeconds - frames[0].TimestampSeconds,
+                    Is.EqualTo(0.2959).Within(0.00001));
+                Assert.That(frames[4].TimestampSeconds - frames[3].TimestampSeconds,
+                    Is.EqualTo(0.0999).Within(0.00001));
+                Assert.That(frames[5].TimestampSeconds - frames[4].TimestampSeconds,
+                    Is.EqualTo(14.825).Within(0.00001));
+                Assert.That(summary.CorrectedTimestampAnomalies, Is.EqualTo(2));
+                Assert.That(source.ValidationDiagnostic, Is.Null);
+                Assert.That(display.Series, Has.Count.EqualTo(1));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task DoesNotCorrectUnexplainedAbsoluteTimeRegression()
+    {
+        var path = WriteTempFile(
+            """
+            base hex timestamps absolute
+            150.000000 1 339 Rx d 1 01
+            140.000000 1 339 Rx d 1 02
+            160.000000 1 339 Rx d 1 03
+            """);
+
+        try
+        {
+            var frames = new List<CanFrame>();
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(frames[1].TimestampSeconds - frames[0].TimestampSeconds,
+                    Is.EqualTo(-10).Within(0.00001));
+                Assert.That(summary.TimestampRegressions, Is.EqualTo(1));
+                Assert.That(summary.CorrectedTimestampAnomalies, Is.Zero);
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task UsesCorrectedCounterTailWhenAscHasNoDateHeader()
+    {
+        var path = WriteTempFile(
+            """
+            base hex timestamps absolute
+            429496.650700 1 339 Rx d 1 01
+            0.021000 1 339 Rx d 1 02
+            14.846000 1 339 Rx d 1 03
+            """);
+
+        try
+        {
+            var frames = new List<CanFrame>();
+            var summary = await new AscLogFrameParser().ParseAsync(
+                new LogParseRequest(path),
+                (frame, _) =>
+                {
+                    frames.Add(frame);
+                    return ValueTask.CompletedTask;
+                });
+
+            var fileEnd = LogTimestampResolver.ToUnixSeconds(
+                new DateTimeOffset(File.GetLastWriteTime(path)));
+            Assert.Multiple(() =>
+            {
+                Assert.That(frames[1].TimestampSeconds - frames[0].TimestampSeconds,
+                    Is.EqualTo(0.0999).Within(0.00001));
+                Assert.That(frames[^1].TimestampSeconds,
+                    Is.EqualTo(fileEnd).Within(1));
+                Assert.That(summary.CorrectedTimestampAnomalies, Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Test]
     public async Task ParsesClassicAndCanFdFramesAndClassifiesOtherLines()
     {

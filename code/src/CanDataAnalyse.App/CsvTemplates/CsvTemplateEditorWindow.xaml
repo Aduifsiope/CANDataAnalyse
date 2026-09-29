@@ -398,7 +398,8 @@
                                            Style="{StaticResource SectionHint}" />
                             </Grid>
 
-                            <Border Style="{StaticResource RuleCardStyle}">
+                            <Border x:Name="TimestampTypeCard"
+                                    Style="{StaticResource RuleCardStyle}">
                                 <StackPanel>
                                     <TextBlock Text="{DynamicResource CsvEditor.TimestampSection}"
                                                FontWeight="SemiBold"
@@ -463,6 +464,19 @@
                                         </StackPanel>
                                     </RadioButton>
 
+                                    <RadioButton x:Name="CustomTimestampFormatRadioButton"
+                                                 GroupName="TimestampFormat"
+                                                 Style="{StaticResource TimestampOptionStyle}"
+                                                 Checked="TimestampFormatRadioButton_Checked">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource CsvEditor.Time.Custom}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{DynamicResource CsvEditor.Time.CustomHint}"
+                                                       Foreground="#64748B"
+                                                       FontSize="11"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </RadioButton>
+
                                     <Grid x:Name="NumericTimeOptionsPanel"
                                           Margin="0,4,0,0"
                                           Visibility="Collapsed">
@@ -475,43 +489,10 @@
                                                   Grid.Column="1" />
                                     </Grid>
 
-                                    <StackPanel x:Name="TextTimeOptionsPanel"
-                                                Margin="0,4,0,0"
-                                                Visibility="Collapsed">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="118" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{DynamicResource CsvEditor.ExactFormat}" Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TimestampPatternTextBox"
-                                                     Grid.Column="1"
-                                                     TextChanged="TimestampValidationInput_Changed"
-                                                     ToolTip="{DynamicResource CsvEditor.ExactFormatTooltip}" />
-                                        </Grid>
-                                        <TextBlock x:Name="TimestampPatternHintText"
-                                                   Text="{DynamicResource CsvEditor.ExactFormatHint}"
-                                                   Foreground="#64748B"
-                                                   FontSize="11"
-                                                   Margin="118,5,0,0"
-                                                   TextWrapping="Wrap" />
-                                        <Grid Margin="0,8,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="118" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{DynamicResource CsvEditor.TimestampSample}"
-                                                       Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TimestampSampleTextBox"
-                                                     Grid.Column="1"
-                                                     TextChanged="TimestampValidationInput_Changed"
-                                                     ToolTip="{DynamicResource CsvEditor.TimestampSampleTooltip}" />
-                                        </Grid>
-                                        <TextBlock x:Name="TimestampValidationText"
-                                                   Margin="118,5,0,0"
-                                                   FontSize="11"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
+                                    <CheckBox x:Name="TimestampIntervalCheckBox"
+                                              Margin="118,8,0,0"
+                                              Content="{DynamicResource CsvEditor.TimestampIntervalMode}"
+                                              Visibility="Collapsed" />
 
                                     <Border x:Name="FixedTimeOptionsPanel"
                                             Margin="0,4,0,0"
@@ -524,6 +505,66 @@
                                                    FontSize="11"
                                                    TextWrapping="Wrap" />
                                     </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="TimestampPatternCard"
+                                    Style="{StaticResource RuleCardStyle}"
+                                    Visibility="Collapsed">
+                                <StackPanel x:Name="TextTimeOptionsPanel">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource CsvEditor.TimestampPatternSection}"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <Button x:Name="TimestampFormatHelpButton"
+                                                Grid.Column="1"
+                                                Padding="10,3"
+                                                Content="{DynamicResource CsvEditor.FormatHelpButton}"
+                                                Click="TimestampFormatHelp_Click" />
+                                    </Grid>
+                                    <TextBlock Text="{DynamicResource CsvEditor.TimestampPatternSectionHint}"
+                                               Foreground="#64748B"
+                                               FontSize="11"
+                                               Margin="0,0,0,10"
+                                               TextWrapping="Wrap" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="118" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource CsvEditor.ExactFormat}"
+                                                   Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TimestampPatternTextBox"
+                                                 Grid.Column="1"
+                                                 TextChanged="TimestampValidationInput_Changed"
+                                                 ToolTip="{DynamicResource CsvEditor.ExactFormatTooltip}" />
+                                    </Grid>
+                                    <TextBlock x:Name="TimestampPatternHintText"
+                                               Text="{DynamicResource CsvEditor.ExactFormatHint}"
+                                               Foreground="#64748B"
+                                               FontSize="11"
+                                               Margin="118,5,0,0"
+                                               TextWrapping="Wrap" />
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="118" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource CsvEditor.TimestampSample}"
+                                                   Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TimestampSampleTextBox"
+                                                 Grid.Column="1"
+                                                 TextChanged="TimestampValidationInput_Changed"
+                                                 ToolTip="{DynamicResource CsvEditor.TimestampSampleTooltip}" />
+                                    </Grid>
+                                    <TextBlock x:Name="TimestampValidationText"
+                                               Margin="118,5,0,0"
+                                               FontSize="11"
+                                               TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 

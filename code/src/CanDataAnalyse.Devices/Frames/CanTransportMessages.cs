@@ -13,7 +13,8 @@ public sealed record CanReceiveBatch
         IEnumerable<CanDeviceFrame> frames,
         int? devicePendingFrames = null,
         long knownDeviceDrops = 0,
-        long knownDeviceOverflows = 0)
+        long knownDeviceOverflows = 0,
+        long reportedErrorFrames = 0)
     {
         if (channelIndex < 0)
         {
@@ -25,7 +26,8 @@ public sealed record CanReceiveBatch
             throw new ArgumentOutOfRangeException(nameof(adapterBatchSequence));
         }
 
-        if (devicePendingFrames < 0 || knownDeviceDrops < 0 || knownDeviceOverflows < 0)
+        if (devicePendingFrames < 0 || knownDeviceDrops < 0 ||
+            knownDeviceOverflows < 0 || reportedErrorFrames < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(devicePendingFrames));
         }
@@ -38,6 +40,7 @@ public sealed record CanReceiveBatch
         DevicePendingFrames = devicePendingFrames;
         KnownDeviceDrops = knownDeviceDrops;
         KnownDeviceOverflows = knownDeviceOverflows;
+        ReportedErrorFrames = reportedErrorFrames;
     }
 
     private CanReceiveBatch(int channelIndex, int? devicePendingFrames)
@@ -75,6 +78,8 @@ public sealed record CanReceiveBatch
     public long KnownDeviceDrops { get; }
 
     public long KnownDeviceOverflows { get; }
+
+    public long ReportedErrorFrames { get; }
 }
 
 public sealed record CanSendRequest

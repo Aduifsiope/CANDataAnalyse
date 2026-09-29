@@ -53,7 +53,7 @@ M21 拆分为两个按顺序实施、独立验收的子里程碑。先完成并�
 - 首版只允许一台通讯盒在线，但允许该设备 CAN1 和 CAN2 独立配置并同时收发。
 - 首版不支持多设备同时在线，不支持 CAN1/CAN2 之间自动转发。
 - 设备适配器显式报告通道数量、Classic CAN/CAN FD、工作模式、波特率配置和时间戳能力，上层在调用前阻止不支持的配置。
-- M21B 的统一帧语义必须无损承载 M21A 产生的 Classic CAN 和离线 CAN FD 帧；M22-M26 的 CANalyst-II 与 ZLG USBCAN-II 在线收发只交付 Classic CAN，在线 CAN FD 留待选定实物设备后单独立项。
+- M21B 的统一帧语义必须无损承载 M21A 产生的 Classic CAN 和离线 CAN FD 帧；M22-M26 的 CANalyst-II 与 ZLG USB CAN 适配器在线收发只交付 Classic CAN。USBCANFD-200U 的在线 CAN FD 能力不在 M22B 自动开放，需单独立项验收。
 - 使用虚拟适配器验证连接生命周期、高频接收、并发收发、断开和错误传播。
 - M21B 不加载任何真实厂商 SDK，不提供 CANalyst-II 或 USBCAN-II 实物连接；真实设备从 M22A 开始接入。
 - 旧日志增量跟随不进入设备抽象，并在 M23 交付时退役。
@@ -63,7 +63,7 @@ M21 拆分为两个按顺序实施、独立验收的子里程碑。先完成并�
 M22 分为两个独立子里程碑：
 
 - **M22A：珠海创芯科技 CANalyst-II**。使用创芯官方 SDK；官方资料显示其为双通道 Classic CAN 设备，提供 `ControlCAN.dll` 及 C# 等二次开发示例。
-- **M22B：周立功/ZYZLG USBCAN-II**。使用实物随附或 ZLG 官方 SDK；官方产品资料显示其为双通道 Classic CAN 设备。实施前根据手中 SDK 确认使用 `zlgcan.dll` 还是旧版 `ControlCAN.dll`。
+- **M22B：周立功/ZYZLG USB CAN**。当前实物为双通道 USBCANFD-200U，使用 ZLGCAN `zlgcan.dll`；M22B 仅开放 Classic CAN，并兼容使用同一 SDK 的 USBCAN-II 探测。
 
 实施顺序为 M22A 后 M22B。M22B 必须在不改动上层收发、曲线和记录契约的前提下完成接入，以验证设备抽象。
 
@@ -251,7 +251,7 @@ M22 分为两个独立子里程碑：
 
 ## 待决策
 
-- CANalyst-II 与 ZLG USBCAN-II 手中 SDK/驱动的确切版本。
+- CANalyst-II 与 ZLG USB CAN 实物型号及手中 SDK/驱动的确切版本。
 - M26 参数组合批量执行、循环次数、循环间隔、停止条件，以及它们与主动测试前置步骤和清理步骤的联合模型。
 - M26 动态计数器、CRC/Checksum、前置/清理步骤与异常分支的具体配置模型。
 - 总线负载估算、警告与限制留待 M26 之后另行规划。

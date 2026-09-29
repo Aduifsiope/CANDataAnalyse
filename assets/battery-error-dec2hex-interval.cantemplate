@@ -1,0 +1,33 @@
+{
+  "Name": "电池报错 DEC2HEX 间隔时间",
+  "Delimiter": ",",
+  "HeaderRowCount": 1,
+  "Columns": {
+    "Timestamp": 2,
+    "CanId": 4,
+    "Dlc": 7,
+    "Data": null,
+    "DataColumns": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "Channel": null,
+    "Direction": 3,
+    "FrameFormat": 6,
+    "FrameKind": 5
+  },
+  "TimestampFormat": "RelativeNumber",
+  "CanIdFormat": "Hexadecimal",
+  "DlcFormat": "DecimalOrHexadecimal",
+  "DataFormat": "MultipleColumnsHexBytes",
+  "TimeUnit": "Seconds",
+  "TimestampPattern": "SSS.fff.uuu",
+  "DataByteOrder": "AsWritten",
+  "TimestampValueMode": "Interval"
+}

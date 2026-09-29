@@ -34,9 +34,51 @@ internal static class LogTimestampTailScanner
         return null;
     }
 
+    public static double? SumCsvRelativeIntervals(
+        string filePath,
+        CsvTemplate template,
+        Encoding encoding)
+    {
+        using var reader = CsvTemplateFileReader.Open(filePath, encoding);
+        for (var index = 0; index < template.HeaderRowCount; index++)
+        {
+            if (reader.ReadLine() is null)
+            {
+                return null;
+            }
+        }
+
+        var total = 0d;
+        var parsedAny = false;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            try
+            {
+                var parsed = CsvFrameRowParser.Parse(line, template);
+                total += parsed.TimestampSeconds;
+                parsedAny = true;
+            }
+            catch (CsvRowParseException)
+            {
+            }
+            catch (FormatException)
+            {
+            }
+        }
+
+        return parsedAny ? total : null;
+    }
+
     public static double? FindLastAscTimestamp(string filePath, Encoding encoding)
     {
         var parser = new AscIncrementalLogLineParser(emitFrames: false);
+        var normalizer = new AscAbsoluteTimestampNormalizer();
         using var stream = new FileStream(
             filePath,
             FileMode.Open,
@@ -58,7 +100,10 @@ internal static class LogTimestampTailScanner
             parser.ParseLine(line);
             if (parser.LastParsedDataTimestampSeconds is not null)
             {
-                lastTimestamp = parser.LastParsedDataTimestampSeconds;
+                var timestamp = parser.LastParsedDataTimestampSeconds.Value;
+                lastTimestamp = parser.TimestampsAreRelative
+                    ? timestamp
+                    : normalizer.Normalize(timestamp);
             }
         }
 

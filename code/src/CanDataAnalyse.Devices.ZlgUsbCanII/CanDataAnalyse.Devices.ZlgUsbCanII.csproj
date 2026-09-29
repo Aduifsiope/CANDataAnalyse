@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12.0</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CanDataAnalyse.Devices\CanDataAnalyse.Devices.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\..\assets\vendor\zlg-usbcan-ii\sdk-1.21\zlgcan_x64\zlgcan.dll"
+          Link="Devices\ZLG-USBCAN-II\zlgcan.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\..\assets\vendor\zlg-usbcan-ii\sdk-1.21\zlgcan_x64\kerneldlls\**\*"
+          Link="Devices\ZLG-USBCAN-II\kerneldlls\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\..\assets\vendor\zlg-usbcan-ii\sdk-1.21\zlgcan License.txt"
+          Link="Devices\ZLG-USBCAN-II\zlgcan License.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

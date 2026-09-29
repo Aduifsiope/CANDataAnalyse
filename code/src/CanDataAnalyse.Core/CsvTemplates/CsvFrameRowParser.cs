@@ -179,6 +179,7 @@ internal static class CsvFrameRowParser
         switch (format)
         {
             case CsvTimestampFormat.RelativeNumber:
+                return TryParseRelativeTimestamp(value, timeUnit, pattern, out timestamp, out failure);
             case CsvTimestampFormat.UnixTimestamp:
                 return TryParseNumericTimestamp(value, timeUnit, out timestamp, out failure);
             case CsvTimestampFormat.DateTimeText:
@@ -195,6 +196,18 @@ internal static class CsvFrameRowParser
                     "模板包含不支持的时间格式。");
                 return false;
         }
+    }
+
+    private static bool TryParseRelativeTimestamp(
+        string value,
+        CsvTimeUnit timeUnit,
+        string? pattern,
+        out double timestamp,
+        out CsvRowParseFailure failure)
+    {
+        return string.IsNullOrWhiteSpace(pattern)
+            ? TryParseNumericTimestamp(value, timeUnit, out timestamp, out failure)
+            : TryParseRelativeTimestampPattern(value, pattern, out timestamp, out failure);
     }
 
     private static bool TryParseNumericTimestamp(
@@ -245,6 +258,16 @@ internal static class CsvFrameRowParser
         out CsvRowParseFailure failure)
     {
         var normalized = value.Trim();
+        if (!string.IsNullOrWhiteSpace(pattern) &&
+            CsvTimestampPatternParser.UsesExtendedTokens(pattern))
+        {
+            return TryParseExtendedDateTimeTimestamp(
+                normalized,
+                pattern,
+                out timestamp,
+                out failure);
+        }
+
         if (TryParseExplicitOffset(normalized, pattern, out var offsetTimestamp))
         {
             timestamp = LogTimestampResolver.ToUnixSeconds(offsetTimestamp.ToLocalTime());
@@ -315,11 +338,23 @@ internal static class CsvFrameRowParser
         out double timestamp,
         out CsvRowParseFailure failure)
     {
+        if (!string.IsNullOrWhiteSpace(pattern) &&
+            (CsvTimestampPatternParser.UsesExtendedTokens(pattern) ||
+             pattern.Contains("HH", StringComparison.Ordinal) ||
+             pattern.Contains("hh", StringComparison.Ordinal)))
+        {
+            return TryParseExtendedTimeOfDayTimestamp(
+                value.Trim(),
+                pattern,
+                out timestamp,
+                out failure);
+        }
+
         TimeSpan parsed;
         var success = string.IsNullOrWhiteSpace(pattern)
             ? TimeSpan.TryParse(value.Trim(), CultureInfo.InvariantCulture, out parsed)
             : TimeSpan.TryParseExact(value.Trim(), pattern, CultureInfo.InvariantCulture, out parsed);
-        if (!success)
+        if (!success || parsed < TimeSpan.Zero || parsed >= TimeSpan.FromDays(1))
         {
             timestamp = default;
             failure = new CsvRowParseFailure(
@@ -332,6 +367,123 @@ internal static class CsvFrameRowParser
         timestamp = parsed.TotalSeconds;
         failure = default;
         return true;
+    }
+
+    private static bool TryParseExtendedDateTimeTimestamp(
+        string value,
+        string pattern,
+        out double timestamp,
+        out CsvRowParseFailure failure)
+    {
+        if (!CsvTimestampPatternParser.TryParse(value, pattern, out var parts) ||
+            parts.Year is null ||
+            parts.Month is null ||
+            parts.Day is null ||
+            parts.TotalSeconds is not null)
+        {
+            return TimestampPatternFailure(
+                value,
+                "日期时间",
+                pattern,
+                out timestamp,
+                out failure);
+        }
+
+        try
+        {
+            var parsed = new DateTime(
+                parts.Year.Value,
+                parts.Month.Value,
+                parts.Day.Value,
+                parts.Hour ?? 0,
+                parts.Minute ?? 0,
+                parts.Second ?? 0,
+                DateTimeKind.Unspecified).AddTicks(
+                    checked((long)Math.Round(
+                        parts.FractionalSeconds * TimeSpan.TicksPerSecond)));
+            timestamp = LogTimestampResolver.ToUnixSeconds(
+                LogTimestampResolver.ToLocalOffset(parsed));
+            failure = default;
+            return true;
+        }
+        catch (Exception exception) when (
+            exception is ArgumentOutOfRangeException or OverflowException)
+        {
+            return TimestampPatternFailure(
+                value,
+                "日期时间",
+                pattern,
+                out timestamp,
+                out failure);
+        }
+    }
+
+    private static bool TryParseExtendedTimeOfDayTimestamp(
+        string value,
+        string pattern,
+        out double timestamp,
+        out CsvRowParseFailure failure)
+    {
+        if (!CsvTimestampPatternParser.TryParse(value, pattern, out var parts) ||
+            parts.Year is not null ||
+            parts.Month is not null ||
+            parts.Day is not null ||
+            parts.TotalSeconds is not null ||
+            parts.Hour is < 0 or > 23 ||
+            parts.Minute is < 0 or > 59 ||
+            parts.Second is < 0 or > 59 ||
+            parts.FractionalSeconds is < 0 or >= 1)
+        {
+            return TimestampPatternFailure(
+                value,
+                "时分秒",
+                pattern,
+                out timestamp,
+                out failure);
+        }
+
+        try
+        {
+            var parsed = new TimeSpan(
+                parts.Hour ?? 0,
+                parts.Minute ?? 0,
+                parts.Second ?? 0).Add(
+                    TimeSpan.FromTicks(checked((long)Math.Round(
+                        parts.FractionalSeconds * TimeSpan.TicksPerSecond))));
+            if (parsed < TimeSpan.Zero || parsed >= TimeSpan.FromDays(1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            timestamp = parsed.TotalSeconds;
+            failure = default;
+            return true;
+        }
+        catch (Exception exception) when (
+            exception is ArgumentOutOfRangeException or OverflowException)
+        {
+            return TimestampPatternFailure(
+                value,
+                "时分秒",
+                pattern,
+                out timestamp,
+                out failure);
+        }
+    }
+
+    private static bool TimestampPatternFailure(
+        string value,
+        string kind,
+        string pattern,
+        out double timestamp,
+        out CsvRowParseFailure failure)
+    {
+        timestamp = default;
+        failure = new CsvRowParseFailure(
+            "时间戳",
+            value,
+            $"无法按配置的{kind}格式“{pattern}”解析。");
+        return false;
     }
 
     private static bool TryParseTimeOfDayWithTrailingSegment(
@@ -361,6 +513,48 @@ internal static class CsvFrameRowParser
         return true;
     }
 
+    private static bool TryParseRelativeTimestampPattern(
+        string value,
+        string pattern,
+        out double timestamp,
+        out CsvRowParseFailure failure)
+    {
+        if (!CsvTimestampPatternParser.TryParse(value, pattern, out var parts) ||
+            parts.Year is not null ||
+            parts.Month is not null ||
+            parts.Day is not null ||
+            parts.Hour is not null ||
+            parts.Minute is not null ||
+            parts.Second is not null ||
+            parts.TotalSeconds is null)
+        {
+            return RelativePatternFailure(value, pattern, out timestamp, out failure);
+        }
+
+        timestamp = parts.TotalSeconds.Value + parts.FractionalSeconds;
+        if (!double.IsFinite(timestamp))
+        {
+            return RelativePatternFailure(value, pattern, out timestamp, out failure);
+        }
+
+        failure = default;
+        return true;
+    }
+
+    private static bool RelativePatternFailure(
+        string value,
+        string pattern,
+        out double timestamp,
+        out CsvRowParseFailure failure)
+    {
+        timestamp = default;
+        failure = new CsvRowParseFailure(
+            "时间戳",
+            value,
+            $"无法按相对时间格式“{pattern}”解析。S 表示总秒，f 表示秒的小数位，u 表示微秒，X 表示忽略字符。");
+        return false;
+    }
+
     private static bool TryParseCanId(
         string value,
         CsvCanIdFormat format,
@@ -368,6 +562,22 @@ internal static class CsvFrameRowParser
         out CsvRowParseFailure failure)
     {
         var normalized = value.Trim();
+        if (TryParseDec2HexFormula(normalized, out var formulaValue))
+        {
+            id = formulaValue;
+            if (id <= 0x1FFFFFFF)
+            {
+                failure = default;
+                return true;
+            }
+
+            failure = new CsvRowParseFailure(
+                "CAN ID",
+                value,
+                "DEC2HEX 公式结果超出 Classic CAN ID 范围。");
+            return false;
+        }
+
         if (format == CsvCanIdFormat.Decimal)
         {
             if (!uint.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out id) ||
@@ -600,6 +810,22 @@ internal static class CsvFrameRowParser
     {
         parsed = default;
         var normalized = value.Trim();
+        if (TryParseDec2HexFormula(normalized, out var formulaValue))
+        {
+            if (formulaValue <= byte.MaxValue)
+            {
+                parsed = (byte)formulaValue;
+                failure = default;
+                return true;
+            }
+
+            failure = new CsvRowParseFailure(
+                "Data",
+                value,
+                $"第 {index + 1} 个 DEC2HEX 数据字节超出 0 到 255。");
+            return false;
+        }
+
         if (normalized.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
         {
             normalized = normalized[2..];
@@ -617,5 +843,25 @@ internal static class CsvFrameRowParser
 
         failure = default;
         return true;
+    }
+
+    private static bool TryParseDec2HexFormula(string value, out uint parsed)
+    {
+        const string prefix = "=DEC2HEX(";
+        parsed = default;
+        if (!value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            !value.EndsWith(')'))
+        {
+            return false;
+        }
+
+        var arguments = value[prefix.Length..^1];
+        var separator = arguments.IndexOf(',');
+        var number = separator >= 0 ? arguments[..separator] : arguments;
+        return uint.TryParse(
+            number.Trim(),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out parsed);
     }
 }

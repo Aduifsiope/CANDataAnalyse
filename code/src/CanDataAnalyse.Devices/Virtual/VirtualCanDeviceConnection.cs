@@ -199,7 +199,8 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
             StampReceiveFrames(next.Frames, batchArrivalTime),
             next.DevicePendingFrames,
             next.KnownDeviceDrops,
-            next.KnownDeviceOverflows);
+            next.KnownDeviceOverflows,
+            next.ReportedErrorFrames);
     }
 
     public async ValueTask<CanSendConfirmation> SendAsync(

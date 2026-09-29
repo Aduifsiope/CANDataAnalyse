@@ -12,6 +12,7 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
     private readonly IHostClock _clock;
     private readonly OnlineCanSessionOptions _options;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
+    private IReadOnlyList<CanDeviceError> _lastEnumerationErrors = Array.Empty<CanDeviceError>();
     private OnlineCanSession? _activeSession;
     private bool _opening;
     private Task _openingCompletion = Task.CompletedTask;
@@ -42,14 +43,47 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
         }
     }
 
+    public IReadOnlyList<CanDeviceError> LastEnumerationErrors
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _lastEnumerationErrors;
+            }
+        }
+    }
+
     public async ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
         var result = new List<CanDeviceDescriptor>();
+        var errors = new List<CanDeviceError>();
         foreach (var provider in _providers.Values)
         {
-            result.AddRange(await provider.EnumerateAsync(cancellationToken).ConfigureAwait(false));
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                result.AddRange(await provider.EnumerateAsync(cancellationToken).ConfigureAwait(false));
+            }
+            catch (CanDeviceOperationException exception)
+            {
+                errors.Add(exception.Error);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                errors.Add(new CanDeviceError(
+                    CanDeviceErrorCode.InternalError,
+                    $"{provider.Adapter.AdapterType.ToUpperInvariant()}_ENUMERATION_FAILED",
+                    exception.Message,
+                    true));
+            }
+        }
+
+        lock (_gate)
+        {
+            _lastEnumerationErrors = errors.ToArray();
         }
 
         return result;

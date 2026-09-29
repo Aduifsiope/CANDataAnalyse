@@ -1430,6 +1430,208 @@ public sealed class ChartWorkspaceInteractionTests
     }
 
     [Test]
+    public void FastVisibilityToggleHidesOnlyItsStackedYAxisAndRestoresIt()
+    {
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        var controller = new ChartWorkspaceController();
+        var first = Source(0x100, "Vehicle", "Voltage", new[] { 10d, 12d });
+        var second = Source(0x101, "Vehicle", "Current", new[] { 1d, 2d });
+        controller.SetSources(new[] { first, second });
+        controller.SetMode(ChartDisplayMode.StackedSignals);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport, includeHiddenSeries: true), viewport);
+        var plots = adapter.Plots.ToArray();
+        controller.ToggleVisibility(first.Key);
+        adapter.SetSeriesVisibility(first.Key, false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.ToArray(), Is.EqualTo(new[] { plots[1] }));
+            Assert.That(plots[0].Axes.Left.IsVisible, Is.False);
+            Assert.That(plots[1].Axes.Left.IsVisible, Is.True);
+            Assert.That(plots[0].GetPlottables<SignalXY>().Single().IsVisible, Is.False);
+        });
+
+        adapter.Render(controller.BuildSnapshot(viewport, includeHiddenSeries: true), viewport);
+        Assert.That(adapter.Plots, Has.Count.EqualTo(1));
+
+        controller.ToggleVisibility(first.Key);
+        adapter.SetSeriesVisibility(first.Key, true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots, Has.Count.EqualTo(2));
+            Assert.That(adapter.Plots.First().Axes.Left.IsVisible, Is.True);
+        });
+    }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    public void HiddenStackedPlotReleasesHeightAndReturnsInOriginalOrder(int hiddenIndex)
+    {
+        var plotControl = new WpfPlot();
+        var adapter = new ScottPlotChartAdapter(plotControl);
+        var controller = new ChartWorkspaceController();
+        var sources = new[]
+        {
+            Source(0x100, "Vehicle", "Voltage", new[] { 10d, 12d }),
+            Source(0x101, "Vehicle", "Current", new[] { 1d, 2d }),
+            Source(0x102, "Vehicle", "Soc", new[] { 90d, 91d })
+        };
+        controller.SetSources(sources);
+        controller.SetMode(ChartDisplayMode.StackedSignals);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport, includeHiddenSeries: true), viewport);
+        var originalPlots = adapter.Plots.ToArray();
+        using (plotControl.Multiplot.Render(800, 600))
+        {
+        }
+        var originalHeight = originalPlots[0].LastRender.DataRect.Height;
+
+        controller.ToggleVisibility(sources[hiddenIndex].Key);
+        adapter.SetSeriesVisibility(sources[hiddenIndex].Key, false);
+        var remainingPlots = originalPlots
+            .Where((_, index) => index != hiddenIndex)
+            .ToArray();
+        using (plotControl.Multiplot.Render(800, 600))
+        {
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.ToArray(), Is.EqualTo(remainingPlots));
+            Assert.That(plotControl.Multiplot.GetPlots(), Is.EqualTo(remainingPlots));
+            Assert.That(remainingPlots[0].LastRender.DataRect.Height, Is.GreaterThan(originalHeight));
+            Assert.That(remainingPlots[^1].Axes.Bottom.TickLabelStyle.IsVisible, Is.True);
+            Assert.That(adapter.GetCurrentViewport(800).StartSeconds, Is.EqualTo(0d));
+            Assert.That(adapter.GetCurrentViewport(800).EndSeconds, Is.EqualTo(10d));
+        });
+
+        adapter.SetRange(remainingPlots[0], new CoordinateRect(2d, 8d, -10d, 100d));
+        controller.ToggleVisibility(sources[hiddenIndex].Key);
+        adapter.SetSeriesVisibility(sources[hiddenIndex].Key, true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.ToArray(), Is.EqualTo(originalPlots));
+            Assert.That(adapter.Plots.All(plot =>
+                plot.Axes.GetLimits().Left == 2d &&
+                plot.Axes.GetLimits().Right == 8d), Is.True);
+        });
+    }
+
+    [Test]
+    public void HidingEveryStackedSeriesKeepsAStableEmptyPlotUntilOneReturns()
+    {
+        var plotControl = new WpfPlot();
+        var adapter = new ScottPlotChartAdapter(plotControl);
+        var controller = new ChartWorkspaceController();
+        var first = Source(0x100, "Vehicle", "Voltage", new[] { 10d, 12d });
+        var second = Source(0x101, "Vehicle", "Current", new[] { 1d, 2d });
+        controller.SetSources(new[] { first, second });
+        controller.SetMode(ChartDisplayMode.StackedSignals);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+
+        adapter.Render(controller.BuildSnapshot(viewport, includeHiddenSeries: true), viewport);
+        var originalPlots = adapter.Plots.ToArray();
+        controller.ToggleVisibility(first.Key);
+        adapter.SetSeriesVisibility(first.Key, false);
+        controller.ToggleVisibility(second.Key);
+        adapter.SetSeriesVisibility(second.Key, false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots, Has.Count.EqualTo(1));
+            Assert.That(adapter.Plots.Single().GetPlottables<SignalXY>().Single().IsVisible, Is.False);
+            Assert.That(adapter.Plots.Single().Axes.Left.IsVisible, Is.False);
+        });
+
+        controller.ToggleVisibility(second.Key);
+        adapter.SetSeriesVisibility(second.Key, true);
+        Assert.That(adapter.Plots.Single(), Is.SameAs(originalPlots[1]));
+    }
+
+    [Test]
+    public void StackedSignalRowToggleHidesItsYAxisWithoutReplacingPlots()
+    {
+        var control = new ChartWorkspaceControl();
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ChartWorkspaceControl_Loaded",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { control, new RoutedEventArgs() });
+        var first = Source(0x100, "Vehicle", "Voltage", new[] { 10d, 12d });
+        var second = Source(0x101, "Vehicle", "Current", new[] { 1d, 2d });
+        control.SetSources(new[] { first, second });
+        control.SetMode(ChartDisplayMode.StackedSignals);
+        var adapter = GetField<ScottPlotChartAdapter>(control, "_adapter");
+        var plots = adapter.Plots.ToArray();
+        var item = GetField<ObservableCollection<ChartSignalValueItem>>(
+                control,
+                "_signalItems")
+            .Single(signal => signal.Key.Equals(first.Key));
+
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ToggleSignalVisibility",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { item });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.ToArray(), Is.EqualTo(new[] { plots[1] }));
+            Assert.That(plots[0].Axes.Left.IsVisible, Is.False);
+            Assert.That(plots[1].Axes.Left.IsVisible, Is.True);
+        });
+
+        item = GetField<ObservableCollection<ChartSignalValueItem>>(
+                control,
+                "_signalItems")
+            .Single(signal => signal.Key.Equals(first.Key));
+        typeof(ChartWorkspaceControl)
+            .GetMethod(
+                "ToggleSignalVisibility",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(control, new object[] { item });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.ToArray(), Is.EqualTo(plots));
+            Assert.That(plots[0].Axes.Left.IsVisible, Is.True);
+        });
+    }
+
+    [Test]
+    public void LiveStackedUpdateKeepsHiddenYAxisInvisible()
+    {
+        var controller = new ChartWorkspaceController();
+        var first = Source(0x100, "Vehicle", "Voltage", new[] { 10d, 12d });
+        var second = Source(0x101, "Vehicle", "Current", new[] { 1d, 2d });
+        controller.SetSources(new[] { first, second });
+        controller.SetMode(ChartDisplayMode.StackedSignals);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+
+        adapter.RenderLive(
+            controller.BuildSnapshot(viewport, includeHiddenSeries: true),
+            viewport);
+        var plots = adapter.Plots.ToArray();
+        controller.ToggleVisibility(first.Key);
+        adapter.SetSeriesVisibility(first.Key, false);
+        adapter.RenderLive(
+            controller.BuildSnapshot(viewport, includeHiddenSeries: true),
+            viewport);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adapter.Plots.ToArray(), Is.EqualTo(new[] { plots[1] }));
+            Assert.That(plots[0].Axes.Left.IsVisible, Is.False);
+            Assert.That(plots[0].GetPlottables<DataLogger>().Single().IsVisible, Is.False);
+            Assert.That(plots[1].Axes.Left.IsVisible, Is.True);
+        });
+    }
+
+    [Test]
     public void FastVisibilityToggleRefreshesTickAlignmentWhenSeriesIsShownAgain()
     {
         var control = new ChartWorkspaceControl();

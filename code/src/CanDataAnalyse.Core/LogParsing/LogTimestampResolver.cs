@@ -26,6 +26,7 @@ public sealed class LogTimestampResolver
     ];
     private readonly CsvTimestampFormat? _csvFormat;
     private readonly double _fallbackBaseSeconds;
+    private readonly AscAbsoluteTimestampNormalizer _ascTimestampNormalizer = new();
     private DateTime _timeOfDayDate;
     private double? _previousTimeOfDay;
     private double? _ascHeaderBaseSeconds;
@@ -63,9 +64,14 @@ public sealed class LogTimestampResolver
         var info = new FileInfo(filePath);
         var localWriteTime = info.LastWriteTime;
         var endSeconds = ToUnixSeconds(new DateTimeOffset(localWriteTime));
-        var lastRelative = template.TimestampFormat == CsvTimestampFormat.RelativeNumber
-            ? LogTimestampTailScanner.FindLastCsvTimestamp(filePath, template, encoding)
-            : null;
+        var lastRelative = template.TimestampValueMode == CsvTimestampValueMode.Interval
+            ? LogTimestampTailScanner.SumCsvRelativeIntervals(filePath, template, encoding)
+            : template.TimestampFormat switch
+        {
+            CsvTimestampFormat.RelativeNumber =>
+                LogTimestampTailScanner.FindLastCsvTimestamp(filePath, template, encoding),
+            _ => null
+        };
         return new LogTimestampResolver(
             template.TimestampFormat,
             localWriteTime,
@@ -224,8 +230,11 @@ public sealed class LogTimestampResolver
         };
     }
 
-    public double ResolveAsc(double relativeSeconds) =>
-        (_ascHeaderBaseSeconds ?? _fallbackBaseSeconds) + relativeSeconds;
+    public long CorrectedAscTimestamps => _ascTimestampNormalizer.CorrectionCount;
+
+    public double ResolveAsc(double seconds, bool timestampsAreRelative = false) =>
+        (_ascHeaderBaseSeconds ?? _fallbackBaseSeconds) +
+        (timestampsAreRelative ? seconds : _ascTimestampNormalizer.Normalize(seconds));
 
     public bool TrySetAscHeader(string line)
     {

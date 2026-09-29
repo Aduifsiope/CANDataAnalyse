@@ -724,6 +724,14 @@ public sealed class OnlineCanSession : IAsyncDisposable
                         channel.KnownDeviceOverflows += batch.KnownDeviceOverflows;
                         var observedAt = batch.ArrivalTime?.LocalTimestamp ??
                             _sessionStartTime.LocalTimestamp;
+                        if (batch.ReportedErrorFrames > 0)
+                        {
+                            AddDiagnosticLocked(new CanSessionDiagnostic(
+                                CanSessionDiagnosticCode.DeviceErrorFrameReported,
+                                $"The adapter reported {batch.ReportedErrorFrames} CAN error frame(s) on channel {channelIndex}.",
+                                observedAt));
+                        }
+
                         if (batch.KnownDeviceDrops > 0)
                         {
                             LatchIncompleteLocked(new CanSessionDiagnostic(
@@ -761,6 +769,14 @@ public sealed class OnlineCanSession : IAsyncDisposable
                     channel.TotalReceivedFrames += batch.Frames.Count;
                     channel.LastReceiveTime = arrivalTime.LocalTimestamp;
                     channel.AddRateSample(arrivalTime.MonotonicTicks, batch.Frames.Count);
+
+                    if (batch.ReportedErrorFrames > 0)
+                    {
+                        AddDiagnosticLocked(new CanSessionDiagnostic(
+                            CanSessionDiagnosticCode.DeviceErrorFrameReported,
+                            $"The adapter reported {batch.ReportedErrorFrames} CAN error frame(s) on channel {channelIndex}.",
+                            arrivalTime.LocalTimestamp));
+                    }
 
                     if (batch.KnownDeviceDrops > 0)
                     {

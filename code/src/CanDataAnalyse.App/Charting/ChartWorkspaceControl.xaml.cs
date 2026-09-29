@@ -349,9 +349,13 @@ public partial class ChartWorkspaceControl : UserControl
         {
             if (updatedItem.IsVisible)
             {
-                RenderCurrentViewport(
-                    preserveYRanges: true,
-                    commitPreservedYAxisRangesWhenXUnchanged: false);
+                if (_controller.Mode != ChartDisplayMode.StackedSignals ||
+                    _adapter?.SetSeriesVisibility(item.Key, true) != true)
+                {
+                    RenderCurrentViewport(
+                        preserveYRanges: true,
+                        commitPreservedYAxisRangesWhenXUnchanged: false);
+                }
             }
             else
             {
