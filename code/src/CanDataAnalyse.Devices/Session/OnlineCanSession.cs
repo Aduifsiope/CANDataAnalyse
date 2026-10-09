@@ -42,6 +42,8 @@ public sealed class OnlineCanSession : IAsyncDisposable
     private readonly SemaphoreSlim _commandGate = new(1, 1);
     private readonly Dictionary<int, ChannelRuntime> _channels;
     private readonly List<CanSessionDiagnostic> _diagnostics = new();
+    private long _integrityAlertVersion;
+    private CanSessionDiagnostic? _latestIntegrityAlert;
     private readonly Task _dispatcherTask;
     private readonly OnlineCanFrameHub _frames;
     private CanDeviceSessionState _deviceState = CanDeviceSessionState.Open;
@@ -50,6 +52,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
     private long _sessionSequence;
     private long _completeSubscriptionOverflows;
     private int _closedNotificationSent;
+    private int _faultedFrameCompletionStarted;
     private readonly TaskCompletionSource<CanOperationResult> _closeCompletion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -89,6 +92,8 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
     public IOnlineCanFrameSource Frames => _frames;
 
+    public long LastAssignedSequence => Interlocked.Read(ref _sessionSequence);
+
     internal event EventHandler<OnlineCanSessionFaultedEventArgs>? Faulted;
 
     internal CancellationToken LifetimeCancellationToken =>
@@ -113,6 +118,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
         {
             await _commandGate.WaitAsync(linkedCancellation.Token).ConfigureAwait(false);
             commandAcquired = true;
+            bool requiresStop;
             lock (_stateGate)
             {
                 if (_deviceState != CanDeviceSessionState.Open)
@@ -126,6 +132,20 @@ public sealed class OnlineCanSession : IAsyncDisposable
                     CanChannelState.Stopping)
                 {
                     return StateFailure();
+                }
+
+                requiresStop = channel.RequiresStopBeforeConfigure;
+            }
+
+            if (requiresStop)
+            {
+                var stopped = await StopChannelCoreAsync(configuration.ChannelIndex, linkedCancellation.Token)
+                    .ConfigureAwait(false);
+                if (!stopped.Succeeded) return stopped;
+                lock (_stateGate)
+                {
+                    if (_deviceState != CanDeviceSessionState.Open)
+                        return CurrentStateFailureLocked();
                 }
             }
 
@@ -247,6 +267,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
             lock (_stateGate)
             {
+                _channels[channelIndex].RequiresStopBeforeConfigure = true;
                 if (_deviceState != CanDeviceSessionState.Open ||
                     _channels[channelIndex].State != CanChannelState.Starting)
                 {
@@ -406,7 +427,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 .ConfigureAwait(false);
             if (!confirmation.Result.Succeeded)
             {
-                HandleChannelFault(request.ChannelIndex, confirmation.Result.Error!);
+                HandleSendFailure(request.ChannelIndex, confirmation.Result.Error!);
                 return new CanSessionSendResult(
                     confirmation.Result,
                     confirmation.SubmissionTime);
@@ -440,7 +461,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
         }
         catch (CanDeviceOperationException exception)
         {
-            HandleChannelFault(request.ChannelIndex, exception.Error);
+            HandleSendFailure(request.ChannelIndex, exception.Error);
             return new CanSessionSendResult(
                 new CanOperationResult(false, exception.Error),
                 null);
@@ -483,7 +504,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 Interlocked.Read(ref _completeSubscriptionOverflows),
                 channels,
                 _lastError,
-                _diagnostics.ToArray());
+                _diagnostics.ToArray(), _integrityAlertVersion, _latestIntegrityAlert);
         }
     }
 
@@ -517,6 +538,26 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 channel.IsTransmitUnlocked = false;
             }
         }
+    }
+
+    public void ReportRecordingFailure(CanSessionDiagnostic diagnostic)
+    {
+        if (diagnostic.Code != CanSessionDiagnosticCode.RecordingFailed)
+            throw new ArgumentException("Expected a recording diagnostic.", nameof(diagnostic));
+        lock (_stateGate) LatchIncompleteLocked(diagnostic);
+    }
+
+    public void ReportRecordingDiagnostic(CanSessionDiagnostic diagnostic)
+    {
+        if (diagnostic.Code == CanSessionDiagnosticCode.RecordingFailed)
+        {
+            ReportRecordingFailure(diagnostic);
+            return;
+        }
+        if (diagnostic.Code is not (CanSessionDiagnosticCode.RecordingBacklog or
+            CanSessionDiagnosticCode.RecordingBacklogRecovered))
+            throw new ArgumentException("Expected a recording diagnostic.", nameof(diagnostic));
+        lock (_stateGate) AddDiagnosticLocked(diagnostic);
     }
 
     public void ReportTimeContinuityLost()
@@ -951,7 +992,9 @@ public sealed class OnlineCanSession : IAsyncDisposable
             adapterBatchSequence,
             batchIndex,
             ++_sessionSequence,
-            coreFrame);
+            coreFrame,
+            timestamp.ZeroRawTimestamp,
+            timestamp.WrapCount);
     }
 
     private HostTimeSample CaptureAndObserveHostTime()
@@ -992,7 +1035,8 @@ public sealed class OnlineCanSession : IAsyncDisposable
         lock (_stateGate)
         {
             var channel = _channels[channelIndex];
-            if (channel.State is CanChannelState.Unconfigured or CanChannelState.Configured)
+            if ((channel.State is CanChannelState.Unconfigured or CanChannelState.Configured) &&
+                !channel.RequiresStopBeforeConfigure)
             {
                 return CanOperationResult.Success();
             }
@@ -1043,6 +1087,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
             channel.ReceiveCancellation?.Dispose();
             channel.ReceiveCancellation = null;
             channel.ReceiveTask = null;
+            if (result.Succeeded) channel.RequiresStopBeforeConfigure = false;
             channel.State = result.Succeeded
                 ? channel.Configuration is null
                     ? CanChannelState.Unconfigured
@@ -1057,6 +1102,22 @@ public sealed class OnlineCanSession : IAsyncDisposable
         return result;
     }
 
+    private void HandleSendFailure(int channelIndex, CanDeviceError error)
+    {
+        if (error.Code == CanDeviceErrorCode.SendFailed)
+        {
+            // A rejected transmit is not evidence that the receive channel has failed.
+            lock (_stateGate)
+            {
+                RecordErrorLocked(error);
+            }
+
+            return;
+        }
+
+        HandleChannelFault(channelIndex, error);
+    }
+
     private void HandleChannelFault(int channelIndex, CanDeviceError error)
     {
         if (error.Code == CanDeviceErrorCode.DeviceDisconnected)
@@ -1065,6 +1126,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
             return;
         }
 
+        CancellationTokenSource? receiveCancellation;
         lock (_stateGate)
         {
             RecordErrorLocked(error);
@@ -1074,7 +1136,10 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 CaptureAndObserveHostTime().LocalTimestamp));
             _channels[channelIndex].State = CanChannelState.Faulted;
             _channels[channelIndex].IsTransmitUnlocked = false;
+            receiveCancellation = _channels[channelIndex].ReceiveCancellation;
         }
+
+        receiveCancellation?.Cancel();
 
         Faulted?.Invoke(this, new OnlineCanSessionFaultedEventArgs(channelIndex, error));
     }
@@ -1120,7 +1185,38 @@ public sealed class OnlineCanSession : IAsyncDisposable
         if (cancelReceivers)
         {
             _receiveLifetimeCancellation.Cancel();
+            CompleteFrameStreamAfterDeviceDisconnect(error);
         }
+    }
+
+    private void CompleteFrameStreamAfterDeviceDisconnect(CanDeviceError error)
+    {
+        if (Interlocked.Exchange(ref _faultedFrameCompletionStarted, 1) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                Task[] receivers;
+                lock (_stateGate)
+                {
+                    receivers = _channels.Values
+                        .Select(channel => channel.ReceiveTask)
+                        .Where(task => task is not null)
+                        .Cast<Task>()
+                        .ToArray();
+                }
+
+                await Task.WhenAll(receivers).ConfigureAwait(false);
+                _ingress.Writer.TryComplete();
+                await _dispatcherTask.ConfigureAwait(false);
+                _frames.Complete(new CanDeviceOperationException(error));
+            }
+            catch (Exception exception)
+            {
+                _ingress.Writer.TryComplete(exception);
+                _frames.Complete(exception);
+            }
+        });
     }
 
     private void OnCompleteSubscriptionOverflow(long count)
@@ -1147,6 +1243,11 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
     private void AddDiagnosticLocked(CanSessionDiagnostic diagnostic)
     {
+        if (diagnostic.RequiresAcknowledgement)
+        {
+            _integrityAlertVersion++;
+            _latestIntegrityAlert = diagnostic;
+        }
         if (_diagnostics.Count == MaximumRetainedDiagnostics)
         {
             _diagnostics.RemoveAt(0);
@@ -1253,6 +1354,9 @@ public sealed class OnlineCanSession : IAsyncDisposable
         public long ApplicationQueueOverflows { get; set; }
 
         public bool IsTransmitUnlocked { get; set; }
+
+        // A logical fault does not reset the adapter's physical running state.
+        public bool RequiresStopBeforeConfigure { get; set; }
 
         public long IngressQueueDepth { get; set; }
 

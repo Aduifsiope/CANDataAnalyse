@@ -11,7 +11,8 @@ public sealed class ChartLogSeriesLoader
         LogParseRequest request,
         IEnumerable<SelectedSignal> selectedSignals,
         IProgress<LogParseProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ILogFrameParser? parser = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(request);
@@ -19,7 +20,7 @@ public sealed class ChartLogSeriesLoader
 
         var selected = selectedSignals.ToArray();
         var decoder = new SelectedSignalFrameDecoder(database, selected);
-        var parseSummary = await LogFrameParserFactory.Create(request.FilePath).ParseAsync(
+        var parseSummary = await (parser ?? LogFrameParserFactory.Create(request.FilePath)).ParseAsync(
             request,
             (frame, _) =>
             {

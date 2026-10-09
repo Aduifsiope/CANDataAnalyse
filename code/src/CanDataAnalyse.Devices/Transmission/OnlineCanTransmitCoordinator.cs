@@ -23,6 +23,7 @@ public enum PeriodicTransmitEndReason
     DeviceDisconnected,
     DriverError,
     AuditPersistenceFailed,
+    SendFailed,
 }
 
 public sealed record SoftwarePeriodicTransmitCapability(
@@ -886,9 +887,11 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
                     return;
                 }
 
-                if (!result.Succeeded && result.Error?.IsRecoverable != true)
+                if (!result.Succeeded)
                 {
-                    Complete(run, PeriodicTransmitEndReason.DriverError);
+                    Complete(run, result.Error?.Code == CanDeviceErrorCode.SendFailed
+                        ? PeriodicTransmitEndReason.SendFailed
+                        : PeriodicTransmitEndReason.DriverError);
                     return;
                 }
 

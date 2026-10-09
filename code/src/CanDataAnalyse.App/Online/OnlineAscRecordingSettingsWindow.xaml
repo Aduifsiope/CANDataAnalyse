@@ -1,0 +1,54 @@
+<Window x:Class="CanDataAnalyse.App.Online.OnlineAscRecordingSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource OnlineConsole.Recording.Settings}"
+        Width="440" Height="310" MinWidth="400" MinHeight="290"
+        SizeToContent="Height" ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner" Background="#F4F7FA">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="116" />
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center"
+                   Text="{DynamicResource OnlineConsole.Recording.MinimumFreeSpace}" />
+        <TextBox x:Name="MinimumFreeBox" Grid.Row="0" Grid.Column="1"
+                 MinHeight="34" VerticalContentAlignment="Center" TextAlignment="Right" />
+
+        <CheckBox x:Name="SizeRotationCheck" Grid.Row="1" Grid.Column="0"
+                  Margin="0,16,8,0" VerticalAlignment="Center"
+                  Content="{DynamicResource OnlineConsole.Recording.RotateBySize}" />
+        <TextBox x:Name="SizeRotationBox" Grid.Row="1" Grid.Column="1"
+                 Margin="0,16,0,0" MinHeight="34" VerticalContentAlignment="Center"
+                 TextAlignment="Right" IsEnabled="{Binding IsChecked, ElementName=SizeRotationCheck}" />
+
+        <CheckBox x:Name="TimeRotationCheck" Grid.Row="2" Grid.Column="0"
+                  Margin="0,16,8,0" VerticalAlignment="Center"
+                  Content="{DynamicResource OnlineConsole.Recording.RotateByTime}" />
+        <TextBox x:Name="TimeRotationBox" Grid.Row="2" Grid.Column="1"
+                 Margin="0,16,0,0" MinHeight="34" VerticalContentAlignment="Center"
+                 TextAlignment="Right" IsEnabled="{Binding IsChecked, ElementName=TimeRotationCheck}" />
+
+        <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Margin="0,14,0,0"
+                   Foreground="#64748B" TextWrapping="Wrap"
+                   Text="{DynamicResource OnlineConsole.Recording.SettingsRange}" />
+
+        <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal"
+                    HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button MinWidth="84" MinHeight="34" Margin="0,0,8,0"
+                    Content="{DynamicResource OnlineConsole.Recording.Cancel}"
+                    IsCancel="True" />
+            <Button MinWidth="84" MinHeight="34" IsDefault="True"
+                    Content="{DynamicResource OnlineConsole.Recording.SaveSettings}"
+                    Click="Save_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

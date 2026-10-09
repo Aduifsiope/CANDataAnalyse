@@ -2,6 +2,7 @@ using System.IO;
 using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Dbc;
+using CanDataAnalyse.Devices.Recording;
 
 namespace CanDataAnalyse.App.Workspace;
 
@@ -23,7 +24,7 @@ public sealed class WorkspaceImportCoordinator
         _replacementPrompt = replacementPrompt;
     }
 
-    public Task<WorkspaceOperationResult> ImportAsync(
+    public async Task<WorkspaceOperationResult> ImportAsync(
         IEnumerable<string> filePaths,
         CancellationToken cancellationToken = default)
     {
@@ -31,16 +32,43 @@ public sealed class WorkspaceImportCoordinator
         var preflight = WorkspaceImportPreflight.Analyze(filePaths);
         if (!preflight.IsAccepted)
         {
-            return Task.FromResult(WorkspaceOperationResult.Failure(
-                string.Join(Environment.NewLine, preflight.Errors)));
+            return WorkspaceOperationResult.Failure(
+                string.Join(Environment.NewLine, preflight.Errors));
         }
 
         var replacements = BuildReplacementItems(preflight);
         if (replacements.Count > 0 &&
             !_replacementPrompt.ConfirmReplacement(replacements))
         {
-            return Task.FromResult(WorkspaceOperationResult.Canceled(
-                T("Import.ReplacementCanceled", "已取消替换。")));
+            return WorkspaceOperationResult.Canceled(
+                T("Import.ReplacementCanceled", "已取消替换。"));
+        }
+
+        IReadOnlyList<string>? recordingPaths = null;
+        OnlineAscV1RecordingSetSummary? recordingSummary = null;
+        if (preflight.LogPath is { } logPath)
+        {
+            try
+            {
+                recordingPaths = OnlineAscRecordingSetLocator.Locate(logPath);
+                if (recordingPaths is not null)
+                    recordingSummary = await Task.Run(
+                        () => OnlineAscV1RecordingSetReader.Verify(recordingPaths,
+                            cancellationToken),
+                        cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return WorkspaceOperationResult.Canceled(
+                    T("Status.Canceled", "已取消。"));
+            }
+            catch (Exception exception) when (exception is IOException or
+                UnauthorizedAccessException or InvalidDataException)
+            {
+                return WorkspaceOperationResult.Failure(F(
+                    "Import.RecordingSetInvalidFormat",
+                    "ASC 记录集校验失败：{0}", exception.Message));
+            }
         }
 
         DbcParseResult? parseResult = null;
@@ -52,7 +80,7 @@ public sealed class WorkspaceImportCoordinator
                 parseResult);
             if (!loadCheck.IsSuccess)
             {
-                return Task.FromResult(loadCheck);
+                return loadCheck;
             }
         }
 
@@ -62,16 +90,17 @@ public sealed class WorkspaceImportCoordinator
             result = _controller.LoadDatabase(preflight.DatabasePath, parseResult);
             if (!result.IsSuccess)
             {
-                return Task.FromResult(result);
+                return result;
             }
         }
 
         if (preflight.LogPath is not null)
         {
-            _controller.SetLog(preflight.LogPath, null, null);
+            _controller.SetLog(recordingPaths?[0] ?? preflight.LogPath,
+                null, null, recordingSummary);
         }
 
-        return Task.FromResult(result);
+        return result;
     }
 
     private List<string> BuildReplacementItems(WorkspaceImportPreflightResult preflight)

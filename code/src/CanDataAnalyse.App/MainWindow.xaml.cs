@@ -20,6 +20,7 @@ using CanDataAnalyse.Core.CsvTemplates;
 using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
+using CanDataAnalyse.Core.SignalDecoding;
 using CanDataAnalyse.Devices.Session;
 using Microsoft.Win32;
 
@@ -63,6 +64,19 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private readonly Size _configuredMinimumWindowSize;
     private bool _isConstrainingToWorkArea;
     private readonly DispatcherTimer? _onlineCanStatusTimer;
+    private readonly DispatcherTimer _onlineChartTimer;
+    private OnlineCanDisplayPump? _onlineChartPump;
+    private TimeSpan _onlineHistoryDuration = TimeSpan.FromMinutes(30);
+    private OnlineCanSession? _onlineChartSession;
+    private OnlineDisplaySource? _onlineChartSource;
+    private IReadOnlyList<ChartSeriesSource> _offlineChartSources = Array.Empty<ChartSeriesSource>();
+    private readonly HashSet<ChartSeriesKey> _onlinePlottedKeys = new();
+    private long _onlineChartRevision = -1;
+    private long _onlineChartLastEvictedCount;
+    private long _onlineChartLastStatusTick;
+    private bool _onlineChartMode;
+    private bool _onlineFollowLatest = true;
+    private bool _onlineWasMinimized;
 
     public MainWindow()
     {
@@ -83,6 +97,10 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             _templateLibrary);
         _csvTemplateMatchService.MatchChanged += (_, result) =>
             Dispatcher.Invoke(() => RefreshCsvMatchStatus(result));
+        _onlineChartTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(50), DispatcherPriority.Background,
+            (_, _) => OnlineChartTimer_Tick(), Dispatcher);
+        _onlineChartTimer.Start();
 
         SignalSortModeComboBox.SelectedIndex = 0;
         SignalTree.ItemsSource = _controller.VisibleMessages;
@@ -100,6 +118,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             _followTimer?.Stop();
             _followController?.Stop();
             _onlineCanStatusTimer?.Stop();
+            _onlineChartTimer.Stop();
+            _onlineChartPump?.Model.EndDisplayTimeline();
+            _onlineChartPump = null;
             if (Application.Current is App { OnlineCanIfInitialized: { } onlineCan })
             {
                 onlineCan.StateChanged -= OnlineCan_StateChanged;
@@ -130,6 +151,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 Dispatcher);
             _onlineCanStatusTimer.Start();
             RefreshOnlineCanStatus();
+            SyncOnlineChartSource();
         }
     }
 
@@ -164,17 +186,246 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     {
         if (!Dispatcher.CheckAccess())
         {
-            Dispatcher.BeginInvoke(RefreshOnlineCanStatus);
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                RefreshOnlineCanStatus();
+                SyncOnlineChartSource();
+            });
             return;
         }
 
         RefreshOnlineCanStatus();
+        SyncOnlineChartSource();
+    }
+
+    private async void OnlineChart_Click(object sender, RoutedEventArgs e)
+    {
+        if (_onlineChartMode)
+        {
+            _onlineChartPump?.Model.EndDisplayTimeline();
+            _onlineChartMode = false;
+            _onlineFollowLatest = true;
+            _onlinePlottedKeys.Clear();
+            ChartWorkspace.SetSources(_offlineChartSources);
+            OnlineChartButton.Content = T("Online.Chart.Start", "在线曲线");
+            ResumeOnlineChartButton.Visibility = Visibility.Collapsed;
+            OnlineChartStatusText.Text = string.Empty;
+            return;
+        }
+
+        if (_isFollowing || _controller.Database is null ||
+            _controller.SelectedSignals.Count == 0)
+        {
+            ShowBlockingError(T("Online.Chart.Start", "在线曲线"),
+                T("Online.Chart.RequireSelection", "请先停止文件跟随并加载 DBC、选择信号。"));
+            return;
+        }
+        SyncOnlineChartSource();
+        if (_onlineChartPump is null || _onlineChartSource is null)
+        {
+            ShowBlockingError(T("Online.Chart.Start", "在线曲线"),
+                T("Online.Chart.RequireChannel", "请先在在线设备中启动并选择一个 CAN 通道。"));
+            return;
+        }
+
+        _onlineChartMode = true;
+        _onlineChartPump.Model.BeginDisplayTimeline();
+        ChartWorkspace.SetOnlineTimeAnchor(null);
+        _onlineFollowLatest = true;
+        OnlineChartButton.Content = T("Online.Chart.Stop", "返回离线");
+        try
+        {
+            await UpdateOnlineChartSelectionAsync();
+        }
+        catch (Exception exception)
+        {
+            _onlineChartPump?.Model.EndDisplayTimeline();
+            _onlineChartMode = false;
+            OnlineChartButton.Content = T("Online.Chart.Start", "在线曲线");
+            ShowBlockingError(T("Online.Chart.Start", "在线曲线"), exception.Message);
+        }
+    }
+
+    internal OnlineHistorySettingsWindow CreateMainSettings() => new(
+        OnlineHistorySetting.ChartDuration, (int)_onlineHistoryDuration.TotalMinutes);
+
+    private void MainSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = CreateMainSettings();
+        dialog.Owner = this;
+        if (dialog.ShowDialog() == true) ApplyChartHistoryDuration(dialog.Value);
+    }
+
+    internal void ApplyChartHistoryDuration(int minutes)
+    {
+        if (minutes is < 1 or > 240) throw new ArgumentOutOfRangeException(nameof(minutes));
+        _onlineHistoryDuration = TimeSpan.FromMinutes(minutes);
+        (Application.Current as App)?.OnlineCanIfInitialized?.DisplayPump.Model.SetHistoryDuration(_onlineHistoryDuration);
+    }
+
+    private void ResumeOnlineChart_Click(object sender, RoutedEventArgs e)
+    {
+        ChartWorkspace.ResumeOnlineFollowLatest();
+        _onlineFollowLatest = true;
+        ResumeOnlineChartButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void SyncOnlineChartSource()
+    {
+        if (Application.Current is not App { OnlineCanIfInitialized: { } onlineCan }) return;
+        var session = onlineCan.ActiveSession;
+        if (!ReferenceEquals(session, _onlineChartSession))
+        {
+            _onlineChartSession = session;
+            _onlineChartPump = session is null ? null : onlineCan.DisplayPump;
+            _onlineChartPump?.Model.SetHistoryDuration(_onlineHistoryDuration);
+            if (_onlineChartMode) _onlineChartPump?.Model.BeginDisplayTimeline();
+        }
+
+        var source = onlineCan.DisplaySource;
+        if (source is not null && (session is null ||
+            session.GetSnapshot() is not { DeviceState: CanDeviceSessionState.Open } snapshot ||
+            !snapshot.Channels.Any(channel =>
+                channel.ChannelIndex == source.ChannelIndex &&
+                channel.State == CanChannelState.Running)))
+        {
+            source = null;
+        }
+        if (_onlineChartSource == source) return;
+        _onlineChartSource = source;
+        _onlineChartPump?.SetSource(source);
+        _onlineChartRevision = -1;
+        _onlinePlottedKeys.Clear();
+        if (_onlineChartPump is not null && _controller.Database is { } database)
+            _ = UpdateOnlineChartSelectionAsync(database);
+        if (_onlineChartMode) RebuildOnlineChart();
+    }
+
+    private Task UpdateOnlineChartSelectionAsync() =>
+        _controller.Database is { } database
+            ? UpdateOnlineChartSelectionAsync(database)
+            : Task.CompletedTask;
+
+    private async Task UpdateOnlineChartSelectionAsync(CanDatabase database)
+    {
+        var pump = _onlineChartPump;
+        if (pump is null) return;
+        try
+        {
+            await pump.Model.SetSelectionAsync(
+                database, _controller.SelectedSignals.ToArray());
+            if (_onlineChartMode && ReferenceEquals(pump, _onlineChartPump))
+                _ = Dispatcher.BeginInvoke(RebuildOnlineChart);
+        }
+        catch (Exception exception)
+        {
+            if (_onlineChartMode)
+                _ = Dispatcher.BeginInvoke(() => OnlineChartStatusText.Text = exception.Message);
+        }
+    }
+
+    private void OnlineChartTimer_Tick()
+    {
+        if (!_onlineChartMode || _onlineChartPump is null) return;
+        if (WindowState == WindowState.Minimized) return;
+        var update = _onlineChartPump.Model.Drain(_onlineChartRevision, 20_000);
+        ChartWorkspace.SetOnlineTimeAnchor(update.TimeAnchor);
+        if (update.Rebuild || update.Samples.Any(sample =>
+                !_onlinePlottedKeys.Contains(ChartSeriesKey.From(sample.Signal))))
+        {
+            RebuildOnlineChart();
+            return;
+        }
+        _onlineChartRevision = update.Revision;
+        var evicted = update.EvictedSampleCount != _onlineChartLastEvictedCount;
+        if (update.Samples.Count > 0 || evicted)
+        {
+            ChartWorkspace.AppendOnlineSamples(
+                update.Samples, update.FirstRetainedSequence, _onlineFollowLatest);
+            _onlineChartLastEvictedCount = update.EvictedSampleCount;
+        }
+        var now = Environment.TickCount64;
+        if (now - _onlineChartLastStatusTick < 500) return;
+        _onlineChartLastStatusTick = now;
+        var recording = (Application.Current as App)?.OnlineCanIfInitialized?.RecordingSnapshot;
+        var recordingStatus = recording is { IsComplete: false }
+            ? T("Online.Chart.RecordingIncomplete", "录制不完整")
+            : recording is { IsRecording: true }
+                ? T("Online.Chart.Recording", "录制中")
+                : T("Online.Chart.NotRecording", "未录制；淘汰数据无法找回");
+        var onlineWorkspace = (Application.Current as App)?.OnlineCanIfInitialized;
+        var dataStatus = onlineWorkspace?.FirstRejectedDisplaySequence is { } firstRejected &&
+                         onlineWorkspace.LastRejectedDisplaySequence is { } lastRejected
+            ? string.Format(CultureInfo.CurrentCulture,
+                T("Online.Chart.MissingRange", "在线曲线缺帧：会话序号 {0:N0}–{1:N0}"),
+                firstRejected, lastRejected)
+            : update.IsIncomplete || _onlineChartPump.Failure is not null
+            ? T("Online.Chart.Incomplete", "在线曲线数据不完整，请检查接收队列。")
+            : update.TimeAnchor is null
+                ? T("Online.Chart.WaitingTimestamp", "在线曲线：等待第一帧有效设备时间")
+            : update.LatestTimeSeconds is null
+                ? T("Online.Chart.Waiting", "在线曲线：等待所选信号数据")
+                : string.Format(CultureInfo.CurrentCulture,
+                    T("Online.Chart.Range", "在线曲线：最早 {0}，最新 {1}"),
+                    update.TimeAnchor.FormatTimestamp(update.EarliestTimeSeconds ?? update.LatestTimeSeconds.Value),
+                    update.TimeAnchor.FormatTimestamp(update.LatestTimeSeconds.Value));
+        OnlineChartStatusText.Text = string.Format(CultureInfo.CurrentCulture,
+            T("Online.Chart.Stats", "{0}  帧缓存 {1:N0}，点缓存 {2:N0}，待绘 {3:N0}  {4}"),
+            dataStatus, update.RetainedFrameCount, update.RetainedSampleCount,
+            update.PendingSampleCount, recordingStatus);
+    }
+
+    private void ClearOfflineChartSources()
+    {
+        _offlineChartSources = Array.Empty<ChartSeriesSource>();
+        if (!_onlineChartMode)
+            ChartWorkspace.SetSources(_offlineChartSources);
+    }
+
+    private void RebuildOnlineChart()
+    {
+        if (!_onlineChartMode || _onlineChartPump is null) return;
+        var snapshot = GetOnlineChartSnapshot();
+        _onlinePlottedKeys.Clear();
+        foreach (var source in snapshot.Sources) _onlinePlottedKeys.Add(source.Key);
+        ChartWorkspace.StartOnlineSources(
+            snapshot.Sources, snapshot.Samples, GetOnlineChartSnapshot,
+            _onlineFollowLatest);
+    }
+
+    private (IReadOnlyList<ChartSeriesSource> Sources,
+        IReadOnlyList<OnlineSignalSample> Samples) GetOnlineChartSnapshot()
+    {
+        var update = _onlineChartPump?.Model.Drain(-1, int.MaxValue);
+        if (update is null)
+            return (Array.Empty<ChartSeriesSource>(), Array.Empty<OnlineSignalSample>());
+        ChartWorkspace.SetOnlineTimeAnchor(update.TimeAnchor);
+        _onlineChartRevision = update.Revision;
+        _onlineChartLastEvictedCount = update.EvictedSampleCount;
+        var database = _controller.Database;
+        var representativeSamples = new Dictionary<ChartSeriesKey, OnlineSignalSample>();
+        foreach (var sample in update.Samples)
+            representativeSamples[ChartSeriesKey.From(sample.Signal)] = sample;
+        var sources = representativeSamples.Values
+            .Select(sample =>
+            {
+                var selected = sample.Signal;
+                var signal = database?.Messages.FirstOrDefault(message =>
+                    message.Id == selected.MessageId && message.Format == selected.MessageFormat)?
+                    .Signals.FirstOrDefault(item => item.Name == selected.SignalName);
+                return new ChartSeriesSource(new SignalTimeSeries(
+                    selected,
+                    new[] { sample.TimeSeconds },
+                    new[] { sample.Value },
+                    new[] { sample.RawValue }), signal?.ValueDescriptions);
+            }).ToArray();
+        return (sources, update.Samples);
     }
 
     private void RefreshOnlineCanStatus()
     {
-        if (Application.Current is not App { OnlineCanIfInitialized: { } onlineCan } ||
-            onlineCan.ActiveSession is not { } session)
+        var onlineCan = (Application.Current as App)?.OnlineCanIfInitialized;
+        if (onlineCan?.ActiveSession is not { } session)
         {
             OnlineCanHealthText.Text = T(
                 "Online.Health.Disconnected",
@@ -184,6 +435,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 Color.FromRgb(226, 232, 240),
                 Color.FromRgb(203, 213, 225),
                 Color.FromRgb(51, 65, 85));
+            ApplyOnlineIntegrityAlert(onlineCan);
             return;
         }
 
@@ -219,6 +471,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 Color.FromRgb(254, 226, 226),
                 Color.FromRgb(239, 68, 68),
                 Color.FromRgb(153, 27, 27));
+            ApplyOnlineIntegrityAlert(onlineCan);
             return;
         }
 
@@ -233,6 +486,18 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             Color.FromRgb(220, 252, 231),
             Color.FromRgb(34, 197, 94),
             Color.FromRgb(22, 101, 52));
+        ApplyOnlineIntegrityAlert(onlineCan);
+    }
+
+    private void ApplyOnlineIntegrityAlert(OnlineCanWorkspaceService? workspace)
+    {
+        if (workspace?.IntegrityAlert is not { Diagnostic: not null } alert) return;
+        var pending = alert.RequiresAcknowledgement;
+        ApplyOnlineCanBadge(T(pending ? "OnlineConsole.Integrity.Unacknowledged" : "OnlineConsole.Integrity.Acknowledged",
+            pending ? "完整性告警：待确认" : "完整性告警：已确认"),
+            pending ? Color.FromRgb(254, 226, 226) : Color.FromRgb(254, 243, 199),
+            pending ? Color.FromRgb(239, 68, 68) : Color.FromRgb(245, 158, 11),
+            pending ? Color.FromRgb(153, 27, 27) : Color.FromRgb(146, 64, 14));
     }
 
     private void ApplyOnlineCanBadge(
@@ -252,6 +517,16 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void MainWindow_StateChanged(object? sender, EventArgs e)
     {
+        if (WindowState == WindowState.Minimized)
+        {
+            _onlineWasMinimized = true;
+            return;
+        }
+        if (_onlineWasMinimized)
+        {
+            _onlineWasMinimized = false;
+            if (_onlineChartMode) _ = Dispatcher.BeginInvoke(RebuildOnlineChart);
+        }
         if (WindowState == WindowState.Maximized)
         {
             MaxWidth = double.PositiveInfinity;
@@ -379,7 +654,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 Path.GetExtension(_controller.LogPath)
                     .Equals(".csv", StringComparison.OrdinalIgnoreCase))
             {
-                ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+                ClearOfflineChartSources();
                 StartCsvTemplateDiscovery();
             }
 
@@ -431,14 +706,15 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
             if (result.ParseSummary.Status == LogParseStatus.Canceled)
             {
-                ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+                ClearOfflineChartSources();
                 DiagnosticSummaryText.Text = T("Status.Canceled", "已取消。");
                 GenerationProgressBar.Value = 0;
                 return;
             }
 
             ProgressDetailText.Text = T("Status.Generating", "生成曲线");
-            ChartWorkspace.SetSources(result.Sources);
+            _offlineChartSources = result.Sources;
+            if (!_onlineChartMode) ChartWorkspace.SetSources(result.Sources);
             GenerationProgressBar.Value = 100;
             ProgressDetailText.Text =
                 F(
@@ -457,7 +733,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
             NotSupportedException)
         {
             _controller.ClearGeneratedResult();
-            ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+            ClearOfflineChartSources();
             GenerationProgressBar.Value = 0;
             DiagnosticSummaryText.Text =
                 T("Status.GenerationFailed", "曲线生成失败。");
@@ -907,6 +1183,12 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void ChartWorkspace_UserViewportChanged(object? sender, EventArgs e)
     {
+        if (_onlineChartMode)
+        {
+            _onlineFollowLatest = false;
+            ResumeOnlineChartButton.Visibility = Visibility.Visible;
+            return;
+        }
         if (!_isFollowing || !_isFollowLatestActive)
         {
             return;
@@ -1259,6 +1541,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         }
 
         _controller.NotifySignalSelectionChanged();
+        if (_onlineChartPump is not null && _controller.Database is { } database)
+            _ = UpdateOnlineChartSelectionAsync(database);
         if (_controller.ShowOnlySelectedSignals)
         {
             RefreshSignalTree();
@@ -1329,6 +1613,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
 
     private void RefreshLocalizedText()
     {
+        OnlineChartButton.Content = _onlineChartMode
+            ? T("Online.Chart.Stop", "返回离线")
+            : T("Online.Chart.Start", "在线曲线");
         if (_followSettingsPopup is not null)
         {
             _followSettingsPopup.IsOpen = false;
@@ -1441,7 +1728,7 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         _csvTemplateDiscoveryRunId++;
         _csvTemplateDiscoveryService.Cancel();
         _controller.ApplyManualCsvTemplate(template, templatePath);
-        ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+        ClearOfflineChartSources();
         RefreshFileStatus();
         StartCsvTemplateValidation();
     }
@@ -1500,7 +1787,9 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 "{0} 个报文 · {1} 个信号",
                 _controller.Messages.Count,
                 _controller.Messages.Sum(message => message.Signals.Count));
-        ChartWorkspace.SetSources(Array.Empty<ChartSeriesSource>());
+        ClearOfflineChartSources();
+        if (_onlineChartPump is not null && _controller.Database is { } database)
+            _ = UpdateOnlineChartSelectionAsync(database);
         GenerationProgressBar.Value = 0;
         ProgressDetailText.Text = T(
             "Main.Progress.Initial",
@@ -1511,6 +1800,18 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
                 "Import.CompletedWithWarningsFormat",
                 "文件导入完成，DBC 包含 {0} 个警告。",
                 result.WarningCount);
+        if (_controller.RecordingSetSummary is { } recording)
+        {
+            DiagnosticSummaryText.Text += " " + F(
+                "Import.RecordingSetVerifiedFormat",
+                "已核验 {0} 卷、{1:N0} 帧；{2:N0} 帧无设备时间，不参与曲线。",
+                recording.VolumeCount, recording.FrameCount,
+                recording.FramesWithoutDeviceTime);
+            if (recording.TimedSegmentCount > 1)
+                DiagnosticSummaryText.Text += " " + T(
+                    "Import.RecordingSetMultipleTimelines",
+                    "记录包含多个不可比较的时间域或纪元，暂不能在同一图表生成曲线。");
+        }
         RefreshFileStatus();
         StartCsvTemplateResolution();
     }

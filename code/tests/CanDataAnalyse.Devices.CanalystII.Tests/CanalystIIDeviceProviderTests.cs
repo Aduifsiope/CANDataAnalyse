@@ -10,6 +10,106 @@ namespace CanDataAnalyse.Devices.CanalystII.Tests;
 
 public sealed class CanalystIIDeviceProviderTests
 {
+    [TestCase(0)]
+    [TestCase(1)]
+    public async Task DriverFailureCanBeRecoveredByReconfiguringTheFaultedChannel(int channelIndex)
+    {
+        var native = new FakeCanalystNativeApi();
+        native.Devices.Add(CreateBoard());
+        var clock = new SequenceClock();
+        var provider = new CanalystIIDeviceProvider(native, clock);
+        await using var manager = new CanDeviceSessionManager([provider], clock);
+        var opened = await manager.OpenAsync((await manager.EnumerateAsync(CancellationToken.None)).Single());
+        Assert.That(opened.Succeeded, Is.True);
+        var session = opened.Session!;
+        var configuration = new CanChannelConfiguration(channelIndex, CanProtocolType.ClassicCan,
+            500_000, null, CanChannelMode.Normal);
+        Assert.That((await session.ConfigureChannelAsync(configuration)).Succeeded, Is.True);
+        Assert.That((await session.StartChannelAsync(channelIndex)).Succeeded, Is.True);
+        var otherChannel = 1 - channelIndex;
+        Assert.That((await session.ConfigureChannelAsync(configuration with { ChannelIndex = otherChannel })).Succeeded, Is.True);
+        Assert.That((await session.StartChannelAsync(otherChannel)).Succeeded, Is.True);
+        var request = new CanSendRequest(channelIndex,
+            CanDeviceFrame.CreateClassicDataFrame(0x123, CanFrameFormat.Standard, new byte[] { 1 }));
+        Assert.That((await session.SendAsync(request)).Succeeded, Is.True);
+        native.TransmitException = new CanDeviceOperationException(new CanDeviceError(
+            CanDeviceErrorCode.InternalError, "FAKE_DRIVER_FAULT", "Driver fault.", false));
+        Assert.That((await session.SendAsync(request)).Error?.Code, Is.EqualTo(CanDeviceErrorCode.InternalError));
+        Assert.That(session.GetSnapshot().Channels[channelIndex].State, Is.EqualTo(CanChannelState.Faulted));
+        Assert.That((await session.SendAsync(request)).Succeeded, Is.False);
+        Assert.That(native.Transmissions, Has.Count.EqualTo(2), "A faulted channel must reject subsequent sends before the SDK.");
+        var recovered = await session.ConfigureChannelAsync(configuration);
+        Assert.That(recovered.Succeeded, Is.True, recovered.Error?.DiagnosticMessage);
+        Assert.That(native.ResetChannels, Is.EqualTo(new[] { channelIndex }), "Recovery must reset only the affected physical channel.");
+        Assert.That(session.GetSnapshot().Channels[otherChannel].State, Is.EqualTo(CanChannelState.Running));
+        Assert.That(session.GetSnapshot().Channels[channelIndex].IsTransmitUnlocked, Is.False);
+        Assert.That((await session.SendAsync(request)).Succeeded, Is.False, "Configuration alone must not resume sending.");
+        Assert.That((await session.StartChannelAsync(channelIndex)).Succeeded, Is.True);
+        native.TransmitException = null;
+        Assert.That((await session.SendAsync(request)).Succeeded, Is.True);
+    }
+
+    [Test]
+    public async Task FailedRecoveryResetBlocksReinitializationAndCanBeRetried()
+    {
+        var native = new FakeCanalystNativeApi();
+        native.Devices.Add(CreateBoard());
+        var clock = new SequenceClock();
+        var provider = new CanalystIIDeviceProvider(native, clock);
+        await using var manager = new CanDeviceSessionManager([provider], clock);
+        var session = (await manager.OpenAsync((await manager.EnumerateAsync(CancellationToken.None)).Single())).Session!;
+        var configuration = new CanChannelConfiguration(0, CanProtocolType.ClassicCan,
+            500_000, null, CanChannelMode.Normal);
+        Assert.That((await session.ConfigureChannelAsync(configuration)).Succeeded, Is.True);
+        Assert.That((await session.StartChannelAsync(0)).Succeeded, Is.True);
+        native.TransmitException = new InvalidOperationException("Driver failure.");
+        var request = new CanSendRequest(0,
+            CanDeviceFrame.CreateClassicDataFrame(0x123, CanFrameFormat.Standard, new byte[] { 1 }));
+        Assert.That((await session.SendAsync(request)).Succeeded, Is.False);
+        native.ResetResult = 0;
+        var recovery = await session.ConfigureChannelAsync(configuration);
+        Assert.That(recovery.Succeeded, Is.False);
+        Assert.That(recovery.Error?.AdapterErrorCode, Does.Contain("RESET"));
+        Assert.That(session.GetSnapshot().Channels[0].State, Is.EqualTo(CanChannelState.Faulted));
+        Assert.That(native.Initializations, Has.Count.EqualTo(1), "Do not initialize after a failed physical reset.");
+        Assert.That((await session.StartChannelAsync(0)).Succeeded, Is.False);
+        native.ResetResult = 1;
+        Assert.That((await session.ConfigureChannelAsync(configuration)).Succeeded, Is.True);
+        Assert.That(native.ResetChannels, Is.EqualTo(new[] { 0, 0 }), "A failed reset must remain retryable after the old receive task is disposed.");
+        Assert.That((await session.StartChannelAsync(0)).Succeeded, Is.True);
+    }
+
+    [TestCase(0, false)]
+    [TestCase(1, false)]
+    [TestCase(0, true)]
+    public async Task OrdinaryTransmitFailureDoesNotResetOrStopRunningChannel(int channelIndex, bool throwSendFailure)
+    {
+        var native = new FakeCanalystNativeApi();
+        native.Devices.Add(CreateBoard());
+        var clock = new SequenceClock();
+        var provider = new CanalystIIDeviceProvider(native, clock);
+        await using var manager = new CanDeviceSessionManager([provider], clock);
+        var session = (await manager.OpenAsync((await manager.EnumerateAsync(CancellationToken.None)).Single())).Session!;
+        Assert.That((await session.ConfigureChannelAsync(new CanChannelConfiguration(channelIndex,
+            CanProtocolType.ClassicCan, 500_000, null, CanChannelMode.Normal))).Succeeded, Is.True);
+        Assert.That((await session.StartChannelAsync(channelIndex)).Succeeded, Is.True);
+        var request = new CanSendRequest(channelIndex,
+            CanDeviceFrame.CreateClassicDataFrame(0x123, CanFrameFormat.Standard, new byte[] { 1 }));
+        native.TransmitResult = 0;
+        if (throwSendFailure)
+            native.TransmitException = new CanDeviceOperationException(new CanDeviceError(
+                CanDeviceErrorCode.SendFailed, "FAKE_NO_ACK", "No frame transmitted.", false));
+        for (var attempt = 0; attempt < 3; attempt++)
+            Assert.That((await session.SendAsync(request)).Error?.Code, Is.EqualTo(CanDeviceErrorCode.SendFailed));
+        Assert.That(session.GetSnapshot().Channels[channelIndex].State, Is.EqualTo(CanChannelState.Running));
+        Assert.That(native.Transmissions, Has.Count.EqualTo(3));
+        Assert.That(native.ResetChannels, Is.Empty);
+        Assert.That(native.StartedChannels, Is.EqualTo(new[] { channelIndex }));
+        native.TransmitResult = null;
+        native.TransmitException = null;
+        Assert.That((await session.SendAsync(request)).Succeeded, Is.True);
+    }
+
     [Test]
     public async Task EnumeratesCanalystIIWithClassicDualChannelCapabilities()
     {

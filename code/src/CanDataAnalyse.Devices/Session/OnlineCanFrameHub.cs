@@ -6,6 +6,7 @@ public enum OnlineFrameDeliveryClass
 {
     Complete,
     Display,
+    DiagnosticDisplay,
 }
 
 public interface IOnlineCanFrameSource
@@ -20,6 +21,10 @@ public sealed class OnlineCanFrameSubscription : IDisposable
 {
     private readonly Action<OnlineCanFrameSubscription> _dispose;
     private int _disposed;
+    private long _lastEnqueuedSequence;
+    private long _rejectedCount;
+    private long _firstRejectedSequence;
+    private long _lastRejectedSequence;
 
     internal OnlineCanFrameSubscription(
         string consumerName,
@@ -39,9 +44,28 @@ public sealed class OnlineCanFrameSubscription : IDisposable
 
     public ChannelReader<OnlineCanFrame> Reader => Channel.Reader;
 
+    public long LastEnqueuedSequence => Interlocked.Read(ref _lastEnqueuedSequence);
+
+    public long RejectedCount => Interlocked.Read(ref _rejectedCount);
+
+    public long? FirstRejectedSequence => Interlocked.Read(ref _rejectedCount) == 0
+        ? null : Interlocked.Read(ref _firstRejectedSequence);
+
+    public long? LastRejectedSequence => Interlocked.Read(ref _rejectedCount) == 0
+        ? null : Interlocked.Read(ref _lastRejectedSequence);
+
     internal Channel<OnlineCanFrame> Channel { get; }
 
     internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
+    internal void RecordEnqueued(long sequence) => Interlocked.Exchange(ref _lastEnqueuedSequence, sequence);
+
+    internal void RecordRejected(long sequence)
+    {
+        if (Interlocked.Increment(ref _rejectedCount) == 1)
+            Interlocked.Exchange(ref _firstRejectedSequence, sequence);
+        Interlocked.Exchange(ref _lastRejectedSequence, sequence);
+    }
 
     public void Dispose()
     {
@@ -118,11 +142,16 @@ public sealed class OnlineCanFrameHub : IOnlineCanFrameSource, IDisposable
 
         foreach (var subscription in subscriptions)
         {
-            if (!subscription.Channel.Writer.TryWrite(frame) &&
-                subscription.DeliveryClass == OnlineFrameDeliveryClass.Complete &&
-                !subscription.IsDisposed)
+            if (subscription.Channel.Writer.TryWrite(frame))
             {
-                _completeOverflow(1);
+                subscription.RecordEnqueued(frame.SessionSequence);
+            }
+            else if (subscription.DeliveryClass != OnlineFrameDeliveryClass.Display &&
+                     !subscription.IsDisposed)
+            {
+                subscription.RecordRejected(frame.SessionSequence);
+                if (subscription.DeliveryClass == OnlineFrameDeliveryClass.Complete)
+                    _completeOverflow(1);
             }
         }
     }

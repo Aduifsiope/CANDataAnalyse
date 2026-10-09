@@ -51,8 +51,12 @@ public sealed class DeviceTimestampDomainTrackerTests
         Assert.Multiple(() =>
         {
             Assert.That(first.RelativeTimeSeconds, Is.Zero);
+            Assert.That(first.ZeroRawTimestamp, Is.EqualTo(uint.MaxValue - 1UL));
+            Assert.That(first.WrapCount, Is.Zero);
             Assert.That(afterWrap.RelativeTimeSeconds, Is.EqualTo(0.0003).Within(1e-12));
             Assert.That(afterWrap.Epoch, Is.Zero);
+            Assert.That(afterWrap.ZeroRawTimestamp, Is.EqualTo(uint.MaxValue - 1UL));
+            Assert.That(afterWrap.WrapCount, Is.EqualTo(1));
             Assert.That(tracker.GetSnapshots().Single().ZeroRawTimestamp,
                 Is.EqualTo(uint.MaxValue - 1UL));
             Assert.That(tracker.GetSnapshots().Single().WrapCount, Is.EqualTo(1));
@@ -117,6 +121,8 @@ public sealed class DeviceTimestampDomainTrackerTests
         {
             Assert.That(newEpoch.Epoch, Is.EqualTo(1));
             Assert.That(newEpoch.RelativeTimeSeconds, Is.Zero);
+            Assert.That(newEpoch.ZeroRawTimestamp, Is.Zero);
+            Assert.That(newEpoch.WrapCount, Is.Zero);
             Assert.That(domain.ZeroRawTimestamp, Is.Zero);
             Assert.That(domain.WrapCount, Is.Zero);
             Assert.That(domain.Continuity,

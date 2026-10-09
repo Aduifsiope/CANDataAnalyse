@@ -1,0 +1,51 @@
+<Window x:Class="CanDataAnalyse.App.Online.OnlineHistorySettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:online="clr-namespace:CanDataAnalyse.App.Online"
+        Width="540" MinWidth="460" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="#F4F7FA" Closing="Window_Closing">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/CanDataAnalyse.App;component/Resources/IconButtons.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="110" />
+        </Grid.ColumnDefinitions>
+        <TabControl Grid.ColumnSpan="2">
+            <TabItem Header="{DynamicResource Online.Settings.Display}">
+                <Grid Margin="12,16">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SettingLabel" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+                    <TextBox x:Name="ValueBox" Grid.Column="1" MinHeight="34" TextAlignment="Right" VerticalContentAlignment="Center" />
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="Can1Tab" Header="CAN1" Visibility="Collapsed">
+                <online:OnlineChannelSettingsPanel x:Name="Can1Panel" Margin="12,16"/>
+            </TabItem>
+            <TabItem x:Name="Can2Tab" Header="CAN2" Visibility="Collapsed">
+                <online:OnlineChannelSettingsPanel x:Name="Can2Panel" Margin="12,16"/>
+            </TabItem>
+            <TabItem x:Name="RecordingTab" Header="{DynamicResource OnlineConsole.Recording.Settings}" Visibility="Collapsed">
+                <online:OnlineRecordingSettingsPanel x:Name="RecordingPanel" Margin="12,16"/>
+            </TabItem>
+        </TabControl>
+        <TextBlock x:Name="ErrorText" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0"
+                   Foreground="#B91C1C" TextWrapping="Wrap" Visibility="Collapsed" />
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button x:Name="CancelSettingsButton" MinWidth="84" MinHeight="34" Margin="0,0,8,0" IsCancel="True"
+                    Content="{DynamicResource OnlineConsole.Recording.Cancel}" />
+            <Button x:Name="SaveSettingsButton" MinWidth="84" MinHeight="34" IsDefault="True" Click="Save_Click"
+                    Content="{DynamicResource OnlineConsole.Recording.SaveSettings}" />
+        </StackPanel>
+    </Grid>
+</Window>

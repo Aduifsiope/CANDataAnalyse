@@ -6,6 +6,7 @@ using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.SignalDecoding;
 using CanDataAnalyse.App.Localization;
+using CanDataAnalyse.Devices.Recording;
 
 namespace CanDataAnalyse.App.Workspace;
 
@@ -36,6 +37,8 @@ public sealed class MainWorkspaceController
     public CanDatabase? Database { get; private set; }
 
     public string? LogPath { get; private set; }
+
+    public OnlineAscV1RecordingSetSummary? RecordingSetSummary { get; private set; }
 
     public string? CsvTemplatePath { get; private set; }
 
@@ -243,10 +246,12 @@ public sealed class MainWorkspaceController
     public void SetLog(
         string filePath,
         CsvTemplate? csvTemplate,
-        string? csvTemplatePath)
+        string? csvTemplatePath,
+        OnlineAscV1RecordingSetSummary? recordingSetSummary = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         LogPath = filePath;
+        RecordingSetSummary = recordingSetSummary;
         CsvTemplate = csvTemplate;
         CsvTemplatePath = csvTemplatePath;
         AdvanceWorkspaceRevision();

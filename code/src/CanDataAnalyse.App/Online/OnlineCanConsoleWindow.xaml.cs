@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -8,12 +9,14 @@ using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using CanDataAnalyse.App.Windowing;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Recording;
 using CanDataAnalyse.Devices.Session;
 using CanDataAnalyse.Devices.Transmission;
 
@@ -23,12 +26,15 @@ public partial class OnlineCanConsoleWindow : Window
 {
     private const long StateRefreshIntervalMilliseconds = 250;
     private readonly OnlineCanWorkspaceService _workspace;
+    private readonly OnlineAscRecordingPreferenceStore _recordingPreferenceStore = new();
+    private OnlineAscRecordingPreferences _recordingPreferences;
     private readonly ObservableCollection<OnlineFrameRow> _frames = new();
     private readonly ObservableCollection<OnlineAggregateFrameRow> _aggregateFrames = new();
     private readonly OnlineCanDisplayPump? _displayPump;
     private readonly OnlineDisplayRefreshScheduler _displayRefresh;
     private OnlineDisplayQuery? _displayQuery;
     private OnlineDisplayPage? _displayPage;
+    private OnlineDisplaySource? _shownDisplaySource;
     private long _queryRevision;
     private long? _displayAnchor;
     private string? _displaySort;
@@ -42,6 +48,7 @@ public partial class OnlineCanConsoleWindow : Window
     private CanDatabase? _database;
     private bool _allowApplicationClose;
     private bool _busy;
+    private OnlineHistorySettingsWindow? _openSettingsDialog;
     private bool _sendOncePending;
     private bool _sendPanelExpanded = true;
     private long _nextStateRefreshAt;
@@ -51,6 +58,7 @@ public partial class OnlineCanConsoleWindow : Window
     internal OnlineCanConsoleWindow(OnlineCanWorkspaceService workspace)
     {
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
+        _recordingPreferences = _recordingPreferenceStore.Load();
         InitializeComponent();
         InitializeChoices();
         FrameGrid.ItemsSource = _frames;
@@ -58,8 +66,9 @@ public partial class OnlineCanConsoleWindow : Window
         TransmitRunsGrid.ItemsSource = _transmitRuns;
         DbcSignalGrid.ItemsSource = _dbcSignalValues;
         _displayRefresh = new OnlineDisplayRefreshScheduler(Dispatcher, () => RefreshTimer_Tick(null, EventArgs.Empty));
-        _displayPump = new OnlineCanDisplayPump(_workspace.DrainDisplayFrames, _workspace.WaitForDisplayFramesAsync);
+        _displayPump = _workspace.DisplayPump;
         _displayPump.PageAvailable += DisplayPump_PageAvailable;
+        SyncDisplaySource();
         SubmitDisplayQuery();
         _refreshTimer = new DispatcherTimer(
             TimeSpan.FromMilliseconds(50),
@@ -67,7 +76,6 @@ public partial class OnlineCanConsoleWindow : Window
             RefreshTimer_Tick,
             Dispatcher);
         _workspace.StateChanged += Workspace_StateChanged;
-        Closed += async (_, _) => await _displayPump.DisposeAsync();
         Loaded += async (_, _) => await RefreshDevicesAsync();
         RefreshState();
         UpdateSendSummary();
@@ -138,9 +146,8 @@ public partial class OnlineCanConsoleWindow : Window
 
         ChannelFilterBox.ItemsSource = new[]
         {
-            new Choice<int?>(T("OnlineConsole.Choice.All", "全部"), null),
-            new Choice<int?>("CAN1", 0),
-            new Choice<int?>("CAN2", 1),
+            new Choice<int>("CAN1", 0),
+            new Choice<int>("CAN2", 1),
         };
         DirectionFilterBox.ItemsSource = new[]
         {
@@ -281,6 +288,59 @@ public partial class OnlineCanConsoleWindow : Window
         });
     }
 
+    private async void StartRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace.ActiveSession is null) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = T("OnlineConsole.Recording.ChoosePath", "选择 ASC 记录位置"),
+            Filter = "ASC (*.asc)|*.asc",
+            DefaultExt = ".asc",
+            AddExtension = true,
+            OverwritePrompt = false,
+            FileName = $"CAN-{DateTime.Now:yyyyMMdd-HHmmss}.asc",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        await ExecuteBusyAsync(async () =>
+        {
+            var result = await _workspace.StartRecordingAsync(
+                _recordingPreferences.ToOptions(dialog.FileName));
+            if (!result.Succeeded)
+                ShowOperationError(T("OnlineConsole.Recording.StartFailed", "开始记录失败"), result.Error);
+        });
+    }
+
+    internal string? RecordingDirectory => _workspace.RecordingSnapshot is { IsRecording: false } recording
+        ? Path.GetDirectoryName(Path.GetFullPath(recording.CurrentPath)) : null;
+
+    private void OpenRecordingFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (RecordingDirectory is not { } directory) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(directory) { UseShellExecute = true });
+        }
+        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            ShowError(T("OnlineConsole.Recording.OpenFolderFailed", "无法打开记录目录"), exception.Message);
+        }
+    }
+
+    private async void StopRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace.RecordingSnapshot is not { OwnerKind: OnlineRecordingOwnerKind.Manual } recording) return;
+        await ExecuteBusyAsync(async () =>
+        {
+            var result = await _workspace.StopRecordingAsync(recording.RecordingId);
+            if (!result.Succeeded)
+                ShowOperationError(T("OnlineConsole.Recording.StopFailed", "停止记录失败"), result.Error);
+            else if (result.Snapshot is { IsComplete: false } stopped)
+                ShowError(T("OnlineConsole.Recording.Incomplete", "ASC 记录不完整"),
+                    stopped.Diagnostic ?? string.Empty);
+        });
+    }
+
     private void DeviceInfo_Click(object sender, RoutedEventArgs e)
     {
         var device = _workspace.ActiveSession?.Device ?? DeviceComboBox.SelectedItem as CanDeviceDescriptor;
@@ -382,7 +442,7 @@ public partial class OnlineCanConsoleWindow : Window
 
             ConsoleStatusText.Text = F(
                 "OnlineConsole.Status.ChannelStartedFormat",
-                "CAN{0} 已启动，发送保持锁定。",
+                "CAN{0} 已启动，发送能力由通道模式决定。",
                 channelIndex + 1);
         });
     }
@@ -408,7 +468,7 @@ public partial class OnlineCanConsoleWindow : Window
 
             ConsoleStatusText.Text = F(
                 "OnlineConsole.Status.ChannelStoppedFormat",
-                "CAN{0} 已停止并重新锁定发送。",
+                "CAN{0} 已停止，禁止发送。",
                 channelIndex + 1);
         });
     }
@@ -681,6 +741,15 @@ public partial class OnlineCanConsoleWindow : Window
         _updatingDisplay = true;
         try
         {
+            HistoryStatusText.Text = page.OldestRetainedFrame is { } oldest
+                ? F("OnlineConsole.History.Status",
+                    "Retained {0:N0} / {1:N0} rows; oldest sequence {2}, device time {3}",
+                    page.RetainedCount, page.Capacity, oldest.SessionSequence,
+                    oldest.DeviceRelativeTimeSeconds is { } seconds
+                        ? $"{seconds.ToString("0.#########", CultureInfo.InvariantCulture)} s ({oldest.DeviceTimeDomainId}, e{oldest.DeviceTimeEpoch})"
+                        : T("OnlineConsole.History.NoTime", "no valid device time"))
+                : F("OnlineConsole.History.Empty",
+                    "Retained 0 / {0:N0} rows; no history available", page.Capacity);
             var aggregate = AggregateFrameGrid.Visibility == Visibility.Visible;
             DisplayHistoryScrollBar.Maximum = Math.Max(0, page.TotalCount - (_displayQuery?.PageSize ?? 40));
             DisplayHistoryScrollBar.ViewportSize = _displayQuery?.PageSize ?? 40;
@@ -723,6 +792,12 @@ public partial class OnlineCanConsoleWindow : Window
 
     private void RefreshState()
     {
+        if (ChannelFilterBox.SelectedValue is not int displayedChannel ||
+            displayedChannel != _workspace.SelectedDisplayChannelIndex)
+        {
+            ChannelFilterBox.SelectedValue = _workspace.SelectedDisplayChannelIndex;
+        }
+        SyncDisplaySource();
         var session = _workspace.ActiveSession;
         var snapshot = session?.GetSnapshot();
         var connected = session is not null;
@@ -730,6 +805,61 @@ public partial class OnlineCanConsoleWindow : Window
         DeviceComboBox.IsEnabled = !_busy && !connected;
         ConnectButton.IsEnabled = !_busy && !connected && DeviceComboBox.SelectedItem is not null;
         DisconnectButton.IsEnabled = !_busy && connected;
+        var recording = _workspace.RecordingSnapshot;
+        StartRecordingButton.IsEnabled = !_busy && connected &&
+            snapshot!.DeviceState == CanDeviceSessionState.Open && recording?.IsRecording != true;
+        StopRecordingButton.IsEnabled = !_busy && recording is
+            { IsRecording: true, OwnerKind: OnlineRecordingOwnerKind.Manual };
+        ConsoleSettingsButton.IsEnabled = !_busy;
+        OpenRecordingFolderButton.IsEnabled = recording is { IsRecording: false };
+        RecordingPathText.Text = recording?.CurrentPath ?? string.Empty;
+        RecordingPathText.Visibility = recording is null ? Visibility.Collapsed : Visibility.Visible;
+        RecordingStatusText.Text = recording is null
+            ? T("OnlineConsole.Recording.NotStarted", "ASC 记录：未开始")
+            : F("OnlineConsole.Recording.StatusFormat",
+                "ASC 记录：{0} | 第 {1} 卷 | {2:N0} 帧 | {3} | {4} | ASC {5:N0} B | {6}",
+                recording.IsRecording
+                    ? T("OnlineConsole.Recording.Running", "记录中")
+                    : T("OnlineConsole.Recording.Stopped", "已停止"),
+                recording.PartIndex, recording.FrameCount,
+                recording.IsComplete
+                    ? recording.IsRecording
+                        ? T("OnlineConsole.Recording.NoLossDetected", "暂未发现缺失")
+                        : T("OnlineConsole.Recording.Complete", "完整")
+                    : T("OnlineConsole.Recording.Incomplete", "不完整"),
+                recording.Duration.ToString(@"d\.hh\:mm\:ss", CultureInfo.InvariantCulture),
+                recording.CurrentFileBytes, recording.RecordingId.ToString("N"));
+        if (recording is not null)
+        {
+            RecordingStatusText.Text = (recording.OwnerKind == OnlineRecordingOwnerKind.Manual
+                ? T("OnlineConsole.Recording.ManualOwner", "人工记录")
+                : T("OnlineConsole.Recording.TestOwner", "测试自动记录")) + " | " + RecordingStatusText.Text;
+        }
+        RecordingQueueText.Visibility = recording is null ? Visibility.Collapsed : Visibility.Visible;
+        RecordingQueueText.Text = recording is null ? string.Empty :
+            F("OnlineConsole.Recording.Queue", "待写 {0:N0} / {1:N0} 帧",
+                recording.PendingFrameCount, recording.QueueCapacity) +
+            (recording.IsBacklogged ? " | " + T("OnlineConsole.Recording.Backlog", "记录积压") : string.Empty);
+        RecordingQueueText.ToolTip = recording is null ? null :
+            F("OnlineConsole.Recording.QueueHint", "积压阈值 {0:N0} 帧；恢复阈值 {1:N0} 帧；采样峰值 {2:N0} 帧。",
+                recording.BacklogWarningThreshold, recording.BacklogRecoveryThreshold, recording.PeakPendingFrameCount);
+        var integrityAlert = _workspace.IntegrityAlert;
+        AcknowledgeIntegrityAlertButton.Tag = integrityAlert.Revision;
+        AcknowledgeIntegrityAlertButton.Visibility = integrityAlert.RequiresAcknowledgement
+            ? Visibility.Visible : Visibility.Collapsed;
+        RecordingStatusText.ToolTip = recording is null
+            ? null : $"{RecordingStatusText.Text}{Environment.NewLine}{recording.CurrentPath}{Environment.NewLine}" +
+                F("OnlineConsole.Recording.MetadataSize", "元数据：{0:N0} B", recording.CurrentMetadataBytes) + Environment.NewLine +
+                T("OnlineConsole.Recording.KeepMetadata",
+                    "无损回读需同时保留同名 .asc.meta.jsonl 文件。") +
+                (recording.OwnerTestRunId is { } testRunId ? Environment.NewLine +
+                    F("OnlineConsole.Recording.TestRunId", "测试运行 ID：{0}", testRunId.ToString("N")) : string.Empty) +
+                (recording.Diagnostic is null ? string.Empty :
+                    Environment.NewLine + recording.Diagnostic);
+        RecordingStatusText.Foreground = new SolidColorBrush(recording is { IsComplete: false } or { IsBacklogged: true }
+            ? integrityAlert.RequiresAcknowledgement ? Color.FromRgb(185, 28, 28) : Color.FromRgb(146, 64, 14)
+            : Color.FromRgb(71, 85, 105));
+        RecordingQueueText.Foreground = RecordingStatusText.Foreground;
         DeviceInfoButton.IsEnabled = connected;
         AdvancedFilterButton.IsEnabled = connected && !_busy &&
             snapshot!.Channels.All(channel => channel.State != CanChannelState.Running);
@@ -739,10 +869,11 @@ public partial class OnlineCanConsoleWindow : Window
             DeviceStateText.Text = T("OnlineConsole.State.Disconnected", "未连接");
             DeviceStateBadge.Background = new SolidColorBrush(Color.FromRgb(226, 232, 240));
             DeviceStateBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225));
-            UpdateChannelControls(0, null);
-            UpdateChannelControls(1, null);
+            UpdateChannelControls(0, null, false);
+            UpdateChannelControls(1, null, false);
             TotalStatisticsText.Text = "Rx 0 / Tx 0";
             SetIntegrity(T("OnlineConsole.Integrity.Disconnected", "数据完整性：未连接"), false);
+            ApplyIntegrityAlert(integrityAlert);
             RefreshTransmitRuns();
             return;
         }
@@ -757,7 +888,7 @@ public partial class OnlineCanConsoleWindow : Window
             faulted ? Color.FromRgb(239, 68, 68) : Color.FromRgb(34, 197, 94));
         foreach (var channel in snapshot.Channels)
         {
-            UpdateChannelControls(channel.ChannelIndex, channel);
+            UpdateChannelControls(channel.ChannelIndex, channel, snapshot.DeviceState == CanDeviceSessionState.Open);
         }
 
         TotalStatisticsText.Text =
@@ -769,6 +900,7 @@ public partial class OnlineCanConsoleWindow : Window
                     ? T("OnlineConsole.Integrity.TimeContinuityLost", "数据完整性：时间连续性丢失")
                     : T("OnlineConsole.Integrity.Incomplete", "数据完整性：不完整"),
             snapshot.Integrity == CanSessionIntegrity.Complete);
+        ApplyIntegrityAlert(integrityAlert);
         DiagnosticTextBox.Text = string.Join(
             Environment.NewLine,
             snapshot.Diagnostics.TakeLast(20).Select(item =>
@@ -776,7 +908,7 @@ public partial class OnlineCanConsoleWindow : Window
         RefreshTransmitRuns();
     }
 
-    private void UpdateChannelControls(int channelIndex, CanChannelStatusSnapshot? channel)
+    private void UpdateChannelControls(int channelIndex, CanChannelStatusSnapshot? channel, bool deviceOpen)
     {
         var bitrate = channelIndex == 0 ? Can1BitrateBox : Can2BitrateBox;
         var mode = channelIndex == 0 ? Can1ModeBox : Can2ModeBox;
@@ -788,7 +920,7 @@ public partial class OnlineCanConsoleWindow : Window
         var pending = channelIndex == 0 ? Can1PendingText : Can2PendingText;
         var status = channelIndex == 0 ? Can1StatusText : Can2StatusText;
         var running = channel?.State == CanChannelState.Running;
-        var connected = channel is not null;
+        var connected = deviceOpen && channel is not null;
 
         bitrate.IsEnabled = connected && !running && !_busy;
         mode.IsEnabled = connected && !running && !_busy;
@@ -805,12 +937,18 @@ public partial class OnlineCanConsoleWindow : Window
             channel?.ReceiveFramesPerSecond ?? 0);
         count.Text = $"{channel?.TotalReceivedFrames ?? 0:N0} / {channel?.TotalTransmittedFrames ?? 0:N0}";
         pending.Text = channel?.DevicePendingFrames?.ToString("N0", CultureInfo.CurrentCulture) ?? "--";
-        status.Text = channel is null
-            ? T("OnlineConsole.Channel.UnconfiguredLocked", "未配置 / 已锁定")
-            : $"{FormatState(channel.State)} / " +
-                (channel.IsTransmitUnlocked
-                    ? T("OnlineConsole.Channel.Unlocked", "已解锁")
-                    : T("OnlineConsole.Channel.Locked", "已锁定"));
+        var sending = channel is { State: CanChannelState.Running, IsTransmitUnlocked: true }
+            ? T("OnlineConsole.Channel.SendAvailable", "可发送")
+            : channel?.Configuration?.Mode == CanChannelMode.ListenOnly
+                ? T("OnlineConsole.Channel.ReceiveOnly", "仅接收")
+                : T("OnlineConsole.Channel.SendUnavailable", "不可发送");
+        status.Text = channel is null ? FormatState(CanChannelState.Unconfigured)
+            : $"{FormatState(channel.State)} / {sending}";
+        var summary = channelIndex == 0 ? Can1SummaryText : Can2SummaryText;
+        summary.Text = $"CAN{channelIndex + 1}  {status.Text}  |  {rate.Text}  |  Rx/Tx {count.Text}";
+        summary.ToolTip = $"{summary.Text}  |  {FormatBitrate(channel?.Configuration?.ArbitrationBitrate ?? 0)}  |  " +
+            $"{FormatMode(channel?.Configuration?.Mode)}  |  {T("OnlineConsole.Column.DevicePending", "设备待接收")} {pending.Text}";
+        _openSettingsDialog?.RefreshChannelCommands();
     }
 
     private void RefreshTransmitRuns()
@@ -832,8 +970,9 @@ public partial class OnlineCanConsoleWindow : Window
                 run => run.DefinitionId == definitionId);
         }
 
-        var hasRunning = snapshots.Any(run => run.IsRunning);
-        StopAllSendingButton.Visibility = hasRunning ? Visibility.Visible : Visibility.Collapsed;
+        StopAllSendingButton.Visibility = _workspace.ActiveSession is null
+            ? Visibility.Collapsed : Visibility.Visible;
+        StopAllSendingButton.IsEnabled = !_busy;
         UpdateTransmitRunActions();
         UpdateTransmitCommandAvailability();
     }
@@ -1234,6 +1373,34 @@ public partial class OnlineCanConsoleWindow : Window
         SubmitDisplayQuery();
     }
 
+    private void DisplayChannel_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (ChannelFilterBox.SelectedValue is not int channel ||
+            !_workspace.SelectDisplayChannel(channel))
+        {
+            return;
+        }
+
+        SyncDisplaySource();
+        SubmitDisplayQuery();
+    }
+
+    private void SyncDisplaySource()
+    {
+        var source = _workspace.DisplaySource;
+        if (_displayPump is null || source == _shownDisplaySource)
+        {
+            return;
+        }
+
+        _shownDisplaySource = source;
+        _frames.Clear();
+        _aggregateFrames.Clear();
+        _displayPage = null;
+        _displayAnchor = null;
+        _queryRevision = _displayPump.SetSource(source);
+    }
+
     private void FrameViewMode_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!IsInitialized) return;
@@ -1254,12 +1421,10 @@ public partial class OnlineCanConsoleWindow : Window
         if (_displayPump is null || _updatingDisplay) return;
         var aggregate = AggregateFrameGrid.Visibility == Visibility.Visible;
         var grid = aggregate ? AggregateFrameGrid : FrameGrid;
-        // Leave room for the column header and horizontal scrollbar.
-        var pageSize = grid.ActualHeight > 70
-            ? Math.Clamp((int)((grid.ActualHeight - 55) / 28), 1, 128) : 40;
+        var pageSize = VisibleRowCapacity(grid);
         var follow = !aggregate && PauseAutoScrollCheckBox.IsChecked != true;
         var query = new OnlineDisplayQuery(
-            ChannelFilterBox.SelectedValue as int?,
+            null,
             DirectionFilterBox.SelectedValue as CanFrameDirection?,
             IdFilterTextBox.Text.Trim(), aggregate, follow,
             follow ? 0 : (int)DisplayHistoryScrollBar.Value, pageSize,
@@ -1338,11 +1503,140 @@ public partial class OnlineCanConsoleWindow : Window
         SubmitDisplayQuery();
     }
 
+    internal static int VisibleRowCapacity(DataGrid grid)
+    {
+        var viewport = FindVisualChild<ScrollContentPresenter>(grid);
+        if (viewport is null || viewport.ActualHeight <= 0) return 40;
+        var rowHeight = double.IsFinite(grid.RowHeight) && grid.RowHeight > 0 ? grid.RowHeight : 28;
+        return Math.Clamp((int)Math.Floor(viewport.ActualHeight / rowHeight), 1, 128);
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) return match;
+            if (FindVisualChild<T>(child) is { } descendant) return descendant;
+        }
+        return null;
+    }
+
+    internal OnlineHistorySettingsWindow CreateConsoleSettings()
+    {
+        var dialog = new OnlineHistorySettingsWindow(
+            OnlineHistorySetting.StreamCapacity, _workspace.DisplayPump.Model.RawFrameCapacity);
+        dialog.ConfigureRecording(_recordingPreferences, _workspace.RecordingSnapshot?.IsRecording != true);
+        dialog.FirstChannel.Load(Can1BitrateBox, Can1ModeBox,
+            Can1AcceptanceCodeBox, Can1AcceptanceMaskBox, Can1AcceptanceModeBox);
+        dialog.SecondChannel.Load(Can2BitrateBox, Can2ModeBox,
+            Can2AcceptanceCodeBox, Can2AcceptanceMaskBox, Can2AcceptanceModeBox);
+        dialog.ShowChannels(_workspace.ActiveSession?.Device.Capabilities.ChannelCount ?? 2);
+        dialog.ValidateChannels = () => ValidateChannelSettings(dialog.FirstChannel) &&
+                                        ValidateChannelSettings(dialog.SecondChannel);
+        dialog.FirstChannel.ConfigureCommands(
+            () => StartChannelFromSettingsAsync(dialog.FirstChannel, 0),
+            () => RunChannelCommandAsync(() => _workspace.StopChannelAsync(0)),
+            () => (StartCan1Button.IsEnabled, StopCan1Button.IsEnabled, Can1StatusText.Text));
+        dialog.SecondChannel.ConfigureCommands(
+            () => StartChannelFromSettingsAsync(dialog.SecondChannel, 1),
+            () => RunChannelCommandAsync(() => _workspace.StopChannelAsync(1)),
+            () => (StartCan2Button.IsEnabled, StopCan2Button.IsEnabled, Can2StatusText.Text));
+        return dialog;
+    }
+
+    private static bool ValidateChannelSettings(OnlineChannelSettingsPanel panel) =>
+        !panel.CanEdit || TryReadAcceptanceFilter(
+            (TextBox)panel.FindName("AcceptanceCodeBox"),
+            (TextBox)panel.FindName("AcceptanceMaskBox"),
+            (ComboBox)panel.FindName("AcceptanceModeBox"), out _);
+
+    private void ConsoleSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = CreateConsoleSettings();
+        dialog.Owner = this;
+        _openSettingsDialog = dialog;
+        try
+        {
+            if (dialog.ShowDialog() == true) ApplyConsoleSettings(dialog);
+        }
+        finally { _openSettingsDialog = null; }
+    }
+
+    private async Task<CanOperationResult> StartChannelFromSettingsAsync(OnlineChannelSettingsPanel panel, int channelIndex)
+    {
+        if (_busy) return CanOperationResult.Failure(CanDeviceErrorCode.DeviceBusy);
+        if (!panel.CanEdit || !TryReadAcceptanceFilter(
+                (TextBox)panel.FindName("AcceptanceCodeBox"), (TextBox)panel.FindName("AcceptanceMaskBox"),
+                (ComboBox)panel.FindName("AcceptanceModeBox"), out var filter))
+            return CanOperationResult.Failure(CanDeviceErrorCode.ConfigurationNotSupported,
+                T("OnlineConsole.Validation.FilterHex", "验收码和屏蔽码必须是有效的十六进制数。"));
+        var configuration = new CanChannelConfiguration(channelIndex, CanProtocolType.ClassicCan,
+            (int)((ComboBox)panel.FindName("BitrateBox")).SelectedValue, null,
+            (CanChannelMode)((ComboBox)panel.FindName("ModeBox")).SelectedValue, filter);
+        var result = await RunChannelCommandAsync(() => _workspace.ConfigureAndStartChannelAsync(configuration));
+        // Configuration can succeed even when the subsequent start fails.
+        if (_workspace.ActiveSession?.GetSnapshot().Channels.FirstOrDefault(
+                channel => channel.ChannelIndex == channelIndex)?.Configuration == configuration)
+        {
+            if (channelIndex == 0)
+            {
+                panel.ApplyTo(Can1BitrateBox, Can1ModeBox, Can1AcceptanceCodeBox, Can1AcceptanceMaskBox,
+                    Can1AcceptanceModeBox, commandApplied: true);
+                _can1AcceptanceFilter = filter!;
+            }
+            else
+            {
+                panel.ApplyTo(Can2BitrateBox, Can2ModeBox, Can2AcceptanceCodeBox, Can2AcceptanceMaskBox,
+                    Can2AcceptanceModeBox, commandApplied: true);
+                _can2AcceptanceFilter = filter!;
+            }
+        }
+        return result;
+    }
+
+    private async Task<CanOperationResult> RunChannelCommandAsync(Func<ValueTask<CanOperationResult>> operation)
+    {
+        if (_busy) return CanOperationResult.Failure(CanDeviceErrorCode.DeviceBusy);
+        _busy = true;
+        RefreshState();
+        try { return await operation(); }
+        finally { _busy = false; RefreshState(); }
+    }
+
+    internal void ApplyConsoleSettings(OnlineHistorySettingsWindow dialog)
+    {
+        try
+        {
+            if (dialog.RecordingPreferences is { } preferences && preferences != _recordingPreferences)
+            {
+                _recordingPreferenceStore.Save(preferences);
+                _recordingPreferences = preferences;
+            }
+            dialog.FirstChannel.ApplyTo(Can1BitrateBox, Can1ModeBox,
+                Can1AcceptanceCodeBox, Can1AcceptanceMaskBox, Can1AcceptanceModeBox);
+            dialog.SecondChannel.ApplyTo(Can2BitrateBox, Can2ModeBox,
+                Can2AcceptanceCodeBox, Can2AcceptanceMaskBox, Can2AcceptanceModeBox);
+            ApplyAdvancedFilter_Click(this, new RoutedEventArgs());
+            ApplyStreamCapacity(dialog.Value);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ShowError(T("OnlineConsole.Recording.SettingsSaveFailed", "无法保存记录设置"), exception.Message);
+        }
+    }
+
+    internal void ApplyStreamCapacity(int capacity)
+    {
+        if (_displayPump is not null) _queryRevision = _displayPump.SetCapacity(capacity);
+    }
+
     private void ToggleSendPanel_Click(object sender, RoutedEventArgs e)
     {
         _sendPanelExpanded = !_sendPanelExpanded;
         SendPanelColumn.Width = _sendPanelExpanded ? new GridLength(360) : new GridLength(0);
-        SendPanelRailButton.Content = _sendPanelExpanded ? ">" : "<";
+        SendPanelRailButton.Content = _sendPanelExpanded
+            ? Controls.ButtonIcon.ChevronRight : Controls.ButtonIcon.ChevronLeft;
         SendPanelRailButton.ToolTip = _sendPanelExpanded
             ? T("OnlineConsole.Action.CollapseSendPanel", "收起发送面板")
             : T("OnlineConsole.Action.ExpandSendPanel", "展开发送面板");
@@ -1438,6 +1732,32 @@ public partial class OnlineCanConsoleWindow : Window
         Height = bounds.Height;
         Left = bounds.Left;
         Top = bounds.Top;
+    }
+
+    private void AcknowledgeIntegrityAlert_Click(object sender, RoutedEventArgs e)
+    {
+        if (AcknowledgeIntegrityAlertButton.Tag is long revision)
+            _workspace.AcknowledgeIntegrityAlert(revision);
+        RefreshState();
+    }
+
+    private void ApplyIntegrityAlert(OnlineIntegrityAlertSnapshot alert)
+    {
+        if (alert.Diagnostic is null) return;
+        var integrityText = IntegrityText.Text;
+        SetIntegrity(integrityText + " | " + T(alert.RequiresAcknowledgement
+            ? "OnlineConsole.Integrity.Unacknowledged" : "OnlineConsole.Integrity.Acknowledged",
+            alert.RequiresAcknowledgement ? "完整性告警：待确认" : "完整性告警：已确认"), false);
+        IntegrityBadge.ToolTip = $"{alert.Diagnostic.ObservedAt:yyyy-MM-dd HH:mm:ss.fff}  {alert.Diagnostic.Code}\n{alert.Diagnostic.DiagnosticMessage}";
+        if (alert.AcknowledgedAt is { } acknowledgedAt)
+            IntegrityBadge.ToolTip += Environment.NewLine + F("OnlineConsole.Integrity.AcknowledgedAt",
+                "确认时间：{0}", acknowledgedAt.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture));
+        if (!alert.RequiresAcknowledgement)
+        {
+            IntegrityBadge.Background = new SolidColorBrush(Color.FromRgb(254, 243, 199));
+            IntegrityBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+            IntegrityText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+        }
     }
 
     private void SetIntegrity(string text, bool healthy)
@@ -1968,6 +2288,7 @@ public partial class OnlineCanConsoleWindow : Window
             PeriodicTransmitEndReason.ChannelStopped => T("OnlineConsole.Periodic.End.ChannelStopped", "通道停止"),
             PeriodicTransmitEndReason.DeviceDisconnected => T("OnlineConsole.Periodic.End.DeviceDisconnected", "设备断开"),
             PeriodicTransmitEndReason.DriverError => T("OnlineConsole.Periodic.End.DriverError", "驱动错误"),
+            PeriodicTransmitEndReason.SendFailed => T("OnlineConsole.Periodic.End.SendFailed", "发送失败"),
             PeriodicTransmitEndReason.AuditPersistenceFailed => T(
                 "OnlineConsole.Periodic.End.AuditPersistenceFailed",
                 "审计写入失败"),

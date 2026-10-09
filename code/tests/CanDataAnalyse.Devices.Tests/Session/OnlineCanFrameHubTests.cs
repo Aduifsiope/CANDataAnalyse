@@ -41,7 +41,34 @@ public sealed class OnlineCanFrameHubTests
         hub.Publish(CreateFrame(1));
         hub.Publish(CreateFrame(2));
 
-        Assert.That(completeOverflows, Is.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(completeOverflows, Is.EqualTo(1));
+            Assert.That(complete.LastEnqueuedSequence, Is.EqualTo(1));
+            Assert.That(complete.RejectedCount, Is.EqualTo(1));
+            Assert.That(complete.FirstRejectedSequence, Is.EqualTo(2));
+            Assert.That(complete.LastRejectedSequence, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void ChartBacklogIsDiagnosedWithoutFalselyMarkingRecorderIncomplete()
+    {
+        var completeOverflows = 0L;
+        using var hub = new OnlineCanFrameHub(count => completeOverflows += count);
+        using var recorder = hub.Subscribe("recorder", 4, OnlineFrameDeliveryClass.Complete);
+        using var chart = hub.Subscribe("chart", 1, OnlineFrameDeliveryClass.DiagnosticDisplay);
+
+        hub.Publish(CreateFrame(1));
+        hub.Publish(CreateFrame(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chart.RejectedCount, Is.EqualTo(1));
+            Assert.That(chart.FirstRejectedSequence, Is.EqualTo(2));
+            Assert.That(completeOverflows, Is.Zero);
+            Assert.That(recorder.Reader.Count, Is.EqualTo(2));
+        });
     }
 
     private static OnlineCanFrame CreateFrame(long sequence)

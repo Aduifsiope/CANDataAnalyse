@@ -5,10 +5,12 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using CanDataAnalyse.App.Online;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Devices.Adapters;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Recording;
 using CanDataAnalyse.Devices.Session;
 using CanDataAnalyse.Devices.Transmission;
 using CanDataAnalyse.Devices.Virtual;
@@ -20,11 +22,269 @@ namespace CanDataAnalyse.App.Tests.Online;
 [NonParallelizable]
 public sealed class OnlineCanConsoleWindowTests
 {
+    [Test]
+    public async Task IntegrityAcknowledgementPersistsAndNewIncidentsRearmWithoutRestoringCompleteness()
+    {
+        var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal },
+            CanBitrateCapabilities.Fixed(new[] { 500_000 }), CreateTimestampCapability());
+        await using var composition = OnlineCanCompositionRoot.Create(
+            [new VirtualCanDeviceProvider(new VirtualDeviceScenario("acknowledgement", capabilities))]);
+        var workspace = composition.Workspace;
+        var device = (await workspace.EnumerateAsync()).Single();
+        Assert.That((await workspace.ConnectAsync(device)).Succeeded, Is.True);
+        var session = workspace.ActiveSession!;
+        var diagnostic = new CanSessionDiagnostic(CanSessionDiagnosticCode.RecordingFailed,
+            "Recording write failed.", DateTimeOffset.Now, Guid.NewGuid());
+        session.ReportRecordingFailure(diagnostic);
+        var window = new OnlineCanConsoleWindow(workspace);
+        void Refresh() => typeof(OnlineCanConsoleWindow).GetMethod("RefreshState",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+        try
+        {
+            Refresh();
+            var button = (Button)window.FindName("AcknowledgeIntegrityAlertButton");
+            Assert.That(button.Visibility, Is.EqualTo(Visibility.Visible));
+            var oldRevision = workspace.IntegrityAlert.Revision;
+            session.ReportRecordingFailure(diagnostic);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(workspace.IntegrityAlert.RequiresAcknowledgement, Is.True,
+                "A stale button must not acknowledge an unseen incident.");
+            Assert.That(workspace.AcknowledgeIntegrityAlert(oldRevision), Is.False);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Multiple(() =>
+            {
+                Assert.That(workspace.IntegrityAlert.AcknowledgedAt, Is.Not.Null);
+                Assert.That(button.Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(session.GetSnapshot().Integrity, Is.EqualTo(CanSessionIntegrity.Incomplete));
+            });
+            window.AllowApplicationClose(); window.Close();
+            window = new OnlineCanConsoleWindow(workspace);
+            Refresh();
+            Assert.That(((Button)window.FindName("AcknowledgeIntegrityAlertButton")).Visibility,
+                Is.EqualTo(Visibility.Collapsed));
+            for (var i = 0; i < 300; i++) session.ReportRecordingFailure(diagnostic);
+            Refresh();
+            Assert.That(workspace.IntegrityAlert.RequiresAcknowledgement, Is.True);
+            Assert.That(session.GetSnapshot().IntegrityAlertVersion, Is.EqualTo(302));
+            await workspace.DisconnectAsync();
+            Refresh();
+            Assert.That(workspace.IntegrityAlert.RequiresAcknowledgement, Is.True);
+            Assert.That(workspace.AcknowledgeIntegrityAlert(workspace.IntegrityAlert.Revision), Is.True);
+            Assert.That((await workspace.ConnectAsync(device)).Succeeded, Is.True);
+            workspace.ActiveSession!.ReportRecordingDiagnostic(new CanSessionDiagnostic(
+                CanSessionDiagnosticCode.RecordingBacklog, "Queue backlog.", DateTimeOffset.Now));
+            Assert.Multiple(() =>
+            {
+                Assert.That(workspace.IntegrityAlert.RequiresAcknowledgement, Is.True);
+                Assert.That(workspace.ActiveSession.GetSnapshot().Integrity, Is.EqualTo(CanSessionIntegrity.Complete));
+            });
+            workspace.ActiveSession.ReportRecordingDiagnostic(new CanSessionDiagnostic(
+                CanSessionDiagnosticCode.RecordingBacklogRecovered, "Queue recovered.", DateTimeOffset.Now));
+            Assert.That(workspace.IntegrityAlert.RequiresAcknowledgement, Is.True);
+        }
+        finally { window.AllowApplicationClose(); window.Close(); }
+    }
+
+    [Test]
+    public async Task ConsoleProvidesIntegrityAcknowledgementCommand()
+    {
+        await using var composition = OnlineCanCompositionRoot.Create(Array.Empty<ICanDeviceProvider>());
+        var window = new OnlineCanConsoleWindow(composition.Workspace);
+        try { Assert.That(window.FindName("AcknowledgeIntegrityAlertButton"), Is.TypeOf<Button>()); }
+        finally { window.AllowApplicationClose(); window.Close(); }
+    }
+
+    [Test]
+    public async Task ClosingConsoleRetainsWorkspacePumpAndDisplaySettings()
+    {
+        await using var composition = OnlineCanCompositionRoot.Create(Array.Empty<ICanDeviceProvider>());
+        var pump = composition.Workspace.DisplayPump;
+        var first = new OnlineCanConsoleWindow(composition.Workspace);
+        first.AllowApplicationClose();
+        pump.SetCapacity(10_000);
+        pump.Model.SetHistoryDuration(TimeSpan.FromMinutes(1));
+        first.Close();
+        Assert.That(pump.Completion.IsCompleted, Is.False);
+        var second = new OnlineCanConsoleWindow(composition.Workspace);
+        try
+        {
+            Assert.That(composition.Workspace.DisplayPump, Is.SameAs(pump));
+            var settings = second.CreateConsoleSettings();
+            Assert.That(settings.Value, Is.EqualTo(10_000));
+            settings.Close();
+            Assert.That(pump.Model.HistoryDuration, Is.EqualTo(TimeSpan.FromMinutes(1)));
+        }
+        finally { second.AllowApplicationClose(); second.Close(); }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RecordingControlsReflectActiveAndStoppedSession(bool testOwned)
+    {
+        var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal },
+            CanBitrateCapabilities.Fixed(new[] { 500_000 }), CreateTimestampCapability());
+        var scenario = new VirtualDeviceScenario("recording-controls", capabilities);
+        await using var composition = OnlineCanCompositionRoot.Create(
+            [new VirtualCanDeviceProvider(scenario)]);
+        var workspace = composition.Workspace;
+        var device = (await workspace.EnumerateAsync()).Single();
+        Assert.That((await workspace.ConnectAsync(device)).Succeeded, Is.True);
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            $"recording-controls-{Guid.NewGuid():N}.asc");
+        var volume = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!,
+            System.IO.Path.GetFileNameWithoutExtension(path) + ".part0001.asc");
+        var window = new OnlineCanConsoleWindow(workspace);
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow)
+            .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(window)!;
+        var start = (Button)window.FindName("StartRecordingButton");
+        var stop = (Button)window.FindName("StopRecordingButton");
+        var settings = (Button)window.FindName("ConsoleSettingsButton");
+        var openFolder = (Button)window.FindName("OpenRecordingFolderButton");
+        OnlineRecordingLease? lease = null;
+        try
+        {
+            Assert.That(start.IsEnabled, Is.True);
+            Assert.That(stop.IsEnabled, Is.False);
+            Assert.That(settings.IsEnabled, Is.True);
+            Assert.That(openFolder.IsEnabled, Is.False);
+            var options = new OnlineAscRecordingOptions(path, MinimumFreeBytes: 0, EnableTimeRotation: false);
+            if (testOwned)
+            {
+                var acquired = await workspace.AcquireTestRecordingAsync(Guid.NewGuid(), options);
+                Assert.That(acquired.Succeeded, Is.True);
+                lease = acquired.Lease;
+            }
+            else Assert.That((await workspace.StartRecordingAsync(options)).Succeeded, Is.True);
+            typeof(OnlineCanConsoleWindow).GetMethod("RefreshState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+            Assert.That(start.IsEnabled, Is.False);
+            Assert.That(stop.IsEnabled, Is.EqualTo(!testOwned));
+            var statusText = ((TextBlock)window.FindName("RecordingStatusText")).Text;
+            Assert.That(statusText, Does.Contain(testOwned ? "测试自动记录" : "人工记录"));
+            Assert.That(settings.IsEnabled, Is.True);
+            var activeSettings = window.CreateConsoleSettings();
+            try { Assert.That(((OnlineRecordingSettingsPanel)activeSettings.FindName("RecordingPanel")).IsEnabled, Is.False); }
+            finally { activeSettings.Close(); }
+            Assert.That(openFolder.IsEnabled, Is.False);
+            Assert.That(((TextBlock)window.FindName("RecordingStatusText")).ToolTip?.ToString(),
+                Does.Contain(".asc.meta.jsonl"));
+            var stopped = testOwned ? await workspace.ReleaseTestRecordingAsync(lease!)
+                : await workspace.StopRecordingAsync(workspace.RecordingSnapshot!.RecordingId);
+            Assert.That(stopped.Succeeded, Is.True);
+            typeof(OnlineCanConsoleWindow).GetMethod("RefreshState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+            Assert.That(start.IsEnabled, Is.True);
+            Assert.That(stop.IsEnabled, Is.False);
+            Assert.That(settings.IsEnabled, Is.True);
+            Assert.That(openFolder.IsEnabled, Is.True);
+            Assert.That(window.RecordingDirectory, Is.EqualTo(System.IO.Path.GetDirectoryName(volume)));
+            var recorded = workspace.RecordingSnapshot!;
+            Assert.That(((TextBlock)window.FindName("RecordingStatusText")).Text,
+                Does.Contain(recorded.RecordingId.ToString("N")));
+            Assert.That(((TextBlock)window.FindName("RecordingPathText")).Text, Is.EqualTo(volume));
+        }
+        finally
+        {
+            window.AllowApplicationClose();
+            window.Close();
+            await composition.Workspace.ShutdownAsync();
+            await pump.Completion;
+            if (System.IO.File.Exists(volume)) System.IO.File.Delete(volume);
+            System.IO.File.Delete(OnlineAscStandardCodec.MetadataPath(volume));
+        }
+    }
+
     [SetUp]
     public void SetUp()
     {
         var application = Application.Current ?? new Application();
         application.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+    }
+
+    [Test]
+    public async Task ChannelChoiceSelectsTheSingleLiveDisplaySource()
+    {
+        var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal },
+            CanBitrateCapabilities.Fixed(new[] { 500_000 }), CreateTimestampCapability());
+        var scenario = new VirtualDeviceScenario("single-display-source", capabilities);
+        await using var composition = OnlineCanCompositionRoot.Create(
+            [new VirtualCanDeviceProvider(scenario)]);
+        var workspace = composition.Workspace;
+        var device = (await workspace.EnumerateAsync()).Single();
+        Assert.That((await workspace.ConnectAsync(device)).Succeeded, Is.True);
+        for (var channel = 0; channel < 2; channel++)
+        {
+            Assert.That((await workspace.ConfigureAndStartChannelAsync(
+                new CanChannelConfiguration(channel, CanProtocolType.ClassicCan,
+                    500_000, null, CanChannelMode.Normal))).Succeeded, Is.True);
+        }
+
+        var window = new OnlineCanConsoleWindow(workspace);
+        var choice = (ComboBox)window.FindName("ChannelFilterBox");
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow)
+            .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(window)!;
+        try
+        {
+            Assert.That(choice.Items.Count, Is.EqualTo(2));
+            Assert.That(choice.SelectedValue, Is.EqualTo(0));
+            choice.SelectedValue = 1;
+            Assert.Multiple(() =>
+            {
+                Assert.That(workspace.SelectedDisplayChannelIndex, Is.EqualTo(1));
+                Assert.That(workspace.DisplaySource?.ChannelIndex, Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            window.AllowApplicationClose();
+            window.Close();
+            await composition.Workspace.ShutdownAsync();
+            await pump.Completion;
+        }
+    }
+
+    [Test]
+    public async Task StreamLimitInputValidatesAndChangesWorkerCapacity()
+    {
+        await using var composition = OnlineCanCompositionRoot.Create(
+            Array.Empty<ICanDeviceProvider>());
+        var window = new OnlineCanConsoleWindow(composition.Workspace);
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow)
+            .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(window)!;
+        var settings = window.CreateConsoleSettings();
+        var input = (TextBox)settings.FindName("ValueBox");
+        try
+        {
+            await WaitUntilAsync(() => pump.Latest?.Capacity == 100_000);
+            input.Text = "9999";
+            Assert.That(settings.ValidateValue(), Is.False);
+            Assert.That(pump.Latest!.Capacity, Is.EqualTo(100_000));
+
+            input.Text = "500000";
+            Assert.That(settings.ValidateValue(), Is.True);
+            window.ApplyStreamCapacity(settings.Value);
+            await WaitUntilAsync(() => pump.Latest?.Capacity == 500_000);
+            Assert.That(input.Text, Is.EqualTo("500000"));
+            Assert.That(pump.Model.RawFrameCapacity, Is.EqualTo(500_000));
+            Assert.That(window.FindName("HistoryLimitTextBox"), Is.Null);
+            Assert.That(window.FindName("ChartHistoryMinutesTextBox"), Is.Null);
+            Assert.That(window.FindName("ConsoleSettingsButton"), Is.Not.Null);
+            Assert.That(pump.Model.HistoryDuration, Is.EqualTo(TimeSpan.FromMinutes(30)));
+        }
+        finally
+        {
+            settings.Close();
+            window.AllowApplicationClose();
+            window.Close();
+            await composition.Workspace.ShutdownAsync();
+            await pump.Completion;
+        }
     }
 
     [TestCase(1, 20, false)]
@@ -50,21 +310,21 @@ public sealed class OnlineCanConsoleWindowTests
             .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
         try
         {
-            var warmFrames = batchSize > 1 ? 25_000 : 0;
-            if (warmFrames != 0)
-            {
-                scenario.EnqueueReceiveBatch(0, Enumerable.Range(1, warmFrames)
-                    .Select(i => CanDeviceFrame.CreateClassicDataFrame(
-                        0x321, CanFrameFormat.Standard, BitConverter.GetBytes(i))).ToArray());
-                await WaitUntilAsync(() => pump.LastSequence == warmFrames);
-            }
+            var warmFrames = batchSize > 1 ? 25_000 : 128;
+            scenario.EnqueueReceiveBatch(0, Enumerable.Range(1, warmFrames)
+                .Select(i => CanDeviceFrame.CreateClassicDataFrame(
+                    0x321, CanFrameFormat.Standard, BitConverter.GetBytes(i))).ToArray());
+            await WaitUntilAsync(() => pump.LastSequence == warmFrames);
             if (aggregate) ((ComboBox)window.FindName("FrameViewModeBox")).SelectedIndex = 1;
             window.Show();
             window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             var rows = GetPrivateCollection(window, aggregate ? "_aggregateFrames" : "_frames");
+            await WaitUntilAsync(() => rows.Count > 0);
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             var watch = Stopwatch.StartNew();
             var displayedChanges = 0;
-            var displayedSequence = 0L;
+            var displayedSequence = (long)rows[^1]!.GetType()
+                .GetProperty(aggregate ? "LastSequence" : "Sequence")!.GetValue(rows[^1])!;
             var lastDisplayMs = 0.0;
             var largestGapMs = 0.0;
             var produced = warmFrames;
@@ -126,6 +386,7 @@ public sealed class OnlineCanConsoleWindowTests
         {
             window.AllowApplicationClose();
             window.Close();
+            await composition.Workspace.ShutdownAsync();
             await pump.Completion;
         }
     }
@@ -151,7 +412,7 @@ public sealed class OnlineCanConsoleWindowTests
                 .GetField("_displayRefresh", flags)!.GetValue(window)!).SetEnabled(false);
             var apply = typeof(OnlineCanConsoleWindow).GetMethod("ApplyDisplayPage", flags)!;
             var grid = (DataGrid)window.FindName("FrameGrid");
-            var pageSize = Math.Clamp((int)((grid.ActualHeight - 55) / 28), 1, 128);
+            var pageSize = OnlineCanConsoleWindow.VisibleRowCapacity(grid);
             var rows = GetPrivateCollection(window, "_frames");
             var resetCount = 0;
             ((INotifyCollectionChanged)rows).CollectionChanged += (_, e) =>
@@ -199,7 +460,117 @@ public sealed class OnlineCanConsoleWindowTests
         {
             window.AllowApplicationClose();
             window.Close();
+            await composition.Workspace.ShutdownAsync();
             await pump.Completion;
+        }
+    }
+
+    [TestCase(1000, 620, "zh-CN", false)]
+    [TestCase(1000, 620, "en-US", false)]
+    [TestCase(1280, 760, "zh-CN", false)]
+    [TestCase(1280, 760, "en-US", false)]
+    [TestCase(1000, 620, "zh-CN", true)]
+    [TestCase(1000, 620, "en-US", true)]
+    [TestCase(1280, 760, "zh-CN", true)]
+    [TestCase(1280, 760, "en-US", true)]
+    public async Task CompactConnectedLayoutKeepsCommandsInsideTheWindow(int width, int height, string language, bool alertAndRecording)
+    {
+        var previousLocalization = LocalizationRuntime.IsInitialized ? LocalizationRuntime.Current : null;
+        LocalizationRuntime.Initialize(new LocalizationService(Application.Current.Resources,
+            language == "en-US" ? AppLanguage.English : AppLanguage.SimplifiedChinese));
+        var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal },
+            CanBitrateCapabilities.Fixed([500_000]), CreateTimestampCapability());
+        await using var composition = OnlineCanCompositionRoot.Create(
+            [new VirtualCanDeviceProvider(new VirtualDeviceScenario("compact-layout", capabilities))]);
+        var workspace = composition.Workspace;
+        Assert.That((await workspace.ConnectAsync((await workspace.EnumerateAsync()).First())).Succeeded, Is.True);
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"integrity-layout-{Guid.NewGuid():N}.asc");
+        if (alertAndRecording)
+        {
+            Assert.That((await workspace.StartRecordingAsync(new(path, MinimumFreeBytes: 0, EnableTimeRotation: false))).Succeeded, Is.True);
+            workspace.ActiveSession!.ReportRecordingDiagnostic(new(CanSessionDiagnosticCode.RecordingBacklog,
+                "Recording queue backlog.", DateTimeOffset.Now));
+        }
+        var window = new OnlineCanConsoleWindow(workspace) { Width = width, Height = height, FontSize = 16 };
+        window.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri($"/CanDataAnalyse.App;component/Resources/Localization/Strings.{language}.xaml", UriKind.Relative)
+        });
+        var buttons = new Style(typeof(Button));
+        buttons.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 4, 10, 4)));
+        buttons.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 26.0));
+        window.Resources[typeof(Button)] = buttons;
+        try
+        {
+            window.Show();
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var root = (FrameworkElement)window.Content;
+            var previousRight = 0.0;
+            var previousTop = -1.0;
+            foreach (var name in new[] { "RefreshDevicesButton", "DeviceComboBox", "DeviceStateBadge", "ConnectButton",
+                         "DisconnectButton", "DeviceInfoButton", "StopAllSendingButton", "ConsoleSettingsButton" })
+            {
+                var control = (FrameworkElement)window.FindName(name);
+                var origin = control.TranslatePoint(new Point(), root);
+                Assert.That(control.IsVisible, Is.True, name);
+                if (origin.Y > previousTop + control.ActualHeight * 0.5) previousRight = 0;
+                Assert.That(origin.X, Is.GreaterThanOrEqualTo(previousRight - 0.5), $"{name} overlaps another command.");
+                Assert.That(origin.X + control.ActualWidth, Is.LessThanOrEqualTo(root.ActualWidth + 0.5), $"{name} is clipped.");
+                previousRight = origin.X + control.ActualWidth;
+                previousTop = origin.Y;
+            }
+            var frameGrid = (DataGrid)window.FindName("FrameGrid");
+            // An active recording already shows its path on a separate row.
+            var minimumRows = (width == 1000 ? 6 : 11) - (alertAndRecording ? 1 : 0);
+            Assert.That(OnlineCanConsoleWindow.VisibleRowCapacity(frameGrid), Is.GreaterThanOrEqualTo(minimumRows),
+                "Wrapped toolbars must still leave usable receive rows at the minimum window size.");
+            Assert.That(((Button)window.FindName("StartCan1Button")).IsVisible, Is.False);
+            Assert.That(((Button)window.FindName("UnlockCan2Button")).IsVisible, Is.False);
+            Assert.That(((TextBlock)window.FindName("RecordingPathText")).Visibility,
+                Is.EqualTo(alertAndRecording ? Visibility.Visible : Visibility.Collapsed));
+            if (alertAndRecording)
+            {
+                var badge = (FrameworkElement)window.FindName("IntegrityBadge");
+                var ack = (Button)window.FindName("AcknowledgeIntegrityAlertButton");
+                var total = (FrameworkElement)window.FindName("TotalStatisticsText");
+                var queue = (TextBlock)window.FindName("RecordingQueueText");
+                Assert.That(ack.IsVisible, Is.True);
+                Assert.That(ack.TranslatePoint(new Point(), root).X,
+                    Is.GreaterThanOrEqualTo(badge.TranslatePoint(new Point(), root).X + badge.ActualWidth));
+                Assert.That(ack.TranslatePoint(new Point(), root).X + ack.ActualWidth,
+                    Is.LessThanOrEqualTo(total.TranslatePoint(new Point(), root).X));
+                Assert.That(queue.IsVisible, Is.True);
+                Assert.That(queue.Text, Does.Contain("65,536"));
+                Assert.That(queue.TranslatePoint(new Point(), root).X + queue.ActualWidth,
+                    Is.LessThanOrEqualTo(root.ActualWidth));
+            }
+            var font = new System.Windows.Media.Typeface("Segoe MDL2 Assets");
+            Assert.That(font.TryGetGlyphTypeface(out var glyphs), Is.True);
+            foreach (var icon in new[] { CanDataAnalyse.App.Controls.ButtonIcon.Settings, CanDataAnalyse.App.Controls.ButtonIcon.Play,
+                         CanDataAnalyse.App.Controls.ButtonIcon.Stop, CanDataAnalyse.App.Controls.ButtonIcon.Send })
+                Assert.That(glyphs.CharacterToGlyphMap.ContainsKey(icon[0]), Is.True, $"Missing icon {icon}.");
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                (int)window.ActualWidth, (int)window.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(window);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var output = System.IO.File.Create(System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory,
+                $"online-console-compact-{width}-{language}-{alertAndRecording}.png"));
+            encoder.Save(output);
+        }
+        finally
+        {
+            window.AllowApplicationClose(); window.Close();
+            if (alertAndRecording)
+            {
+                await workspace.StopRecordingAsync(workspace.RecordingSnapshot!.RecordingId);
+                var volume = workspace.RecordingSnapshot!.CurrentPath;
+                System.IO.File.Delete(volume);
+                System.IO.File.Delete(OnlineAscStandardCodec.MetadataPath(volume));
+            }
+            LocalizationRuntime.ChangeLanguage(previousLocalization?.CurrentLanguage ?? AppLanguage.SimplifiedChinese);
+            if (previousLocalization is not null) LocalizationRuntime.Initialize(previousLocalization);
         }
     }
 
@@ -363,6 +734,8 @@ public sealed class OnlineCanConsoleWindowTests
             .GetMethod("RefreshTimer_Tick", BindingFlags.NonPublic | BindingFlags.Instance)!;
         try
         {
+            window.ApplyStreamCapacity(20_000);
+            await WaitUntilAsync(() => pump.Latest?.Capacity == 20_000);
             scenario.EnqueueReceiveBatch(0, Enumerable.Range(0, 25_000)
                 .Select(i => CanDeviceFrame.CreateClassicDataFrame(0x321,
                     CanFrameFormat.Standard, BitConverter.GetBytes(i))).ToArray());
@@ -412,6 +785,7 @@ public sealed class OnlineCanConsoleWindowTests
         {
             window.AllowApplicationClose();
             window.Close();
+            await composition.Workspace.ShutdownAsync();
             await pump.Completion;
         }
     }
@@ -479,6 +853,106 @@ public sealed class OnlineCanConsoleWindowTests
             window.AllowApplicationClose();
             window.Close();
         }
+    }
+
+    [Test]
+    public async Task ConsoleConfigurationStagesChannelParametersAndCommitsOnlyAfterValidation()
+    {
+        var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal },
+            CanBitrateCapabilities.Fixed([250_000, 500_000]), CreateTimestampCapability());
+        await using var composition = OnlineCanCompositionRoot.Create(
+            [new VirtualCanDeviceProvider(new VirtualDeviceScenario("settings", capabilities))]);
+        var workspace = composition.Workspace;
+        Assert.That((await workspace.ConnectAsync((await workspace.EnumerateAsync()).First())).Succeeded, Is.True);
+        var window = new OnlineCanConsoleWindow(workspace);
+        var bitrate = (ComboBox)window.FindName("Can1BitrateBox");
+        var code = (TextBox)window.FindName("Can1AcceptanceCodeBox");
+        var settings = window.CreateConsoleSettings();
+        try
+        {
+            Assert.That(((Button)window.FindName("AdvancedFilterButton")).Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(window.FindName("RecordingSettingsButton"), Is.Null);
+            Assert.That(bitrate.Visibility, Is.EqualTo(Visibility.Collapsed));
+            var panel = settings.FirstChannel;
+            Assert.That(panel.IsEnabled, Is.True);
+            ((ComboBox)panel.FindName("BitrateBox")).SelectedValue = 250_000;
+            var stagedCode = (TextBox)panel.FindName("AcceptanceCodeBox");
+            stagedCode.Text = "invalid";
+            Assert.That(settings.ValidateValue(), Is.False);
+            Assert.That(bitrate.SelectedValue, Is.EqualTo(500_000));
+            Assert.That(code.Text, Is.EqualTo("0x00000000"));
+            stagedCode.Text = "0x00000123";
+            Assert.That(settings.ValidateValue(), Is.True);
+            Assert.That(bitrate.SelectedValue, Is.EqualTo(500_000), "Validating or canceling must not apply staged edits.");
+            window.ApplyConsoleSettings(settings);
+            Assert.That(bitrate.SelectedValue, Is.EqualTo(250_000));
+            Assert.That(code.Text, Is.EqualTo("0x00000123"));
+        }
+        finally { settings.Close(); window.AllowApplicationClose(); window.Close(); }
+    }
+
+    [Test]
+    public async Task ConfigurationStartsAndStopsBothChannelsWithoutASeparateUnlock()
+    {
+        var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal, CanChannelMode.ListenOnly },
+            CanBitrateCapabilities.Fixed([500_000]), CreateTimestampCapability());
+        await using var composition = OnlineCanCompositionRoot.Create(
+            [new VirtualCanDeviceProvider(new VirtualDeviceScenario("settings-start-stop", capabilities))]);
+        var workspace = composition.Workspace;
+        Assert.That((await workspace.ConnectAsync((await workspace.EnumerateAsync()).Single())).Succeeded, Is.True);
+        var window = new OnlineCanConsoleWindow(workspace);
+        var settings = window.CreateConsoleSettings();
+        try
+        {
+            Assert.That((await settings.FirstChannel.StartAsync()).Succeeded, Is.True);
+            Assert.That(settings.FirstChannel.CanEdit, Is.False);
+            Assert.That(((Button)settings.FirstChannel.FindName("StopChannelButton")).IsEnabled, Is.True);
+            Assert.That(((Button)window.FindName("SendOnceButton")).IsEnabled, Is.True);
+            Assert.That(workspace.ActiveSession!.GetSnapshot().Channels[0].IsTransmitUnlocked, Is.True);
+            ((ComboBox)settings.SecondChannel.FindName("ModeBox")).SelectedValue = CanChannelMode.ListenOnly;
+            Assert.That((await settings.SecondChannel.StartAsync()).Succeeded, Is.True);
+            Assert.That(workspace.ActiveSession.GetSnapshot().Channels[1].IsTransmitUnlocked, Is.False);
+            Assert.That((await settings.FirstChannel.StopAsync()).Succeeded, Is.True);
+            Assert.That(settings.FirstChannel.CanEdit, Is.True);
+            Assert.That(workspace.ActiveSession.GetSnapshot().Channels[1].State, Is.EqualTo(CanChannelState.Running));
+            Assert.That(((Button)window.FindName("SendOnceButton")).IsEnabled, Is.False);
+            Assert.That(((Button)window.FindName("StartCan1Button")).IsVisible, Is.False);
+            Assert.That(((Button)window.FindName("UnlockCan1Button")).IsVisible, Is.False);
+        }
+        finally { settings.Close(); window.AllowApplicationClose(); window.Close(); }
+    }
+
+    [Test]
+    public async Task FailedChannelConfigurationDoesNotSaveStagedValuesOrOtherPages()
+    {
+        var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal },
+            CanBitrateCapabilities.Fixed([250_000, 500_000]), CreateTimestampCapability());
+        var scenario = new VirtualDeviceScenario("settings-failed-start", capabilities)
+            .SetConfigureResult(0, CanOperationResult.Failure(CanDeviceErrorCode.ConfigurationNotSupported));
+        await using var composition = OnlineCanCompositionRoot.Create([new VirtualCanDeviceProvider(scenario)]);
+        var workspace = composition.Workspace;
+        Assert.That((await workspace.ConnectAsync((await workspace.EnumerateAsync()).Single())).Succeeded, Is.True);
+        var window = new OnlineCanConsoleWindow(workspace);
+        var settings = window.CreateConsoleSettings();
+        try
+        {
+            ((ComboBox)settings.FirstChannel.FindName("BitrateBox")).SelectedValue = 250_000;
+            ((ComboBox)settings.SecondChannel.FindName("BitrateBox")).SelectedValue = 250_000;
+            ((TextBox)settings.FindName("ValueBox")).Text = "20000";
+            Assert.That((await settings.FirstChannel.StartAsync()).Succeeded, Is.False);
+            Assert.That(((ComboBox)window.FindName("Can1BitrateBox")).SelectedValue, Is.EqualTo(500_000));
+            Assert.That(((ComboBox)window.FindName("Can2BitrateBox")).SelectedValue, Is.EqualTo(500_000));
+            Assert.That(((TextBlock)settings.FirstChannel.FindName("OperationErrorText")).Text, Is.Not.Empty);
+            scenario.SetConfigureResult(0, CanOperationResult.Success());
+            Assert.That((await settings.FirstChannel.StartAsync()).Succeeded, Is.True);
+            Assert.That(((ComboBox)window.FindName("Can1BitrateBox")).SelectedValue, Is.EqualTo(250_000));
+            Assert.That(((ComboBox)window.FindName("Can2BitrateBox")).SelectedValue, Is.EqualTo(500_000));
+            Assert.That(workspace.DisplayPump.Model.RawFrameCapacity, Is.EqualTo(100_000));
+        }
+        finally { settings.Close(); window.AllowApplicationClose(); window.Close(); }
     }
 
     [Test]

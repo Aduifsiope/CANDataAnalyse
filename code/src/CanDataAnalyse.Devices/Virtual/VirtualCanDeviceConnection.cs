@@ -155,8 +155,9 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
                 return ValueTask.FromResult(CanOperationResult.Success());
             }
 
-            _runningChannels.Remove(channelIndex);
-            return ValueTask.FromResult(CanOperationResult.Success());
+            var result = _scenario.GetStopResult(channelIndex);
+            if (result.Succeeded) _runningChannels.Remove(channelIndex);
+            return ValueTask.FromResult(result);
         }
     }
 

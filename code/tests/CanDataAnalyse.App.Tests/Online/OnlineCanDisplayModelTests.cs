@@ -37,7 +37,7 @@ public sealed class OnlineCanDisplayModelTests
     [TestCase("DataText", true)]
     public void WrappedHistoryFilteringSortingAndAnchorsMatchFullHistory(string? sort, bool descending)
     {
-        var model = new OnlineCanDisplayModel();
+        var model = new OnlineCanDisplayModel(20_000);
         var input = Enumerable.Range(1, 65_000).Select(i => Frame(i, (byte)(i % 7)) with
         {
             ChannelIndex = i % 2
@@ -73,7 +73,7 @@ public sealed class OnlineCanDisplayModelTests
     [Test]
     public void LargeHistoryProducesOnlyViewportRowsAndPreservesHistoryNavigation()
     {
-        var model = new OnlineCanDisplayModel();
+        var model = new OnlineCanDisplayModel(20_000);
         model.Append(Enumerable.Range(1, 25_000).Select(i => Frame(i)).ToArray(), 100);
         var tail = model.Read(new(PageSize: 32), 1);
         var history = model.Read(new(Follow: false, Offset: 0, PageSize: 32), 2);
@@ -129,7 +129,7 @@ public sealed class OnlineCanDisplayModelTests
     }
 
     [Test]
-    public void AggregateKeysSeparateChannelDirectionFormatAndKind()
+    public void AggregateKeysSeparateChannelDirectionAndFormatButShareFrameKind()
     {
         var model = new OnlineCanDisplayModel();
         var first = Frame(1);
@@ -137,15 +137,85 @@ public sealed class OnlineCanDisplayModelTests
             first with { Direction = CanFrameDirection.Transmit },
             first with { Frame = CanFrame.CreateClassicDataFrame(0, 0x123, CanFrameFormat.Extended, [1]) },
             first with { Frame = CanFrame.CreateClassicRemoteFrame(0, 0x123, CanFrameFormat.Standard, 1) }], 0);
-        Assert.That(model.Read(new(Aggregate: true), 1).Aggregates.Length, Is.EqualTo(5));
+        var rows = model.Read(new(Aggregate: true), 1).Aggregates;
+        Assert.That(rows.Length, Is.EqualTo(4));
+        Assert.That(rows[0].Count, Is.EqualTo(2));
+        Assert.That(rows[0].Frame.Frame.Kind, Is.EqualTo(CanFrameKind.Remote));
+    }
+
+    [Test]
+    public void HistoryCapacityShrinksImmediatelyAndGrowthDoesNotRestoreEvictedFrames()
+    {
+        var model = new OnlineCanDisplayModel();
+        Assert.That(model.Capacity, Is.EqualTo(100_000));
+        model.Append(Enumerable.Range(1, 12_000).Select(i => Frame(i) with
+        {
+            Frame = CanFrame.CreateClassicDataFrame(i, (uint)i,
+                CanFrameFormat.Extended, [1])
+        }).ToArray(), 0);
+
+        model.SetCapacity(10_000);
+        var shrunk = model.Read(new(Follow: false), 1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(shrunk.RetainedCount, Is.EqualTo(10_000));
+            Assert.That(shrunk.OldestRetainedFrame!.SessionSequence, Is.EqualTo(2_001));
+            Assert.That(shrunk.Frames[0].SessionSequence, Is.EqualTo(2_001));
+            Assert.That(model.Read(new(Aggregate: true), 2).TotalCount,
+                Is.EqualTo(12_000), "Aggregate keys must not be evicted with stream rows.");
+        });
+
+        model.SetCapacity(20_000);
+        model.Append([Frame(12_001)], 1);
+        var grown = model.Read(new(Follow: false), 3);
+        Assert.Multiple(() =>
+        {
+            Assert.That(grown.RetainedCount, Is.EqualTo(10_001));
+            Assert.That(grown.OldestRetainedFrame!.SessionSequence, Is.EqualTo(2_001));
+            Assert.That(grown.Frames[0].SessionSequence, Is.EqualTo(2_001));
+            Assert.That(grown.Capacity, Is.EqualTo(20_000));
+        });
+    }
+
+    [TestCase(9_999)]
+    [TestCase(500_001)]
+    public void HistoryCapacityRejectsValuesOutsideConfiguredRange(int capacity)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new OnlineCanDisplayModel(capacity));
+        var model = new OnlineCanDisplayModel();
+        Assert.Throws<ArgumentOutOfRangeException>(() => model.SetCapacity(capacity));
+        Assert.That(model.Capacity, Is.EqualTo(100_000));
     }
 
     [Test]
     public async Task PumpReceivesWithoutUiTicksAndStopsOnDispose()
     {
         var queue = Channel.CreateUnbounded<OnlineCanFrame>();
-        foreach (var frame in Enumerable.Range(1, 10_000).Select(i => Frame(i)))
-            queue.Writer.TryWrite(frame);
+        var pump = new OnlineCanDisplayPump(max =>
+        {
+            var frames = new List<OnlineCanFrame>();
+            while (frames.Count < max && queue.Reader.TryRead(out var frame)) frames.Add(frame);
+            return frames;
+        }, async token => { await queue.Reader.WaitToReadAsync(token); });
+        try
+        {
+            pump.SetSource(new OnlineDisplaySource(Session, 0, 0));
+            foreach (var frame in Enumerable.Range(1, 10_000).Select(i => Frame(i)))
+                queue.Writer.TryWrite(frame);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (pump.Latest?.Frames.LastOrDefault()?.SessionSequence != 10_000)
+                await Task.Delay(10, timeout.Token);
+            Assert.That(pump.Latest!.Frames.Length, Is.LessThanOrEqualTo(40));
+            Assert.That(pump.Failure, Is.Null);
+        }
+        finally { await pump.DisposeAsync(); }
+        Assert.That(pump.Completion.IsCompletedSuccessfully, Is.True);
+    }
+
+    [Test]
+    public async Task PumpShowsOnlySelectedChannelAndStartsFreshAfterSwitch()
+    {
+        var queue = Channel.CreateUnbounded<OnlineCanFrame>();
         var pump = new OnlineCanDisplayPump(max =>
         {
             var frames = new List<OnlineCanFrame>();
@@ -155,13 +225,60 @@ public sealed class OnlineCanDisplayModelTests
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (pump.Latest?.Frames.LastOrDefault()?.SessionSequence != 10_000)
-                await Task.Delay(10, timeout.Token);
-            Assert.That(pump.Latest!.Frames.Length, Is.LessThanOrEqualTo(40));
-            Assert.That(pump.Failure, Is.Null);
+            var firstRevision = pump.SetSource(new OnlineDisplaySource(Session, 0, 0));
+            queue.Writer.TryWrite(Frame(1));
+            queue.Writer.TryWrite(Frame(2) with { ChannelIndex = 1 });
+            queue.Writer.TryWrite(Frame(3));
+            while (pump.Latest?.QueryRevision != firstRevision ||
+                   pump.Latest.Frames.LastOrDefault()?.SessionSequence != 3)
+                await Task.Delay(5, timeout.Token);
+            Assert.That(pump.Latest!.Frames.Select(frame => frame.SessionSequence),
+                Is.EqualTo(new long[] { 1, 3 }));
+
+            var secondRevision = pump.SetSource(new OnlineDisplaySource(Session, 1, 3));
+            queue.Writer.TryWrite(Frame(2) with { ChannelIndex = 1 });
+            queue.Writer.TryWrite(Frame(4) with { ChannelIndex = 1 });
+            queue.Writer.TryWrite(Frame(5));
+            while (pump.Latest?.QueryRevision != secondRevision ||
+                   pump.Latest.Frames.LastOrDefault()?.SessionSequence != 4)
+                await Task.Delay(5, timeout.Token);
+            Assert.That(pump.Latest!.Frames.Select(frame => frame.SessionSequence),
+                Is.EqualTo(new long[] { 4 }));
+
+            var stoppedRevision = pump.SetSource(null);
+            queue.Writer.TryWrite(Frame(6) with { ChannelIndex = 1 });
+            while (pump.Latest?.QueryRevision != stoppedRevision)
+                await Task.Delay(5, timeout.Token);
+            Assert.That(pump.Latest!.Frames, Is.Empty);
         }
         finally { await pump.DisposeAsync(); }
-        Assert.That(pump.Completion.IsCompletedSuccessfully, Is.True);
+        Assert.That(pump.Failure, Is.Null);
+    }
+
+    [Test]
+    public async Task FramesQueuedBeforeSourceNotificationAreFilteredBySwitchSequence()
+    {
+        var queue = Channel.CreateUnbounded<OnlineCanFrame>();
+        var pump = new OnlineCanDisplayPump(max =>
+        {
+            var frames = new List<OnlineCanFrame>();
+            while (frames.Count < max && queue.Reader.TryRead(out var frame)) frames.Add(frame);
+            return frames;
+        }, async token => { await queue.Reader.WaitToReadAsync(token); });
+        try
+        {
+            queue.Writer.TryWrite(Frame(1));
+            queue.Writer.TryWrite(Frame(2));
+            await Task.Delay(30);
+            var revision = pump.SetSource(new OnlineDisplaySource(Session, 0, 1));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (pump.Latest?.QueryRevision != revision ||
+                   pump.Latest.Frames.LastOrDefault()?.SessionSequence != 2)
+                await Task.Delay(5, timeout.Token);
+            Assert.That(pump.Latest!.Frames.Select(frame => frame.SessionSequence),
+                Is.EqualTo(new long[] { 2 }));
+        }
+        finally { await pump.DisposeAsync(); }
     }
 
     [Test]
@@ -175,6 +292,7 @@ public sealed class OnlineCanDisplayModelTests
         });
         try
         {
+            pump.SetSource(new OnlineDisplaySource(Session, 0, 0));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             for (var i = 0; i < 10; i++)
             {

@@ -21,15 +21,19 @@ internal sealed record OnlineAggregateSnapshot(
 
 internal sealed record OnlineDisplayPage(
     long Revision, long QueryRevision, int TotalCount, int Offset,
-    OnlineCanFrame[] Frames, OnlineAggregateSnapshot[] Aggregates);
+    OnlineCanFrame[] Frames, OnlineAggregateSnapshot[] Aggregates,
+    int RetainedCount = 0, int Capacity = OnlineCanDisplayModel.DefaultCapacity,
+    OnlineCanFrame? OldestRetainedFrame = null);
 
 // Owned exclusively by the display worker. No WPF objects or callbacks belong here.
 internal sealed class OnlineCanDisplayModel
 {
-    internal const int Capacity = 20_000;
-    private readonly OnlineCanFrame?[] _history = new OnlineCanFrame?[Capacity];
-    private readonly OnlineCanFrame?[] _matches = new OnlineCanFrame?[Capacity];
-    private readonly List<Aggregate> _aggregateMatches = new(Capacity);
+    internal const int MinimumCapacity = 10_000;
+    internal const int DefaultCapacity = 100_000;
+    internal const int MaximumCapacity = 500_000;
+    private OnlineCanFrame?[] _history;
+    private OnlineCanFrame?[] _matches;
+    private readonly List<Aggregate> _aggregateMatches = new();
     private int _historyStart;
     private int _historyCount;
     private int _matchCount;
@@ -39,7 +43,48 @@ internal sealed class OnlineCanDisplayModel
     private Guid? _session;
     private long _revision;
 
+    public OnlineCanDisplayModel(int capacity = DefaultCapacity)
+    {
+        ValidateCapacity(capacity);
+        _history = new OnlineCanFrame?[capacity];
+        _matches = new OnlineCanFrame?[capacity];
+    }
+
     public long LastSequence { get; private set; }
+    public int Capacity => _history.Length;
+    public int RetainedCount => _historyCount;
+    public OnlineCanFrame? OldestFrame => _historyCount == 0 ? null : _history[_historyStart];
+
+    public OnlineCanFrame[] CaptureHistory()
+    {
+        var frames = new OnlineCanFrame[_historyCount];
+        for (var i = 0; i < frames.Length; i++) frames[i] = HistoryAt(i);
+        return frames;
+    }
+
+    public void SetCapacity(int capacity)
+    {
+        ValidateCapacity(capacity);
+        if (capacity == Capacity) return;
+
+        var history = new OnlineCanFrame?[capacity];
+        var retained = Math.Min(_historyCount, capacity);
+        for (var i = 0; i < retained; i++)
+            history[i] = HistoryAt(_historyCount - retained + i);
+
+        _history = history;
+        _matches = new OnlineCanFrame?[capacity];
+        _historyStart = 0;
+        _historyCount = retained;
+        _matchCount = 0;
+        _revision++;
+    }
+
+    private static void ValidateCapacity(int capacity)
+    {
+        if (capacity is < MinimumCapacity or > MaximumCapacity)
+            throw new ArgumentOutOfRangeException(nameof(capacity));
+    }
 
     public void Clear()
     {
@@ -54,10 +99,18 @@ internal sealed class OnlineCanDisplayModel
         _revision++;
     }
 
-    public void Append(IReadOnlyList<OnlineCanFrame> frames, long now)
+    public void Append(
+        IReadOnlyList<OnlineCanFrame> frames,
+        long now,
+        OnlineDisplaySource? source = null)
     {
         foreach (var frame in frames)
         {
+            if (source is not null && !source.Accepts(frame))
+            {
+                continue;
+            }
+
             if (_session != frame.SessionId)
             {
                 Clear();
@@ -77,8 +130,6 @@ internal sealed class OnlineCanDisplayModel
             var key = Key.From(frame);
             if (!_aggregates.TryGetValue(key, out var aggregate))
             {
-                if (_aggregates.Count == Capacity)
-                    _aggregates.Remove(_aggregateOrder.Dequeue());
                 aggregate = new Aggregate(frame, _aggregateOrdinal++);
                 _aggregates.Add(key, aggregate);
                 _aggregateOrder.Enqueue(key);
@@ -113,7 +164,8 @@ internal sealed class OnlineCanDisplayModel
             var offset = Math.Clamp(query.Offset, 0, Math.Max(0, _aggregateMatches.Count - size));
             var rows = new OnlineAggregateSnapshot[Math.Min(size, _aggregateMatches.Count)];
             for (var i = 0; i < rows.Length; i++) rows[i] = _aggregateMatches[offset + i].Snapshot();
-            return new(_revision, queryRevision, _aggregateMatches.Count, offset, [], rows);
+            return new(_revision, queryRevision, _aggregateMatches.Count, offset, [], rows,
+                _historyCount, Capacity, OldestFrame);
         }
 
         // The normal tail view reads the ring directly. Filter/sort work uses bounded,
@@ -160,7 +212,8 @@ internal sealed class OnlineCanDisplayModel
         var page = new OnlineCanFrame[Math.Min(size, count)];
         for (var i = 0; i < page.Length; i++)
             page[i] = useMatches ? _matches[start + i]! : HistoryAt(start + i);
-        return new(_revision, queryRevision, count, start, page, []);
+        return new(_revision, queryRevision, count, start, page, [],
+            _historyCount, Capacity, OldestFrame);
     }
 
     private OnlineCanFrame HistoryAt(int index) => _history[(_historyStart + index) % Capacity]!;
@@ -210,10 +263,10 @@ internal sealed class OnlineCanDisplayModel
     };
 
     private readonly record struct Key(int Channel, CanFrameDirection Direction,
-        uint Id, CanFrameFormat Format, CanFrameKind Kind)
+        uint Id, CanFrameFormat Format)
     {
         public static Key From(OnlineCanFrame frame) => new(frame.ChannelIndex,
-            frame.Direction, frame.Frame.Id, frame.Frame.Format, frame.Frame.Kind);
+            frame.Direction, frame.Frame.Id, frame.Frame.Format);
     }
 
     private sealed class Aggregate(OnlineCanFrame first, long ordinal)

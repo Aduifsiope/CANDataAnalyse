@@ -5,6 +5,10 @@
              StartupUri="MainWindow.xaml"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Resources/IconButtons.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
         <SolidColorBrush x:Key="UiBorderBrush" Color="#CBD5E1" />
         <SolidColorBrush x:Key="UiButtonBackgroundBrush" Color="#F8FAFC" />
         <SolidColorBrush x:Key="UiButtonHoverBrush" Color="#EEF6FF" />
@@ -199,5 +203,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

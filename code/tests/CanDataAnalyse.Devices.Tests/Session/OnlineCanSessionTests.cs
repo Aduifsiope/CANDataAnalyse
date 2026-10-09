@@ -253,10 +253,10 @@ public sealed class OnlineCanSessionTests
     }
 
     [Test]
-    public async Task SendFailureFaultsAndRelocksOnlyTheAffectedChannel()
+    public async Task DriverFailureFaultsAndRelocksOnlyTheAffectedChannel()
     {
         var failure = CanOperationResult.Failure(
-            CanDeviceErrorCode.SendFailed,
+            CanDeviceErrorCode.InternalError,
             "Virtual driver rejected the transmit request.",
             "VIRTUAL_SEND_FAILED",
             true);
@@ -281,7 +281,7 @@ public sealed class OnlineCanSessionTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.SendFailed));
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.InternalError));
             Assert.That(snapshot.DeviceState, Is.EqualTo(CanDeviceSessionState.Open));
             Assert.That(snapshot.Channels[0].State, Is.EqualTo(CanChannelState.Faulted));
             Assert.That(snapshot.Channels[0].IsTransmitUnlocked, Is.False);
@@ -290,6 +290,41 @@ public sealed class OnlineCanSessionTests
             Assert.That(snapshot.Diagnostics.Select(item => item.Code),
                 Does.Contain(CanSessionDiagnosticCode.ChannelFaulted));
         });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task OrdinarySendFailureKeepsReceivingAndAllowsExplicitRetry(bool isRecoverable)
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetSendResult(0, CanOperationResult.Failure(CanDeviceErrorCode.SendFailed,
+                "No frame was transmitted.", isRecoverable: isRecoverable));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) }, scenario.Clock,
+            new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe("receive-after-send-failure", 8,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+        await ConfigureAndStart(session, 1);
+        Assert.That(session.UnlockTransmission(0).Succeeded, Is.True);
+        var frame = CanDeviceFrame.CreateClassicDataFrame(0x123, CanFrameFormat.Standard, new byte[] { 1 });
+        Assert.That((await session.SendAsync(new CanSendRequest(0, frame))).Error?.Code,
+            Is.EqualTo(CanDeviceErrorCode.SendFailed));
+        var snapshot = session.GetSnapshot();
+        Assert.That(snapshot.Channels.Select(channel => channel.State), Is.All.EqualTo(CanChannelState.Running));
+        Assert.That(snapshot.Channels[0].IsTransmitUnlocked, Is.True);
+        Assert.That(snapshot.LastError?.Code, Is.EqualTo(CanDeviceErrorCode.SendFailed));
+        Assert.That(snapshot.Diagnostics.Select(item => item.Code), Does.Not.Contain(CanSessionDiagnosticCode.ChannelFaulted));
+        scenario.EnqueueReceiveBatch(0, new[] { frame });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var received = await subscription.Reader.ReadAsync(timeout.Token);
+        Assert.That(received.Direction, Is.EqualTo(CanFrameDirection.Receive));
+        Assert.That(session.GetSnapshot().TotalTransmittedFrames, Is.Zero);
+        scenario.SetSendResult(0, CanOperationResult.Success());
+        Assert.That((await session.SendAsync(new CanSendRequest(0, frame))).Succeeded, Is.True);
+        Assert.That((await subscription.Reader.ReadAsync(timeout.Token)).Direction, Is.EqualTo(CanFrameDirection.Transmit));
+        Assert.That(scenario.StartCallCount, Is.EqualTo(2), "Retry must not restart either channel.");
     }
 
     [Test]
@@ -465,6 +500,35 @@ public sealed class OnlineCanSessionTests
             Assert.That(snapshot.LastError?.Code, Is.EqualTo(CanDeviceErrorCode.DeviceDisconnected));
             Assert.That(snapshot.Diagnostics.Select(item => item.Code),
                 Does.Contain(CanSessionDiagnosticCode.DeviceDisconnected));
+        });
+    }
+
+    [Test]
+    public async Task DeviceDisconnectDrainsIngressBeforeFaultingCompleteFrameStream()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) }, scenario.Clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "disconnect-recorder", 8, OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+        scenario.EnqueueReceiveBatch(0, new[]
+        {
+            CanDeviceFrame.CreateClassicDataFrame(0x120, CanFrameFormat.Standard, new byte[] { 1 }),
+            CanDeviceFrame.CreateClassicDataFrame(0x121, CanFrameFormat.Standard, new byte[] { 2 }),
+        });
+        scenario.Disconnect(0);
+
+        var frames = await ReadFrames(subscription, 2);
+        var error = Assert.ThrowsAsync<CanDeviceOperationException>(async () =>
+            await subscription.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(error!.Error.Code, Is.EqualTo(CanDeviceErrorCode.DeviceDisconnected));
+            Assert.That(frames.Select(frame => frame.Frame.Id),
+                Is.EqualTo(new uint[] { 0x120, 0x121 }));
+            Assert.That(session.GetSnapshot().DeviceState, Is.EqualTo(CanDeviceSessionState.Faulted));
         });
     }
 
@@ -802,6 +866,10 @@ public sealed class OnlineCanSessionTests
             Assert.That(second.Frame.TimestampSeconds, Is.EqualTo(0.25).Within(1e-12));
             Assert.That(second.DeviceTimestampResolutionSeconds,
                 Is.EqualTo(0.001).Within(1e-12));
+            Assert.That(first.DeviceTimeZeroRaw, Is.EqualTo(50_000));
+            Assert.That(second.DeviceTimeZeroRaw, Is.EqualTo(50_000));
+            Assert.That(first.DeviceTimeWrapCount, Is.Zero);
+            Assert.That(second.DeviceTimeWrapCount, Is.Zero);
             Assert.That(second.HostTimestamp - first.HostTimestamp,
                 Is.EqualTo(TimeSpan.FromHours(3)));
             Assert.That(snapshot.PrimaryTimeSource,

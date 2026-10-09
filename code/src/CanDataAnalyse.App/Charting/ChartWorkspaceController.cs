@@ -440,6 +440,10 @@ public sealed class ChartWorkspaceController
         return CalculateFullAutoRange(source);
     }
 
+    public bool HasManualYAxisRange(ChartSeriesKey key) =>
+        _yRangesByKey.TryGetValue(key, out var range) &&
+        range.Mode == ChartYAxisRangeMode.Manual;
+
     public void SetManualYAxisRange(
         ChartSeriesKey key,
         double minimum,

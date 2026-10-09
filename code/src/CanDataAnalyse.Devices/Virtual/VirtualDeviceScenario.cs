@@ -16,6 +16,7 @@ public sealed class VirtualDeviceScenario
     private readonly Dictionary<int, TimeSpan> _configureDelays = new();
     private readonly HashSet<int> _configureDelaysIgnoringCancellation = new();
     private readonly Dictionary<int, CanOperationResult> _startResults = new();
+    private readonly Dictionary<int, CanOperationResult> _stopResults = new();
     private readonly Dictionary<int, TimeSpan> _startDelays = new();
     private readonly HashSet<int> _startDelaysIgnoringCancellation = new();
     private readonly Dictionary<int, Exception> _startExceptions = new();
@@ -173,6 +174,13 @@ public sealed class VirtualDeviceScenario
         return this;
     }
 
+    public VirtualDeviceScenario SetStopResult(int channelIndex, CanOperationResult result)
+    {
+        ValidateChannel(channelIndex);
+        _stopResults[channelIndex] = result ?? throw new ArgumentNullException(nameof(result));
+        return this;
+    }
+
     public VirtualDeviceScenario SetStartDelay(
         int channelIndex,
         TimeSpan delay,
@@ -275,6 +283,11 @@ public sealed class VirtualDeviceScenario
 
     internal CanOperationResult GetStartResult(int channelIndex) =>
         _startResults.TryGetValue(channelIndex, out var result)
+            ? result
+            : CanOperationResult.Success();
+
+    internal CanOperationResult GetStopResult(int channelIndex) =>
+        _stopResults.TryGetValue(channelIndex, out var result)
             ? result
             : CanOperationResult.Success();
 

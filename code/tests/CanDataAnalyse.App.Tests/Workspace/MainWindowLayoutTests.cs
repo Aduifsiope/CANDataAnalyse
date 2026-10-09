@@ -548,7 +548,7 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
-    public void Main_toolbar_contains_follow_controls()
+    public void LegacyFileFollowControlsRemainAvailableToRetainedCode()
     {
         var window = new MainWindow();
 
@@ -580,7 +580,7 @@ public sealed class MainWindowLayoutTests
     }
 
     [Test]
-    public void Follow_state_badge_is_visible_and_separate_from_detail_status()
+    public void LegacyFollowBadgeAndDetailKeepTheirInitialTextForRetainedCode()
     {
         var window = new MainWindow();
 
@@ -1049,6 +1049,39 @@ public sealed class MainWindowLayoutTests
                 GetValue<string?>(editor, "_currentTemplatePath"),
                 Is.EqualTo(candidate.TemplatePath));
         });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void LegacyFileFollowRemainsHiddenAfterStateAndLanguageRefresh(bool following)
+    {
+        var window = new MainWindow();
+        try
+        {
+            SetField(window, "_isFollowing", following);
+            InvokePrivate(window, "RefreshFollowAvailability");
+            InvokePrivate(window, "RefreshLocalizedText");
+            window.Measure(new Size(1400, 800));
+            window.Arrange(new Rect(0, 0, 1400, 800));
+            var panel = GetField<StackPanel>(window, "LegacyFileFollowPanel");
+            Assert.Multiple(() =>
+            {
+                Assert.That(panel.Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(panel.ActualWidth, Is.Zero, "Hidden legacy controls must not consume toolbar space.");
+                Assert.That(GetField<Button>(window, "StartFollowButton").IsVisible, Is.False);
+                Assert.That(GetField<StackPanel>(window, "FollowActivePanel").IsVisible, Is.False);
+                Assert.That(GetField<Border>(window, "FollowCompactStateBadge").IsVisible, Is.False);
+                Assert.That(GetField<TextBlock>(window, "FollowStatusText").Visibility,
+                    Is.EqualTo(Visibility.Collapsed));
+                Assert.That(GetField<Button>(window, "OnlineCanButton").Visibility,
+                    Is.EqualTo(Visibility.Visible));
+                Assert.That(GetField<Button>(window, "OnlineChartButton").Visibility,
+                    Is.EqualTo(Visibility.Visible));
+                Assert.That(GetField<Button>(window, "OpenLogButton").Visibility,
+                    Is.EqualTo(Visibility.Visible));
+            });
+        }
+        finally { window.Close(); }
     }
 
     [Test]

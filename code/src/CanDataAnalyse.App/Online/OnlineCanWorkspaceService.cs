@@ -1,10 +1,18 @@
+using System.IO;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Recording;
 using CanDataAnalyse.Devices.Session;
 using CanDataAnalyse.Devices.Transmission;
 
 namespace CanDataAnalyse.App.Online;
+
+internal sealed record OnlineIntegrityAlertSnapshot(
+    long Revision, CanSessionDiagnostic? Diagnostic, DateTimeOffset? AcknowledgedAt)
+{
+    public bool RequiresAcknowledgement => Diagnostic is not null && AcknowledgedAt is null;
+}
 
 internal sealed class OnlineCanWorkspaceService
 {
@@ -13,9 +21,16 @@ internal sealed class OnlineCanWorkspaceService
     private readonly SemaphoreSlim _commandGate = new(1, 1);
     private readonly CanDeviceSessionManager _sessionManager;
     private OnlineCanFrameSubscription? _displaySubscription;
+    private OnlineDisplaySource? _displaySource;
+    private int _selectedDisplayChannelIndex;
     private TaskCompletionSource _displaySourceChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private OnlineCanTransmitCoordinator? _transmitter;
+    private OnlineAscRecorder? _recorder;
+    private OnlineCanDisplayPump? _displayPump;
     private bool _shuttingDown;
+    private OnlineCanSession? _alertSession;
+    private long _observedAlertVersion;
+    private OnlineIntegrityAlertSnapshot _integrityAlert = new(0, null, null);
 
     public OnlineCanWorkspaceService(CanDeviceSessionManager sessionManager)
     {
@@ -25,6 +40,64 @@ internal sealed class OnlineCanWorkspaceService
     public event EventHandler? StateChanged;
 
     public OnlineCanSession? ActiveSession => _sessionManager.ActiveSession;
+
+    public OnlineCanDisplayPump DisplayPump
+    {
+        get
+        {
+            lock (_gate) return _displayPump ??= new OnlineCanDisplayPump(
+                DrainDisplayFrames, WaitForDisplayFramesAsync, _displaySource);
+        }
+    }
+
+    public long? FirstRejectedDisplaySequence { get { lock (_gate) return _displaySubscription?.FirstRejectedSequence; } }
+    public long? LastRejectedDisplaySequence { get { lock (_gate) return _displaySubscription?.LastRejectedSequence; } }
+
+    public int SelectedDisplayChannelIndex
+    {
+        get { lock (_gate) return _selectedDisplayChannelIndex; }
+    }
+
+    public OnlineDisplaySource? DisplaySource
+    {
+        get { lock (_gate) return _displaySource; }
+    }
+
+    public OnlineAscRecordingSnapshot? RecordingSnapshot
+    {
+        get
+        {
+            OnlineAscRecorder? recorder;
+            lock (_gate) recorder = _recorder;
+            return recorder?.GetSnapshot();
+        }
+    }
+
+    public OnlineIntegrityAlertSnapshot IntegrityAlert
+    {
+        get { lock (_gate) { ObserveIntegrityAlertLocked(); return _integrityAlert; } }
+    }
+
+    public bool AcknowledgeIntegrityAlert(long displayedRevision)
+    {
+        lock (_gate)
+        {
+            ObserveIntegrityAlertLocked();
+            if (!_integrityAlert.RequiresAcknowledgement || _integrityAlert.Revision != displayedRevision)
+                return false;
+            _integrityAlert = _integrityAlert with { AcknowledgedAt = DateTimeOffset.Now };
+        }
+        OnStateChanged();
+        return true;
+    }
+
+    private void ObserveIntegrityAlertLocked()
+    {
+        var snapshot = _alertSession?.GetSnapshot();
+        if (snapshot is null || snapshot.IntegrityAlertVersion <= _observedAlertVersion) return;
+        _observedAlertVersion = snapshot.IntegrityAlertVersion;
+        _integrityAlert = new(_integrityAlert.Revision + 1, snapshot.LatestIntegrityAlert, null);
+    }
 
     public IReadOnlyList<CanDeviceError> LastEnumerationErrors =>
         _sessionManager.LastEnumerationErrors;
@@ -69,7 +142,13 @@ internal sealed class OnlineCanWorkspaceService
             lock (_gate)
             {
                 _displaySubscription = subscription;
+                _displaySource = null;
+                _selectedDisplayChannelIndex = 0;
                 _transmitter = transmitter;
+                _recorder = null;
+                ObserveIntegrityAlertLocked();
+                _alertSession = result.Session;
+                _observedAlertVersion = 0;
                 SignalDisplaySourceChangedLocked();
             }
 
@@ -106,9 +185,24 @@ internal sealed class OnlineCanWorkspaceService
                 return configured;
             }
 
-            return await RunBlockingDeviceOperationAsync(
+            var displayStartSequence = session.LastAssignedSequence;
+            var started = await RunBlockingDeviceOperationAsync(
                     () => session.StartChannelAsync(configuration.ChannelIndex, cancellationToken))
                 .ConfigureAwait(false);
+            if (started.Succeeded)
+            {
+                if (configuration.Mode == CanChannelMode.Normal)
+                {
+                    var enabled = transmitter.UnlockChannel(configuration.ChannelIndex);
+                    if (!enabled.Succeeded) return enabled;
+                }
+                ActivateSelectedDisplaySource(
+                    session,
+                    configuration.ChannelIndex,
+                    displayStartSequence);
+            }
+
+            return started;
         }
         finally
         {
@@ -132,9 +226,15 @@ internal sealed class OnlineCanWorkspaceService
             }
 
             await transmitter.StopChannelAsync(channelIndex).ConfigureAwait(false);
-            return await RunBlockingDeviceOperationAsync(
+            var stopped = await RunBlockingDeviceOperationAsync(
                     () => session.StopChannelAsync(channelIndex, cancellationToken))
                 .ConfigureAwait(false);
+            if (stopped.Succeeded)
+            {
+                ClearDisplaySourceForChannel(channelIndex);
+            }
+
+            return stopped;
         }
         finally
         {
@@ -207,6 +307,152 @@ internal sealed class OnlineCanWorkspaceService
 
     public int ReleaseCompletedTransmitRuns() =>
         GetTransmitter()?.ReleaseCompletedRuns() ?? 0;
+
+    public async ValueTask<CanOperationResult> StartRecordingAsync(
+        OnlineAscRecordingOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await StartRecordingCoreAsync(options, OnlineRecordingOwnerKind.Manual, null)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _commandGate.Release();
+            OnStateChanged();
+        }
+    }
+
+    private async ValueTask<CanOperationResult> StartRecordingCoreAsync(
+        OnlineAscRecordingOptions options, OnlineRecordingOwnerKind ownerKind, Guid? testRunId)
+    {
+        var session = ActiveSession;
+        if (session is null || session.GetSnapshot().DeviceState != CanDeviceSessionState.Open)
+            return CanOperationResult.Failure(CanDeviceErrorCode.DeviceNotOpen);
+
+        if (RecordingSnapshot?.IsRecording == true)
+            return CanOperationResult.Failure(CanDeviceErrorCode.DeviceBusy, "An ASC recording is already running.");
+
+        var header = new OnlineAscV1Header(
+            Guid.NewGuid(), session.SessionId, session.Device.AdapterType,
+            session.Device.DeviceInstanceId, 1,
+            OnlineAscV1TimestampCapability.From(session.Device.Capabilities.DeviceTimestamp),
+            ownerKind, testRunId);
+        try
+        {
+            var recorder = await OnlineAscRecorder.StartAsync(
+                session.Frames, header, options, session.GetSnapshot,
+                session.ReportRecordingDiagnostic).ConfigureAwait(false);
+            lock (_gate) _recorder = recorder;
+            return CanOperationResult.Success();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                         ArgumentException or NotSupportedException)
+        {
+            session.ReportRecordingFailure(new CanSessionDiagnostic(
+                CanSessionDiagnosticCode.RecordingFailed, exception.Message,
+                DateTimeOffset.Now, header.RecordingId, MissingRange: "Unknown; recording did not start."));
+            return CanOperationResult.Failure(CanDeviceErrorCode.InternalError, exception.Message);
+        }
+    }
+
+    public async ValueTask<OnlineRecordingAcquireResult> AcquireTestRecordingAsync(
+        Guid testRunId, OnlineAscRecordingOptions options, CancellationToken cancellationToken = default)
+    {
+        if (testRunId == Guid.Empty) throw new ArgumentException("A test run ID is required.", nameof(testRunId));
+        await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var session = ActiveSession;
+            if (session is null || session.GetSnapshot().DeviceState != CanDeviceSessionState.Open)
+                return new(CanOperationResult.Failure(CanDeviceErrorCode.DeviceNotOpen), null);
+            var snapshot = RecordingSnapshot;
+            if (snapshot is { IsRecording: true })
+            {
+                if (!snapshot.IsComplete)
+                    return new(CanOperationResult.Failure(CanDeviceErrorCode.ChannelStateInvalid,
+                        "Incomplete recording cannot be acquired as test evidence."), null);
+                if (snapshot.OwnerKind == OnlineRecordingOwnerKind.ProtocolTest && snapshot.OwnerTestRunId != testRunId)
+                    return new(CanOperationResult.Failure(CanDeviceErrorCode.DeviceBusy,
+                        "The ASC recording belongs to another test run."), null);
+                return new(CanOperationResult.Success(), new(snapshot.RecordingId, testRunId,
+                    snapshot.OwnerKind == OnlineRecordingOwnerKind.ProtocolTest));
+            }
+            var result = await StartRecordingCoreAsync(options, OnlineRecordingOwnerKind.ProtocolTest, testRunId)
+                .ConfigureAwait(false);
+            return new(result, result.Succeeded ? new(RecordingSnapshot!.RecordingId, testRunId, true) : null);
+        }
+        finally
+        {
+            _commandGate.Release();
+            OnStateChanged();
+        }
+    }
+
+    public ValueTask<OnlineRecordingStopResult> StopRecordingAsync(Guid recordingId) =>
+        StopOwnedRecordingAsync(recordingId, OnlineRecordingOwnerKind.Manual, null);
+
+    public ValueTask<OnlineRecordingStopResult> ReleaseTestRecordingAsync(OnlineRecordingLease lease)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        return StopOwnedRecordingAsync(lease.RecordingId,
+            lease.OwnsRecording ? OnlineRecordingOwnerKind.ProtocolTest : OnlineRecordingOwnerKind.Manual,
+            lease.OwnsRecording ? lease.TestRunId : null, stop: lease.OwnsRecording);
+    }
+
+    private async ValueTask<OnlineRecordingStopResult> StopOwnedRecordingAsync(
+        Guid recordingId, OnlineRecordingOwnerKind ownerKind, Guid? testRunId, bool stop = true)
+    {
+        await _commandGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            OnlineAscRecorder? recorder;
+            lock (_gate) recorder = _recorder;
+            var snapshot = recorder?.GetSnapshot();
+            if (snapshot is null || snapshot.RecordingId != recordingId ||
+                snapshot.OwnerKind != ownerKind || snapshot.OwnerTestRunId != testRunId)
+                return new(CanOperationResult.Failure(CanDeviceErrorCode.ChannelStateInvalid,
+                    "The caller does not own the current ASC recording."), null);
+            return new(CanOperationResult.Success(), stop
+                ? await recorder!.StopAsync().ConfigureAwait(false) : snapshot);
+        }
+        finally
+        {
+            _commandGate.Release();
+            OnStateChanged();
+        }
+    }
+
+    public bool SelectDisplayChannel(int channelIndex)
+    {
+        var session = ActiveSession;
+        if (channelIndex < 0 ||
+            (session is not null && channelIndex >= session.Device.Capabilities.ChannelCount))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            if (_selectedDisplayChannelIndex == channelIndex)
+            {
+                return true;
+            }
+
+            _selectedDisplayChannelIndex = channelIndex;
+            _displaySource = null;
+        }
+
+        if (session is not null)
+        {
+            ActivateSelectedDisplaySource(session, channelIndex);
+        }
+
+        OnStateChanged();
+        return true;
+    }
 
     public IReadOnlyList<OnlineCanFrame> DrainDisplayFrames(int maximumCount)
     {
@@ -312,8 +558,10 @@ internal sealed class OnlineCanWorkspaceService
         await _commandGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
+            if (_shuttingDown) return;
             _shuttingDown = true;
             await DisconnectCoreAsync(CancellationToken.None).ConfigureAwait(false);
+            if (_displayPump is { } pump) await pump.DisposeAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -326,12 +574,15 @@ internal sealed class OnlineCanWorkspaceService
     {
         OnlineCanTransmitCoordinator? transmitter;
         OnlineCanFrameSubscription? subscription;
+        OnlineAscRecorder? recorder;
         lock (_gate)
         {
             transmitter = _transmitter;
             subscription = _displaySubscription;
+            recorder = _recorder;
             _transmitter = null;
             _displaySubscription = null;
+            _displaySource = null;
             SignalDisplaySourceChangedLocked();
         }
 
@@ -343,11 +594,14 @@ internal sealed class OnlineCanWorkspaceService
 
         subscription?.Dispose();
         var session = ActiveSession;
-        return session is null
+        var result = session is null
             ? CanOperationResult.Success()
             : await RunBlockingDeviceOperationAsync(
                     () => session.CloseAsync(cancellationToken))
                 .ConfigureAwait(false);
+        if (recorder is not null)
+            await recorder.StopAsync().ConfigureAwait(false);
+        return result;
     }
 
     private OnlineCanTransmitCoordinator? GetTransmitter()
@@ -358,9 +612,75 @@ internal sealed class OnlineCanWorkspaceService
         }
     }
 
-    private void Transmitter_Changed(object? sender, EventArgs e) => OnStateChanged();
+    private void ClearDisplaySourceForChannel(int channelIndex)
+    {
+        lock (_gate)
+        {
+            if (_selectedDisplayChannelIndex == channelIndex)
+            {
+                _displaySource = null;
+            }
+        }
+    }
 
-    private void OnStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
+    private void ActivateSelectedDisplaySource(
+        OnlineCanSession session,
+        int channelIndex,
+        long? startAfterSequence = null)
+    {
+        var snapshot = session.GetSnapshot();
+        if (snapshot.DeviceState != CanDeviceSessionState.Open ||
+            !snapshot.Channels.Any(channel =>
+                channel.ChannelIndex == channelIndex && channel.State == CanChannelState.Running))
+        {
+            return;
+        }
+
+        var source = new OnlineDisplaySource(
+            session.SessionId,
+            channelIndex,
+            startAfterSequence ?? session.LastAssignedSequence);
+        lock (_gate)
+        {
+            if (_selectedDisplayChannelIndex == channelIndex &&
+                ReferenceEquals(ActiveSession, session))
+            {
+                _displaySource = source;
+            }
+        }
+    }
+
+    private void Transmitter_Changed(object? sender, EventArgs e)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(sender, _transmitter)) return;
+        }
+        OnStateChanged();
+    }
+
+    private void OnStateChanged()
+    {
+        var snapshot = ActiveSession?.GetSnapshot();
+        OnlineCanDisplayPump? pump;
+        OnlineDisplaySource? source;
+        lock (_gate)
+        {
+            if (_displaySource is { } current &&
+                (snapshot is null || snapshot.SessionId != current.SessionId ||
+                 snapshot.DeviceState != CanDeviceSessionState.Open ||
+                 !snapshot.Channels.Any(channel => channel.ChannelIndex == current.ChannelIndex &&
+                     channel.State == CanChannelState.Running)))
+            {
+                _displaySource = null;
+                SignalDisplaySourceChangedLocked();
+            }
+            pump = _displayPump;
+            source = _displaySource;
+        }
+        pump?.SetSource(source);
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     private static async ValueTask<T> RunBlockingDeviceOperationAsync<T>(
         Func<ValueTask<T>> operation) =>

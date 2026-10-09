@@ -685,11 +685,11 @@ public sealed class OnlineCanTransmitCoordinatorTests
     }
 
     [Test]
-    public async Task SendFailureStopsAndLocksOnlyTheAffectedChannelsWork()
+    public async Task DriverFailureStopsAndLocksOnlyTheAffectedChannelsWork()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario()
             .SetSendResult(0, CanOperationResult.Failure(
-                CanDeviceErrorCode.SendFailed,
+                CanDeviceErrorCode.InternalError,
                 "Virtual driver rejected the transmit request.",
                 "VIRTUAL_SEND_FAILED",
                 true));
@@ -722,7 +722,7 @@ public sealed class OnlineCanTransmitCoordinatorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.SendFailed));
+            Assert.That(result.Error?.Code, Is.EqualTo(CanDeviceErrorCode.InternalError));
             Assert.That(
                 snapshots.Single(run => run.DefinitionId == can1.Id).EndReason,
                 Is.EqualTo(PeriodicTransmitEndReason.DriverError));
@@ -735,6 +735,44 @@ public sealed class OnlineCanTransmitCoordinatorTests
             Assert.That(channels[1].IsTransmitUnlocked, Is.True);
         });
 
+        await coordinator.StopAllAsync();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task OrdinaryPeriodicSendFailureStopsOnlyItsRunAndKeepsReception(bool isRecoverable)
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario()
+            .SetSendResult(0, CanOperationResult.Failure(CanDeviceErrorCode.SendFailed,
+                "No frame was transmitted.", isRecoverable: isRecoverable));
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) }, scenario.Clock,
+            new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
+        var session = await OpenRunningSession(manager, 0, 1);
+        using var subscription = session.Frames.Subscribe("periodic-failure-receive", 8,
+            OnlineFrameDeliveryClass.Complete);
+        await using var coordinator = new OnlineCanTransmitCoordinator(session, Capability);
+        Assert.That(coordinator.UnlockChannel(0).Succeeded, Is.True);
+        Assert.That(coordinator.UnlockChannel(1).Succeeded, Is.True);
+        var sleeping = PeriodicTransmitDefinition.Continuous("Unaffected run", CreateRequest(0),
+            TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(10));
+        var failing = PeriodicTransmitDefinition.Continuous("Failing run", CreateRequest(0),
+            TimeSpan.FromSeconds(1));
+        Assert.That(coordinator.Start(sleeping).Succeeded, Is.True);
+        Assert.That(coordinator.Start(failing).Succeeded, Is.True);
+        await WaitUntilAsync(() => !coordinator.GetSnapshots().Single(run => run.DefinitionId == failing.Id).IsRunning);
+        var snapshot = coordinator.GetSnapshots().Single(run => run.DefinitionId == failing.Id);
+        Assert.That(snapshot.EndReason, Is.EqualTo(PeriodicTransmitEndReason.SendFailed));
+        Assert.That(snapshot.FailedCount, Is.EqualTo(1));
+        Assert.That(snapshot.PlannedCount, Is.EqualTo(1));
+        Assert.That(coordinator.GetTransmitAuditPage(failing.Id, 1, 10)!.Entries, Has.Count.EqualTo(1));
+        Assert.That(coordinator.GetSnapshots().Single(run => run.DefinitionId == sleeping.Id).IsRunning, Is.True);
+        Assert.That(session.GetSnapshot().Channels.Select(channel => channel.State), Is.All.EqualTo(CanChannelState.Running));
+        scenario.EnqueueReceiveBatch(0, new[] { CreateRequest(0).Frame });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        Assert.That((await subscription.Reader.ReadAsync(timeout.Token)).Direction, Is.EqualTo(CanFrameDirection.Receive));
+        scenario.SetSendResult(0, CanOperationResult.Success());
+        Assert.That((await coordinator.SendOnceAsync(CreateRequest(0))).Succeeded, Is.True);
         await coordinator.StopAllAsync();
     }
 

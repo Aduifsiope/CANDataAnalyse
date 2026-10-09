@@ -9,7 +9,9 @@ internal readonly record struct DeviceTimestampResolution(
     long Epoch,
     double? RelativeTimeSeconds,
     double? ResolutionSeconds,
-    CanSessionDiagnostic? Diagnostic);
+    CanSessionDiagnostic? Diagnostic,
+    ulong? ZeroRawTimestamp,
+    long WrapCount);
 
 internal sealed class DeviceTimestampDomainTracker
 {
@@ -77,7 +79,9 @@ internal sealed class DeviceTimestampDomainTracker
                     state.Epoch,
                     null,
                     _capability.SecondsPerTick,
-                    diagnostic);
+                    diagnostic,
+                    state.ZeroRawTimestamp,
+                    state.WrapCount);
             }
 
             var extended = state.Resolve(
@@ -99,7 +103,9 @@ internal sealed class DeviceTimestampDomainTracker
                         CanSessionDiagnosticCode.DeviceTimestampContinuityLost,
                         $"The device timestamp changed discontinuously in {domainId}; a new time epoch was started.",
                         observedAt)
-                    : null);
+                    : null,
+                state.ZeroRawTimestamp,
+                state.WrapCount);
         }
     }
 

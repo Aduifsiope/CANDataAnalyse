@@ -17,12 +17,21 @@ public enum CanSessionDiagnosticCode
     ChannelFaulted,
     DeviceTimestampUnavailable,
     DeviceTimestampContinuityLost,
+    RecordingFailed,
+    RecordingBacklog,
+    RecordingBacklogRecovered,
 }
 
 public sealed record CanSessionDiagnostic(
     CanSessionDiagnosticCode Code,
     string DiagnosticMessage,
-    DateTimeOffset ObservedAt);
+    DateTimeOffset ObservedAt,
+    Guid? RecordingId = null,
+    DateTimeOffset? LastSuccessfulWriteAt = null,
+    string? MissingRange = null)
+{
+    public bool RequiresAcknowledgement => Code != CanSessionDiagnosticCode.RecordingBacklogRecovered;
+}
 
 public sealed class HostClockContinuityMonitor
 {

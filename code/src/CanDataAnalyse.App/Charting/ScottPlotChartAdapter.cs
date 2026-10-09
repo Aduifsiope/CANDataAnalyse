@@ -1,6 +1,6 @@
-using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.Charting;
 using ScottPlot;
 using ScottPlot.Plottables;
 using ScottPlot.TickGenerators;
@@ -11,6 +11,7 @@ namespace CanDataAnalyse.App.Charting;
 public sealed class ScottPlotChartAdapter
 {
     private const int MarkerSpacingPixels = 12;
+    private const int MaximumOnlineSegmentSamples = 262_144;
     private const float MarkerLineClearancePixels = 4;
     private const double AlignmentAnchorFractionFromBottom = 0.44d;
     private const double MinimumTickCountAroundAnchor = 8d;
@@ -24,10 +25,293 @@ public sealed class ScottPlotChartAdapter
     private readonly Dictionary<ChartSeriesKey, DataLogger> _liveLoggersBySeries = new();
     private readonly Dictionary<ChartSeriesKey, LiveSeriesState> _liveStateBySeries = new();
     private readonly Dictionary<ChartSeriesKey, MarkerSeries> _markerSeriesByKey = new();
+    private readonly Dictionary<ChartSeriesKey, OnlineSeriesRenderState> _onlineSeries = new();
     private readonly Dictionary<Plot, Crosshair> _crosshairs = new();
     private readonly Dictionary<Plot, (VerticalLine CursorA, VerticalLine CursorB)> _measurementLines = new();
     private Plot? _measurementDragPlot;
     private VerticalLine? _measurementLineBeingDragged;
+    private bool _onlineRelativeTime;
+    private bool _onlineCalendarTime;
+    private OnlineChartTimeAnchor? _onlineTimeAnchor;
+
+    public void SetOnlineRelativeTime(bool enabled)
+    {
+        _onlineRelativeTime = enabled;
+        if (!enabled)
+        {
+            _onlineSeries.Clear();
+            _onlineCalendarTime = false;
+            _onlineTimeAnchor = null;
+        }
+    }
+
+    public void SetOnlineTimeAnchor(OnlineChartTimeAnchor? anchor)
+    {
+        if (_onlineCalendarTime && _onlineTimeAnchor == anchor) return;
+        _onlineCalendarTime = true;
+        _onlineTimeAnchor = anchor;
+        if (_onlineRelativeTime) RefreshOnlineViewport();
+    }
+
+    public void ResetOnlineSamples(
+        IReadOnlyList<OnlineSignalSample> samples,
+        Func<ChartSeriesKey, bool>? mayExpandYAxis = null)
+    {
+        _onlineSeries.Clear();
+        foreach (var (key, logger) in _liveLoggersBySeries)
+        {
+            logger.Data.Clear();
+            logger.ManageAxisLimits = false;
+            var plot = _overlayAxesBySeries.TryGetValue(key, out var axis)
+                ? axis.Plot
+                : _seriesByPlot.First(entry => entry.Value?.Source.Key == key).Key;
+            var marker = CreateOnlineMarker(plot, logger);
+            _onlineSeries[key] = new OnlineSeriesRenderState(
+                key, plot, new List<OnlineSegment> { new(logger, marker) }, logger.IsVisible);
+        }
+        AppendOnlineSamples(samples, followLatest: false,
+            mayExpandYAxis: mayExpandYAxis, refresh: false);
+        UpdateOnlineMarkerVisibility(GetCurrentViewport(GetPlotPixelWidth()));
+        _plotControl.Refresh();
+    }
+
+    public void AppendOnlineSamples(
+        IReadOnlyList<OnlineSignalSample> samples,
+        bool followLatest,
+        Func<ChartSeriesKey, bool>? mayExpandYAxis = null,
+        bool refresh = true)
+    {
+        double? latest = null;
+        foreach (var sample in samples)
+        {
+            var key = ChartSeriesKey.From(sample.Signal);
+            if (!_onlineSeries.TryGetValue(key, out var state)) continue;
+            if (state.LastTime.HasValue && sample.TimeSeconds < state.LastTime.Value)
+                continue;
+            var segment = state.Segments[^1];
+            if (state.LastTime.HasValue && sample.TimeSeconds - state.LastTime.Value > 2)
+            {
+                segment.Line.Add(state.LastTime.Value + 2, state.LastValue);
+                segment = AddOnlineSegment(state);
+            }
+            else if (segment.Samples.Count >= MaximumOnlineSegmentSamples)
+            {
+                segment = AddOnlineSegment(state);
+                segment.Line.Add(state.LastTime!.Value, state.LastValue);
+                segment.BridgeCoordinateCount = 1;
+                segment.BridgeSequence = state.LastSequence;
+            }
+            segment.Line.Add(sample.TimeSeconds, sample.Value);
+            segment.Marker.Add(sample.TimeSeconds, sample.Value);
+            segment.Samples.Enqueue(sample.SessionSequence);
+            state.LastTime = sample.TimeSeconds;
+            state.LastValue = sample.Value;
+            state.LastSequence = sample.SessionSequence;
+            latest = latest.HasValue
+                ? Math.Max(latest.Value, sample.TimeSeconds)
+                : sample.TimeSeconds;
+            var yAxis = segment.Line.Axes.YAxis;
+            var range = yAxis.Range;
+            if ((mayExpandYAxis is null || mayExpandYAxis(key)) &&
+                (sample.Value < range.Min || sample.Value > range.Max))
+            {
+                var margin = Math.Max(0.5, Math.Abs(sample.Value) * 0.05);
+                yAxis.Range.Set(
+                    Math.Min(range.Min, sample.Value - margin),
+                    Math.Max(range.Max, sample.Value + margin));
+            }
+        }
+        if (followLatest && latest.HasValue)
+        {
+            SetOnlineLatestX(latest.Value);
+        }
+        if (refresh && samples.Count > 0)
+        {
+            UpdateOnlineMarkerVisibility(GetCurrentViewport(GetPlotPixelWidth()));
+            _plotControl.Refresh();
+        }
+    }
+
+    public void TrimOnlineBefore(long firstRetainedSequence)
+    {
+        foreach (var state in _onlineSeries.Values)
+        {
+            for (var index = state.Segments.Count - 1; index >= 0; index--)
+            {
+                var segment = state.Segments[index];
+                var removed = 0;
+                while (segment.Samples.TryPeek(out var sequence) && sequence < firstRetainedSequence)
+                {
+                    segment.Samples.Dequeue();
+                    removed++;
+                }
+                if (segment.BridgeCoordinateCount > 0 &&
+                    segment.BridgeSequence < firstRetainedSequence)
+                {
+                    segment.Line.Data.Coordinates.RemoveRange(0, segment.BridgeCoordinateCount);
+                    segment.BridgeCoordinateCount = 0;
+                }
+                if (segment.Samples.Count == 0 && index < state.Segments.Count - 1)
+                {
+                    state.Plot.Remove(segment.Line);
+                    state.Plot.Remove(segment.Marker);
+                    state.Segments.RemoveAt(index);
+                }
+                else if (removed > 0)
+                {
+                    segment.Line.Data.Coordinates.RemoveRange(0, removed);
+                    segment.Marker.Data.Coordinates.RemoveRange(0, removed);
+                }
+            }
+            if (state.Segments.All(segment => segment.Samples.Count == 0))
+            {
+                state.LastTime = null;
+                state.LastValue = 0;
+                state.LastSequence = 0;
+                foreach (var segment in state.Segments)
+                {
+                    segment.Line.Data.Clear();
+                    segment.Marker.Data.Clear();
+                }
+            }
+        }
+    }
+
+    public void RefreshOnlineViewport()
+    {
+        var viewport = GetCurrentViewport(GetPlotPixelWidth());
+        foreach (var plot in Plots) ConfigureTimeAxis(plot, viewport);
+        UpdateOnlineMarkerVisibility(viewport);
+        _plotControl.Refresh();
+    }
+
+    public void FollowOnlineLatest()
+    {
+        var latest = _onlineSeries.Values.Select(state => state.LastTime).Max();
+        if (latest.HasValue) SetOnlineLatestX(latest.Value);
+        RefreshOnlineViewport();
+    }
+
+    private void SetOnlineLatestX(double latest)
+    {
+        foreach (var plot in Plots)
+        {
+            plot.Axes.SetLimitsX(latest - 60, latest);
+            ConfigureTimeAxis(plot, new ChartWorkspaceViewport(
+                latest - 60, latest, GetPlotPixelWidth()));
+        }
+    }
+
+    private OnlineSegment AddOnlineSegment(OnlineSeriesRenderState state)
+    {
+        var previous = state.Segments[^1].Line;
+        var line = state.Plot.Add.DataLogger();
+        line.Color = previous.Color;
+        line.LineWidth = previous.LineWidth;
+        line.ConnectStyle = ConnectStyle.StepHorizontal;
+        line.MarkerSize = 0;
+        line.ManageAxisLimits = false;
+        line.Axes.YAxis = previous.Axes.YAxis;
+        line.IsVisible = state.UserVisible;
+        var marker = CreateOnlineMarker(state.Plot, line);
+        var segment = new OnlineSegment(line, marker);
+        state.Segments.Add(segment);
+        _liveLoggersBySeries[state.Key] = line;
+        return segment;
+    }
+
+    private static DataLogger CreateOnlineMarker(Plot plot, DataLogger line)
+    {
+        var marker = plot.Add.DataLogger();
+        marker.Color = line.Color;
+        marker.LineWidth = 0;
+        marker.MarkerSize = 4;
+        marker.Axes.YAxis = line.Axes.YAxis;
+        marker.ManageAxisLimits = false;
+        marker.IsVisible = false;
+        return marker;
+    }
+
+    private void UpdateOnlineMarkerVisibility(ChartWorkspaceViewport viewport)
+    {
+        foreach (var state in _onlineSeries.Values)
+        {
+            var visibleCount = state.Segments.Sum(segment =>
+            {
+                var points = segment.Marker.Data.Coordinates;
+                return UpperBoundOnline(points, viewport.EndSeconds) -
+                    LowerBoundOnline(points, viewport.StartSeconds);
+            });
+            var visible = visibleCount > 0 && visibleCount <=
+                Math.Max(1, viewport.PixelWidth / MarkerSpacingPixels);
+            foreach (var segment in state.Segments)
+            {
+                var points = segment.Line.Data.Coordinates;
+                var intersects = points.Count > 0 &&
+                    points[0].X <= viewport.EndSeconds &&
+                    points[^1].X >= viewport.StartSeconds;
+                segment.Line.IsVisible = state.UserVisible && intersects;
+                segment.Marker.IsVisible = segment.Line.IsVisible && visible;
+            }
+        }
+    }
+
+    private int GetPlotPixelWidth() => Math.Max(1, (int)_plotControl.ActualWidth);
+
+    private static int LowerBoundOnline(IReadOnlyList<Coordinates> points, double x)
+    {
+        var low = 0;
+        var high = points.Count;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (points[middle].X < x) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    private static int UpperBoundOnline(IReadOnlyList<Coordinates> points, double x)
+    {
+        var low = 0;
+        var high = points.Count;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (points[middle].X <= x) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    private sealed class OnlineSeriesRenderState
+    {
+        public OnlineSeriesRenderState(ChartSeriesKey key, Plot plot,
+            List<OnlineSegment> segments, bool userVisible)
+        {
+            Plot = plot;
+            Key = key;
+            Segments = segments;
+            UserVisible = userVisible;
+        }
+
+        public ChartSeriesKey Key { get; }
+        public Plot Plot { get; }
+        public List<OnlineSegment> Segments { get; }
+        public bool UserVisible { get; set; }
+        public double? LastTime { get; set; }
+        public double LastValue { get; set; }
+        public long LastSequence { get; set; }
+    }
+
+    private sealed class OnlineSegment(DataLogger line, DataLogger marker)
+    {
+        public DataLogger Line { get; } = line;
+        public DataLogger Marker { get; } = marker;
+        public Queue<long> Samples { get; } = new();
+        public int BridgeCoordinateCount { get; set; }
+        public long BridgeSequence { get; set; }
+    }
 
     public ScottPlotChartAdapter(WpfPlot plotControl)
     {
@@ -79,7 +363,9 @@ public sealed class ScottPlotChartAdapter
                 LocalizationRuntime.GetStringOrFallback(
                     "Chart.Empty",
                     "没有可显示的曲线"));
-            ConfigurePlot(emptyPlot);
+            ConfigurePlot(emptyPlot, _onlineRelativeTime ? viewport : null);
+            if (_onlineRelativeTime)
+                emptyPlot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
             _plotControl.Reset(emptyPlot);
             _seriesByPlot.Add(emptyPlot, null);
             _plotControl.Refresh();
@@ -109,6 +395,16 @@ public sealed class ScottPlotChartAdapter
         if (snapshot.Series.Count == 0)
         {
             Render(snapshot, viewport, preservedYRanges);
+            return;
+        }
+
+        if (_onlineRelativeTime)
+        {
+            if (snapshot.Mode == ChartDisplayMode.Overlay)
+                RenderLiveOverlayFromScratch(snapshot, viewport, preservedYRanges);
+            else
+                RenderLiveStackedFromScratch(snapshot, viewport, preservedYRanges);
+            _plotControl.Refresh();
             return;
         }
 
@@ -209,6 +505,13 @@ public sealed class ScottPlotChartAdapter
     public void UpdateMarkerVisibility(ChartWorkspaceViewport viewport)
     {
         ArgumentNullException.ThrowIfNull(viewport);
+
+        if (_onlineSeries.Count > 0)
+        {
+            UpdateOnlineMarkerVisibility(viewport);
+            _plotControl.Refresh();
+            return;
+        }
 
         var markerThreshold = Math.Max(1, viewport.PixelWidth / MarkerSpacingPixels);
         foreach (var markerSeries in _markerSeriesByKey.Values)
@@ -313,6 +616,17 @@ public sealed class ScottPlotChartAdapter
             found = true;
         }
 
+        if (_onlineSeries.TryGetValue(key, out var online))
+        {
+            online.UserVisible = isVisible;
+            foreach (var segment in online.Segments)
+            {
+                segment.Line.IsVisible = isVisible;
+                if (!isVisible) segment.Marker.IsVisible = false;
+            }
+            found = true;
+        }
+
         if (_markerSeriesByKey.TryGetValue(key, out var markerSeries))
         {
             markerSeries.SeriesIsVisible = isVisible;
@@ -353,7 +667,8 @@ public sealed class ScottPlotChartAdapter
                 ReflowStackedPlots(viewport);
             }
 
-            UpdateMarkerVisibility(viewport);
+            if (_onlineRelativeTime) UpdateOnlineMarkerVisibility(viewport);
+            else UpdateMarkerVisibility(viewport);
         }
 
         return found;
@@ -710,6 +1025,11 @@ public sealed class ScottPlotChartAdapter
                 ChartPlotKey.ForSeries(series.Source.Key),
                 new[] { series },
                 preservedYRanges);
+            if (_onlineRelativeTime)
+            {
+                var range = ResolveYRange(series.Source.Key, snapshot, preservedYRanges);
+                plot.Axes.SetLimitsY(range.Min, range.Max);
+            }
             AddCrosshair(plot);
             AddMeasurementLines(plot);
             _seriesByPlot.Add(plot, series);
@@ -837,7 +1157,7 @@ public sealed class ScottPlotChartAdapter
         }
     }
 
-    private static void ConfigurePlot(
+    private void ConfigurePlot(
         Plot plot,
         ChartWorkspaceViewport? viewport = null)
     {
@@ -860,10 +1180,39 @@ public sealed class ScottPlotChartAdapter
         }
     }
 
-    private static void ConfigureTimeAxis(
+    private void ConfigureTimeAxis(
         Plot plot,
         ChartWorkspaceViewport viewport)
     {
+        if (_onlineRelativeTime)
+        {
+            if (_onlineCalendarTime)
+            {
+                var anchor = _onlineTimeAnchor;
+                if (anchor is null)
+                {
+                    plot.Axes.Bottom.TickGenerator = new NumericAutomatic { LabelFormatter = _ => "--" };
+                    plot.Axes.Bottom.Label.Text = string.Empty;
+                    return;
+                }
+                var start = anchor.ToUnixSeconds(viewport.StartSeconds);
+                var end = anchor.ToUnixSeconds(viewport.EndSeconds);
+                var anchorCrossesDate = ChartTimeFormatter.CrossesLocalDate(start, end);
+                plot.Axes.Bottom.TickGenerator = new NumericAutomatic
+                {
+                    LabelFormatter = seconds => ChartTimeFormatter.FormatAxisTick(
+                        anchor.ToUnixSeconds(seconds), anchorCrossesDate)
+                };
+                plot.Axes.Bottom.Label.Text = ChartTimeFormatter.GetAxisDateTitle(start, end) ?? string.Empty;
+                return;
+            }
+            plot.Axes.Bottom.TickGenerator = new NumericAutomatic
+            {
+                LabelFormatter = value => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+            };
+            plot.Axes.Bottom.Label.Text = "s";
+            return;
+        }
         var crossesDate = ChartTimeFormatter.CrossesLocalDate(
             viewport.StartSeconds,
             viewport.EndSeconds);
@@ -1131,7 +1480,7 @@ public sealed class ScottPlotChartAdapter
             isVisible);
     }
 
-    private static DataLogger AddLiveSeries(
+    private DataLogger AddLiveSeries(
         Plot plot,
         ChartDisplaySeries series,
         IYAxis yAxis,
@@ -1140,6 +1489,7 @@ public sealed class ScottPlotChartAdapter
     {
         var color = ParseColor(series.Source.Series.Signal.Color);
         var logger = plot.Add.DataLogger();
+        if (_onlineRelativeTime) logger.ManageAxisLimits = false;
         logger.Color = color;
         logger.LineWidth = (float)lineWidth;
         logger.MarkerSize = 0;

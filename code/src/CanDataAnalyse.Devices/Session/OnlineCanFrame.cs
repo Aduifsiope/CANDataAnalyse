@@ -18,4 +18,6 @@ public sealed record OnlineCanFrame(
     long AdapterBatchSequence,
     int BatchIndex,
     long SessionSequence,
-    CanFrame Frame);
+    CanFrame Frame,
+    ulong? DeviceTimeZeroRaw = null,
+    long DeviceTimeWrapCount = 0);

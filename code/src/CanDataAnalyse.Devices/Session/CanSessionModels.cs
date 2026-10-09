@@ -86,7 +86,9 @@ public sealed record OnlineCanSessionSnapshot(
     long CompleteSubscriptionOverflows,
     IReadOnlyList<CanChannelStatusSnapshot> Channels,
     CanDeviceError? LastError,
-    IReadOnlyList<CanSessionDiagnostic> Diagnostics);
+    IReadOnlyList<CanSessionDiagnostic> Diagnostics,
+    long IntegrityAlertVersion = 0,
+    CanSessionDiagnostic? LatestIntegrityAlert = null);
 
 public sealed record CanSessionOpenResult(
     bool Succeeded,

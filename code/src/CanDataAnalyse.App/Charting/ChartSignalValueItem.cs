@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.App.Localization;
@@ -208,6 +209,13 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
         EnumText = sample.EnumText is null
             ? string.Empty
             : $" = {sample.EnumText}";
+    }
+
+    public void UpdateOnlineValue(double timeSeconds, double value, string? timeText = null)
+    {
+        ValueText = value.ToString("G6", CultureInfo.CurrentCulture);
+        TimeText = timeText ?? timeSeconds.ToString("0.###", CultureInfo.CurrentCulture) + " s";
+        EnumText = string.Empty;
     }
 
     public void UpdateDualCursorValue(ChartDualCursorSeriesMeasurement measurement)

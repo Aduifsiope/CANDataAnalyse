@@ -6,6 +6,12 @@ internal sealed class FakeCanalystNativeApi : ICanalystNativeApi
 {
     public uint CloseResult { get; set; } = 1;
 
+    public uint? TransmitResult { get; set; }
+
+    public Exception? TransmitException { get; set; }
+
+    public uint ResetResult { get; set; } = 1;
+
     public List<CanalystBoardInfo> Devices { get; } = new();
 
     public List<int> OpenedDeviceIndexes { get; } = new();
@@ -74,7 +80,7 @@ internal sealed class FakeCanalystNativeApi : ICanalystNativeApi
     public uint ResetChannel(int deviceIndex, int channelIndex)
     {
         ResetChannels.Add(channelIndex);
-        return 1;
+        return ResetResult;
     }
 
     public uint GetReceiveCount(int deviceIndex, int channelIndex) =>
@@ -95,7 +101,8 @@ internal sealed class FakeCanalystNativeApi : ICanalystNativeApi
         IReadOnlyList<CanalystCanObject> frames)
     {
         Transmissions.Add((deviceIndex, channelIndex, frames.ToArray()));
-        return checked((uint)frames.Count);
+        if (TransmitException is not null) throw TransmitException;
+        return TransmitResult ?? checked((uint)frames.Count);
     }
 
     public void Dispose()

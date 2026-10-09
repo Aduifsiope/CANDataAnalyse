@@ -7,6 +7,7 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
 {
     private readonly Func<int, IReadOnlyList<OnlineCanFrame>> _drain;
     private readonly Func<CancellationToken, ValueTask> _waitForData;
+    private readonly object _requestGate = new();
     private readonly SemaphoreSlim _queryChanged = new(0, 1);
     private readonly CancellationTokenSource _cancellation = new();
     private readonly OnlineCanDisplayModel _model = new();
@@ -19,14 +20,23 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
     private Task? _queryReady;
 
     public OnlineCanDisplayPump(Func<int, IReadOnlyList<OnlineCanFrame>> drain,
-        Func<CancellationToken, ValueTask> waitForData)
+        Func<CancellationToken, ValueTask> waitForData,
+        OnlineDisplaySource? initialSource = null)
     {
         _drain = drain;
         _waitForData = waitForData;
+        Model = new OnlineChartDataModel(synchronizationGate: _requestGate,
+            retainedFrames: _model.CaptureHistory,
+            retainedCapacity: () => _model.Capacity,
+            retainedCount: () => _model.RetainedCount,
+            firstRetainedSequence: () => _model.OldestFrame?.SessionSequence);
+        Model.SetSource(initialSource);
+        _request = _request with { Source = initialSource };
         _worker = Task.Run(RunAsync);
     }
 
     public OnlineDisplayPage? Latest => Volatile.Read(ref _latest);
+    public OnlineChartDataModel Model { get; }
     public event EventHandler? PageAvailable;
     public Exception? Failure => Volatile.Read(ref _failure);
     internal long LastSequence => Interlocked.Read(ref _lastSequence);
@@ -34,54 +44,121 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
 
     public long SetQuery(OnlineDisplayQuery query)
     {
-        var previous = Volatile.Read(ref _request);
-        var next = previous with { Query = query, Revision = previous.Revision + 1 };
-        Volatile.Write(ref _request, next);
-        if (_queryChanged.CurrentCount == 0) _queryChanged.Release();
-        return next.Revision;
+        lock (_requestGate)
+        {
+            var next = _request with { Query = query, Revision = _request.Revision + 1 };
+            Volatile.Write(ref _request, next);
+            SignalRequestChanged();
+            return next.Revision;
+        }
     }
 
     public long Clear()
     {
-        var previous = Volatile.Read(ref _request);
-        var next = previous with { Revision = previous.Revision + 1, ClearRevision = previous.ClearRevision + 1 };
-        Volatile.Write(ref _request, next);
+        lock (_requestGate)
+        {
+            var next = _request with { Revision = _request.Revision + 1, ClearRevision = _request.ClearRevision + 1 };
+            Volatile.Write(ref _request, next);
+            SignalRequestChanged();
+            return next.Revision;
+        }
+    }
+
+    public long SetSource(OnlineDisplaySource? source)
+    {
+        lock (_requestGate)
+        {
+            if (_request.Source == source) return _request.Revision;
+
+            _model.Clear();
+            Model.SetSource(source);
+
+            var next = _request with
+            {
+                Source = source,
+                Revision = _request.Revision + 1,
+            };
+            Volatile.Write(ref _request, next);
+            SignalRequestChanged();
+            return next.Revision;
+        }
+    }
+
+    public long SetCapacity(int capacity)
+    {
+        if (capacity is < OnlineCanDisplayModel.MinimumCapacity or > OnlineCanDisplayModel.MaximumCapacity)
+            throw new ArgumentOutOfRangeException(nameof(capacity));
+        lock (_requestGate)
+        {
+            if (_request.Capacity == capacity) return _request.Revision;
+            _model.SetCapacity(capacity);
+            var next = _request with { Capacity = capacity, Revision = _request.Revision + 1 };
+            Volatile.Write(ref _request, next);
+            SignalRequestChanged();
+            return next.Revision;
+        }
+    }
+
+    private void SignalRequestChanged()
+    {
         if (_queryChanged.CurrentCount == 0) _queryChanged.Release();
-        return next.Revision;
     }
 
     private async Task RunAsync()
     {
         var clearRevision = 0L;
         var queryRevision = -1L;
+        var capacity = _model.Capacity;
         var nextPublish = 0L;
         var dirty = true;
         try
         {
             while (!_cancellation.IsCancellationRequested)
             {
-                var request = Volatile.Read(ref _request);
-                if (request.ClearRevision != clearRevision)
+                IReadOnlyList<OnlineCanFrame> batch;
+                var publish = false;
+                var hasSource = false;
+                lock (_requestGate)
                 {
-                    _model.Clear();
-                    clearRevision = request.ClearRevision;
-                    dirty = true;
+                    var request = _request;
+                    hasSource = request.Source is not null;
+                    if (request.Capacity != capacity)
+                    {
+                        _model.SetCapacity(request.Capacity);
+                        capacity = request.Capacity;
+                        dirty = true;
+                    }
+                    if (request.ClearRevision != clearRevision)
+                    {
+                        _model.Clear();
+                        Model.ClearRetainedHistory();
+                        clearRevision = request.ClearRevision;
+                        dirty = true;
+                    }
+                    batch = hasSource ? _drain(4096) : Array.Empty<OnlineCanFrame>();
+                    var now = Environment.TickCount64;
+                    var lastSequence = _model.LastSequence;
+                    if (request.Source is { } source)
+                    {
+                        _model.Append(batch, now, source);
+                        foreach (var frame in batch) Model.Append(frame);
+                    }
+                    dirty |= _model.LastSequence != lastSequence;
+                    Interlocked.Exchange(ref _lastSequence, _model.LastSequence);
+                    if ((dirty && now >= nextPublish) || queryRevision != request.Revision)
+                    {
+                        Volatile.Write(ref _latest, _model.Read(request.Query, request.Revision));
+                        queryRevision = request.Revision;
+                        nextPublish = now + 16;
+                        dirty = false;
+                        publish = true;
+                    }
                 }
-                var batch = _drain(4096);
-                var now = Environment.TickCount64;
-                _model.Append(batch, now);
-                dirty |= batch.Count != 0;
-                Interlocked.Exchange(ref _lastSequence, _model.LastSequence);
-                if ((dirty && now >= nextPublish) || queryRevision != request.Revision)
-                {
-                    Volatile.Write(ref _latest, _model.Read(request.Query, request.Revision));
-                    PageAvailable?.Invoke(this, EventArgs.Empty);
-                    queryRevision = request.Revision;
-                    nextPublish = now + 16;
-                    dirty = false;
-                }
+                if (publish) PageAvailable?.Invoke(this, EventArgs.Empty);
                 if (batch.Count == 0)
-                    await WaitForWorkAsync(dirty ? (int)Math.Max(1, nextPublish - Environment.TickCount64) : Timeout.Infinite)
+                    await WaitForWorkAsync(
+                            dirty ? (int)Math.Max(1, nextPublish - Environment.TickCount64) : Timeout.Infinite,
+                            hasSource)
                         .ConfigureAwait(false);
                 else
                     await Task.Yield();
@@ -102,16 +179,22 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
         }
     }
 
-    private async Task WaitForWorkAsync(int maximumWaitMilliseconds)
+    private async Task WaitForWorkAsync(int maximumWaitMilliseconds, bool listenForData)
     {
         // Keep the losing wait alive: normal arrivals must not throw cancellation exceptions
         // or register an ever-growing set of channel readers/query waiters.
-        _dataReady ??= _waitForData(_cancellation.Token).AsTask();
+        if (listenForData)
+            _dataReady ??= _waitForData(_cancellation.Token).AsTask();
         _queryReady ??= _queryChanged.WaitAsync(_cancellation.Token);
-        var completed = maximumWaitMilliseconds == Timeout.Infinite
-            ? await Task.WhenAny(_dataReady, _queryReady).ConfigureAwait(false)
-            : await Task.WhenAny(_dataReady, _queryReady,
-                Task.Delay(maximumWaitMilliseconds, _cancellation.Token)).ConfigureAwait(false);
+        var completed = listenForData
+            ? maximumWaitMilliseconds == Timeout.Infinite
+                ? await Task.WhenAny(_dataReady!, _queryReady).ConfigureAwait(false)
+                : await Task.WhenAny(_dataReady!, _queryReady,
+                    Task.Delay(maximumWaitMilliseconds, _cancellation.Token)).ConfigureAwait(false)
+            : maximumWaitMilliseconds == Timeout.Infinite
+                ? await Task.WhenAny(_queryReady).ConfigureAwait(false)
+                : await Task.WhenAny(_queryReady,
+                    Task.Delay(maximumWaitMilliseconds, _cancellation.Token)).ConfigureAwait(false);
         await completed.ConfigureAwait(false);
         if (ReferenceEquals(completed, _dataReady)) _dataReady = null;
         if (ReferenceEquals(completed, _queryReady)) _queryReady = null;
@@ -125,5 +208,10 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
         _cancellation.Dispose();
     }
 
-    private sealed record Request(OnlineDisplayQuery Query, long Revision, long ClearRevision);
+    private sealed record Request(
+        OnlineDisplayQuery Query,
+        long Revision,
+        long ClearRevision,
+        OnlineDisplaySource? Source = null,
+        int Capacity = OnlineCanDisplayModel.DefaultCapacity);
 }

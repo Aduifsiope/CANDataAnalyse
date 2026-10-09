@@ -36,6 +36,13 @@ public partial class ChartWorkspaceControl : UserControl
     private ChartWorkspaceViewport? _lastRenderedViewport;
     private Popup? _lineWidthPopup;
     private readonly ILocalizationService? _localization;
+    private bool _onlineActive;
+    private bool _onlineCalendarTime;
+    private OnlineChartTimeAnchor? _onlineTimeAnchor;
+    private bool _onlineViewportChangePending;
+    private IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? _lastOnlineYRanges;
+    private Func<(IReadOnlyList<ChartSeriesSource> Sources,
+        IReadOnlyList<OnlineSignalSample> Samples)>? _onlineSnapshotProvider;
 
     public ChartWorkspaceControl()
     {
@@ -103,6 +110,11 @@ public partial class ChartWorkspaceControl : UserControl
 
     public void SetSources(IEnumerable<ChartSeriesSource> sources)
     {
+        _onlineActive = false;
+        _onlineCalendarTime = false;
+        _onlineTimeAnchor = null;
+        _onlineSnapshotProvider = null;
+        _adapter?.SetOnlineRelativeTime(false);
         _controller.SetSources(sources);
         RefreshSignalItems(resetValues: true);
         if (_isLoaded)
@@ -210,6 +222,107 @@ public partial class ChartWorkspaceControl : UserControl
         ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void StartOnlineSources(
+        IReadOnlyList<ChartSeriesSource> sources,
+        IReadOnlyList<OnlineSignalSample> samples,
+        Func<(IReadOnlyList<ChartSeriesSource> Sources,
+            IReadOnlyList<OnlineSignalSample> Samples)> snapshotProvider,
+        bool followLatest = true)
+    {
+        ArgumentNullException.ThrowIfNull(snapshotProvider);
+        var wasOnline = _onlineActive;
+        if (CommitPendingOnlineInteraction()) followLatest = false;
+        var preservedViewport = wasOnline && !followLatest
+            ? _adapter?.GetCurrentViewport(GetPixelWidth())
+            : null;
+        var preservedYRanges = wasOnline ? _adapter?.CaptureYRanges() : null;
+        _onlineSnapshotProvider = snapshotProvider;
+        _onlineActive = true;
+        _adapter?.SetOnlineRelativeTime(true);
+        if (_onlineCalendarTime) _adapter?.SetOnlineTimeAnchor(_onlineTimeAnchor);
+        _controller.SetSources(sources, resetLineWidths: !wasOnline);
+        RefreshSignalItems(resetValues: !wasOnline);
+        if (_adapter is not null)
+        {
+            var viewport = preservedViewport ??
+                (sources.Count == 0 && _onlineTimeAnchor is { } anchor
+                    ? new ChartWorkspaceViewport(anchor.DeviceStartSeconds - 60,
+                        anchor.DeviceStartSeconds, GetPixelWidth())
+                    : _controller.GetFollowLatestViewport(TimeSpan.FromSeconds(60), GetPixelWidth()));
+            RenderLive(viewport, preservedYRanges,
+                fitAutoYAxisToViewport: false,
+                overrideManualYAxisRanges: false);
+            _adapter.ResetOnlineSamples(samples,
+                key => !_controller.HasManualYAxisRange(key));
+            RememberOnlineViewport();
+        }
+        UpdateOnlineValueItems(samples);
+        ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ResumeOnlineFollowLatest()
+    {
+        if (!_onlineActive || _adapter is null) return;
+        if (_onlineViewportChangePending) ProcessOnlineViewportInteraction();
+        _adapter.FollowOnlineLatest();
+        RememberOnlineViewport();
+    }
+
+    public void SetOnlineTimeAnchor(OnlineChartTimeAnchor? anchor)
+    {
+        _onlineCalendarTime = true;
+        _onlineTimeAnchor = anchor;
+        if (_onlineActive) _adapter?.SetOnlineTimeAnchor(anchor);
+    }
+
+    public void AppendOnlineSamples(
+        IReadOnlyList<OnlineSignalSample> samples,
+        long? firstRetainedSequence,
+        bool followLatest)
+    {
+        if (!_onlineActive || _adapter is null) return;
+        if (CommitPendingOnlineInteraction()) followLatest = false;
+        if (firstRetainedSequence.HasValue)
+            _adapter.TrimOnlineBefore(firstRetainedSequence.Value);
+        _adapter.AppendOnlineSamples(
+            samples, followLatest, key => !_controller.HasManualYAxisRange(key));
+        if (samples.Count == 0) _adapter.RefreshOnlineViewport();
+        UpdateOnlineValueItems(samples);
+        RememberOnlineViewport();
+    }
+
+    private void UpdateOnlineValueItems(IReadOnlyList<OnlineSignalSample> samples)
+    {
+        var latestBySignal = new Dictionary<ChartSeriesKey, OnlineSignalSample>();
+        foreach (var sample in samples)
+            latestBySignal[ChartSeriesKey.From(sample.Signal)] = sample;
+        foreach (var (key, sample) in latestBySignal)
+        {
+            if (_signalItemsByKey.TryGetValue(key, out var item))
+                item.UpdateOnlineValue(sample.TimeSeconds, sample.Value,
+                    FormatCursorTime(sample.TimeSeconds));
+        }
+    }
+
+    private void RefreshOnlineStructure(
+        ChartWorkspaceViewport viewport,
+        IReadOnlyDictionary<ChartPlotKey, CoordinateRange>? preservedYRanges,
+        bool fitAutoYAxisToViewport,
+        bool overrideManualYAxisRanges)
+    {
+        if (!_onlineActive || _onlineSnapshotProvider is null || _adapter is null) return;
+        var snapshot = _onlineSnapshotProvider();
+        _controller.SetSources(snapshot.Sources, resetLineWidths: false);
+        RefreshSignalItems(resetValues: false);
+        RenderLive(
+            viewport, preservedYRanges,
+            fitAutoYAxisToViewport, overrideManualYAxisRanges);
+        _adapter.ResetOnlineSamples(snapshot.Samples,
+            key => !_controller.HasManualYAxisRange(key));
+        UpdateOnlineValueItems(snapshot.Samples);
+        RememberOnlineViewport();
+    }
+
     public void ExportPng(string path, PngExportOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -265,9 +378,16 @@ public partial class ChartWorkspaceControl : UserControl
 
     private void ChartWorkspaceControl_Loaded(object sender, RoutedEventArgs e)
     {
-        _adapter = new ScottPlotChartAdapter(PlotControl);
+        var hadAdapter = _adapter is not null;
+        _adapter ??= new ScottPlotChartAdapter(PlotControl);
+        _adapter.SetOnlineRelativeTime(_onlineActive);
+        if (_onlineActive && _onlineCalendarTime) _adapter.SetOnlineTimeAnchor(_onlineTimeAnchor);
         _isLoaded = true;
-        ResetAndRender(preserveYRanges: false);
+        if (hadAdapter && _onlineActive)
+            _adapter.RefreshOnlineViewport();
+        else
+            ResetAndRender(preserveYRanges: false);
+        RememberOnlineViewport();
     }
 
     private void OverlayMode_Checked(object sender, RoutedEventArgs e)
@@ -686,6 +806,11 @@ public partial class ChartWorkspaceControl : UserControl
 
     private void PlotControl_MouseWheel(object sender, MouseWheelEventArgs e)
     {
+        if (_onlineActive)
+        {
+            ScheduleOnlineViewportInteraction();
+            return;
+        }
         UserViewportChanged?.Invoke(this, EventArgs.Empty);
         Dispatcher.BeginInvoke(
             UpdateMarkerVisibilityForCurrentViewport,
@@ -821,7 +946,8 @@ public partial class ChartWorkspaceControl : UserControl
                 Math.Max(start.Y, end.Y));
             _adapter.SetRange(_selectionPlot, range);
             UpdateMarkerVisibilityForCurrentViewport();
-            UserViewportChanged?.Invoke(this, EventArgs.Empty);
+            if (_onlineActive) ProcessOnlineViewportInteraction();
+            else UserViewportChanged?.Invoke(this, EventArgs.Empty);
         }
 
         _selectionPlot = null;
@@ -858,6 +984,12 @@ public partial class ChartWorkspaceControl : UserControl
         object sender,
         MouseButtonEventArgs e)
     {
+        if (_onlineActive)
+        {
+            ScheduleOnlineViewportInteraction();
+            _plotMouseDownPoint = null;
+            return;
+        }
         if (_selectionStart is not null)
         {
             return;
@@ -932,7 +1064,7 @@ public partial class ChartWorkspaceControl : UserControl
     {
         if (!_isLoaded ||
             _plotMouseDownPoint is null ||
-            _hasReportedViewportChangeForCurrentDrag)
+            (!_onlineActive && _hasReportedViewportChangeForCurrentDrag))
         {
             return false;
         }
@@ -943,6 +1075,11 @@ public partial class ChartWorkspaceControl : UserControl
             return false;
         }
 
+        if (_onlineActive)
+        {
+            ScheduleOnlineViewportInteraction();
+            return true;
+        }
         _hasReportedViewportChangeForCurrentDrag = true;
         UserViewportChanged?.Invoke(this, EventArgs.Empty);
         return true;
@@ -965,6 +1102,48 @@ public partial class ChartWorkspaceControl : UserControl
         _hasReportedViewportChangeForCurrentDrag = false;
     }
 
+    private void ScheduleOnlineViewportInteraction()
+    {
+        if (_onlineViewportChangePending) return;
+        _onlineViewportChangePending = true;
+        // Inspect limits after ScottPlot handles input, before the next background append.
+        Dispatcher.BeginInvoke(ProcessOnlineViewportInteraction, DispatcherPriority.Input);
+    }
+
+    private bool CommitPendingOnlineInteraction()
+    {
+        if (!_onlineViewportChangePending || _adapter is null) return false;
+        var previous = _lastRenderedViewport;
+        ProcessOnlineViewportInteraction();
+        return !HasSameTimeRange(previous, _adapter.GetCurrentViewport(GetPixelWidth()));
+    }
+
+    private void ProcessOnlineViewportInteraction()
+    {
+        _onlineViewportChangePending = false;
+        if (!_onlineActive || _adapter is null) return;
+        var viewport = _adapter.GetCurrentViewport(GetPixelWidth());
+        var ranges = _adapter.CaptureYRanges();
+        var changed = ranges.Where(entry => !entry.Key.IsOverlay &&
+            _lastOnlineYRanges is not null &&
+            _lastOnlineYRanges.TryGetValue(entry.Key, out var previous) &&
+            (entry.Value.Min != previous.Min || entry.Value.Max != previous.Max))
+            .ToDictionary(entry => entry.Key, entry => entry.Value);
+        _controller.ApplyPreservedYAxisRanges(changed);
+        if (changed.Count > 0) RefreshSignalItems(resetValues: false);
+        var xChanged = !HasSameTimeRange(_lastRenderedViewport, viewport);
+        RememberOnlineViewport();
+        if (xChanged) UserViewportChanged?.Invoke(this, EventArgs.Empty);
+        _adapter.RefreshOnlineViewport();
+    }
+
+    private void RememberOnlineViewport()
+    {
+        if (!_onlineActive || _adapter is null) return;
+        _lastRenderedViewport = _adapter.GetCurrentViewport(GetPixelWidth());
+        _lastOnlineYRanges = _adapter.CaptureYRanges();
+    }
+
     private static bool IsAnyMouseButtonPressed(MouseEventArgs e) =>
         e.LeftButton == MouseButtonState.Pressed ||
         e.RightButton == MouseButtonState.Pressed ||
@@ -975,6 +1154,12 @@ public partial class ChartWorkspaceControl : UserControl
     private void RefreshTimer_Tick(object? sender, EventArgs e)
     {
         _refreshTimer.Stop();
+        if (_onlineActive)
+        {
+            if (_onlineViewportChangePending) ProcessOnlineViewportInteraction();
+            _adapter?.RefreshOnlineViewport();
+            return;
+        }
         RenderCurrentViewport(
             preserveYRanges: true,
             commitPreservedYAxisRangesWhenXUnchanged: true);
@@ -990,6 +1175,27 @@ public partial class ChartWorkspaceControl : UserControl
         var yRanges = preserveYRanges
             ? _adapter.CaptureYRanges()
             : null;
+        if (_onlineActive && _onlineSnapshotProvider is not null)
+        {
+            var samples = _onlineSnapshotProvider().Samples;
+            if (samples.Count > 0)
+            {
+                var start = samples[0].TimeSeconds;
+                var end = samples[^1].TimeSeconds;
+                var padding = start == end ? 1d : 0d;
+                Render(new ChartWorkspaceViewport(
+                    start - padding, end + padding, GetPixelWidth()),
+                    yRanges, applyPreservedYAxisRanges: false);
+                return;
+            }
+            if (_onlineTimeAnchor is { } anchor)
+            {
+                Render(new ChartWorkspaceViewport(anchor.DeviceStartSeconds - 60,
+                    anchor.DeviceStartSeconds, GetPixelWidth()),
+                    yRanges, applyPreservedYAxisRanges: false);
+                return;
+            }
+        }
         var viewport = _controller.GetFullTimeViewport(GetPixelWidth());
         Render(
             viewport,
@@ -1026,6 +1232,19 @@ public partial class ChartWorkspaceControl : UserControl
     {
         if (_adapter is null)
         {
+            return;
+        }
+
+        if (_onlineActive)
+        {
+            if (applyPreservedYAxisRanges &&
+                _controller.Mode == ChartDisplayMode.Overlay)
+            {
+                _controller.ApplyPreservedYAxisRanges(preservedYRanges);
+                RefreshSignalItems(resetValues: false);
+            }
+            RefreshOnlineStructure(viewport, preservedYRanges,
+                fitAutoYAxisToViewport, overrideManualYAxisRanges);
             return;
         }
 
@@ -1174,7 +1393,9 @@ public partial class ChartWorkspaceControl : UserControl
         {
             if (_signalItemsByKey.TryGetValue(sample.Source.Key, out var item))
             {
-                item.UpdateValue(sample);
+                item.UpdateValue(_onlineActive
+                    ? sample with { TimeText = FormatCursorTime(sample.TimestampSeconds) }
+                    : sample);
             }
         }
     }
@@ -1303,10 +1524,13 @@ public partial class ChartWorkspaceControl : UserControl
             ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
             : value.ToString("0.###", CultureInfo.InvariantCulture);
 
-    private static string FormatCursorTime(double? seconds) =>
-        seconds.HasValue
-            ? ChartTimeFormatter.FormatTimestamp(seconds.Value)
-            : "--";
+    private string FormatCursorTime(double? seconds)
+    {
+        if (!seconds.HasValue) return "--";
+        if (!_onlineActive) return ChartTimeFormatter.FormatTimestamp(seconds.Value);
+        if (_onlineCalendarTime) return _onlineTimeAnchor?.FormatTimestamp(seconds.Value) ?? "--";
+        return seconds.Value.ToString("0.###", CultureInfo.CurrentCulture) + " s";
+    }
 
     private static bool HasSameTimeRange(
         ChartWorkspaceViewport? previous,
