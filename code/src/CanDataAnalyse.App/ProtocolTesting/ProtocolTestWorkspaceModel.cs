@@ -1,0 +1,217 @@
+using System.IO;
+using System.Security.Cryptography;
+using CanDataAnalyse.Core.CsvTemplates;
+using CanDataAnalyse.Core.Dbc;
+using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Core.LogParsing;
+using CanDataAnalyse.Core.ProtocolTesting;
+using CanDataAnalyse.Core.ProtocolTesting.Storage;
+
+namespace CanDataAnalyse.App.ProtocolTesting;
+
+internal sealed record ProtocolSignalChoice(TestSignalReference Reference, CanMessageDefinition Message, CanSignalDefinition Signal)
+{
+    public bool IsEnum => Signal.ValueDescriptions.Count > 0;
+    public bool IsAvailable => true;
+    public override string ToString() => $"0x{Reference.MessageId:X} / {Reference.MessageName} / {Reference.SignalName}";
+}
+
+internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? resultFiles = null, ProtocolTestDocument? document = null,
+    IProgress<ProtocolRunProgress>? runObserver = null) : IAsyncDisposable
+{
+    public ProtocolTestDocument Document { get; } = document ?? new();
+    public CanDatabase? Database { get; private set; }
+    public string? DbcPath { get; private set; }
+    public string? DbcHash { get; private set; }
+    public string? LogPath { get; private set; }
+    public CsvTemplate? CsvTemplate { get; private set; }
+    public IReadOnlyList<ProtocolSignalChoice> Signals { get; private set; } = [];
+    public IReadOnlyList<DbcParseDiagnostic> DbcDiagnostics { get; private set; } = [];
+    public ProtocolRunProgressState Progress { get; private set; } = new();
+    public StoredProtocolRun? LastRun { get; private set; }
+    public ProtocolRunResultReader? Results { get; private set; }
+    public bool IsRunning => Volatile.Read(ref activeOperation) == 1;
+    public bool IsBusy => Volatile.Read(ref activeOperation) != 0;
+    public bool IsLoadingResults { get; private set; }
+    public bool ResultsLoadCanceled { get; private set; }
+    private int activeOperation;
+    private readonly object operationGate = new();
+    private int disposed;
+    private CancellationTokenSource? cancellation;
+    private CancellationTokenSource? resultLoadingCancellation;
+    private int cancelResultsRequested;
+    private Task<StoredProtocolRun>? runTask;
+    private TaskCompletionSource? operationFinished;
+
+    public void ResetInputs()
+    {
+        CheckEditable();
+        Database = null; DbcPath = DbcHash = LogPath = null; CsvTemplate = null; Signals = []; DbcDiagnostics = [];
+    }
+
+    public async Task<bool> LoadDbcAsync(string path, bool confirmChangedBinding = false)
+    {
+        CheckEditable();
+        var loaded = await Task.Run(async () =>
+        {
+            await using var guard = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var hash = Convert.ToHexString(await SHA256.HashDataAsync(guard)).ToLowerInvariant();
+            var parsed = new CustomDbcParser().ParseFile(path);
+            return (hash, parsed);
+        });
+        CheckEditable();
+        if (Document.Definition.Dbc is { } binding && binding.Sha256 != loaded.hash && !confirmChangedBinding) return false;
+        Database = loaded.parsed.Database;
+        DbcDiagnostics = loaded.parsed.Diagnostics;
+        DbcPath = Path.GetFullPath(path); DbcHash = loaded.hash;
+        Signals = Array.AsReadOnly(Database.Messages.SelectMany(m => m.Signals.Select(s => new ProtocolSignalChoice(
+            new(m.Id, m.Format, m.ProtocolRule.RequiredProtocol, m.Name, s.Name, s.Unit), m, s))).ToArray());
+        if (Document.Definition.Dbc?.Sha256 != DbcHash)
+            Document.Edit(Document.Definition with { Dbc = new(Path.GetFileName(path), DbcHash) });
+        return true;
+    }
+
+    public void SetInput(string path, CsvTemplate? template = null)
+    {
+        CheckEditable();
+        LogPath = Path.GetFullPath(path);
+        CsvTemplate = template;
+    }
+    public IReadOnlyList<TestCaseIssue> Validate()
+        => Validate(Document.Definition, Database, DbcHash, DbcDiagnostics);
+
+    public Task<IReadOnlyList<TestCaseIssue>> ValidateAsync()
+    {
+        var definition = Document.Definition; var database = Database; var hash = DbcHash; var diagnostics = DbcDiagnostics;
+        return Task.Run(() => Validate(definition, database, hash, diagnostics));
+    }
+
+    private static IReadOnlyList<TestCaseIssue> Validate(TestCaseDefinition definition, CanDatabase? database, string? hash,
+        IReadOnlyList<DbcParseDiagnostic> diagnostics)
+    {
+        if (database is null || hash is null) return [new("DBC_REQUIRED", null, "Dbc")];
+        var issues = ProtocolRunConfigurationValidator.Validate(definition, database, hash).ToList();
+        if (diagnostics.Any(d => d.Severity == DbcDiagnosticSeverity.Error)) issues.Add(new("DBC_PARSE_INVALID", null, "Dbc"));
+        return issues.AsReadOnly();
+    }
+
+    public async Task<StoredProtocolRun> RunAsync(string resultDirectory, IReadOnlyDictionary<string, TestOperand>? overrides = null)
+    {
+        var finished = BeginOperation(1);
+        ProtocolRunResultReader? opened = null;
+        try
+        {
+            if (Document.IsDirty || Document.FilePath is null) throw new InvalidOperationException("TEST_SAVE_REQUIRED");
+            if (DbcPath is null || LogPath is null) throw new InvalidOperationException("TEST_INPUT_REQUIRED");
+            if (Path.GetExtension(LogPath).Equals(".csv", StringComparison.OrdinalIgnoreCase) && CsvTemplate is null)
+                throw new InvalidOperationException("CSV_TEMPLATE_REQUIRED");
+            cancellation = new();
+            if (disposed != 0) cancellation.Cancel();
+            var token = cancellation.Token;
+            // Document revisions own immutable collections. Freeze caller-owned inputs before yielding.
+            var definition = Document.Definition; var dbcPath = DbcPath; var database = Database; var hash = DbcHash; var diagnostics = DbcDiagnostics;
+            var sourceCase = Document.SourceCase;
+            var input = OfflineProtocolTestService.FreezeInput(new(LogPath, CsvTemplate));
+            var frozenOverrides = overrides?.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            Interlocked.Exchange(ref cancelResultsRequested, 0);
+            Progress = new();
+            var issues = await Task.Run(() => Validate(definition, database, hash, diagnostics), token);
+            token.ThrowIfCancellationRequested();
+            if (issues.Count != 0) throw new ProtocolTestConfigurationException(issues);
+            var progress = runObserver is null ? (IProgress<ProtocolRunProgress>)Progress : new ObservedProgress(Progress, runObserver);
+            runTask = Task.Run(() => new OfflineProtocolTestService().RunToStoreAsync(definition, dbcPath,
+                input, resultDirectory, token, frozenOverrides, fileFactory: resultFiles, progress: progress, sourceCase: sourceCase), token);
+            var saved = await runTask;
+            var loadCanceled = false;
+            if (disposed == 0)
+            {
+                // Loading is separate from the completed run and needs a fresh cancellation lifetime.
+                resultLoadingCancellation = new(); IsLoadingResults = true;
+                if (disposed != 0 || Volatile.Read(ref cancelResultsRequested) != 0) resultLoadingCancellation.Cancel();
+                try { opened = await ProtocolRunResultReader.OpenAsync(saved.DirectoryPath, resultLoadingCancellation.Token); }
+                catch (OperationCanceledException) when (resultLoadingCancellation.IsCancellationRequested) { loadCanceled = true; }
+                finally { IsLoadingResults = false; }
+            }
+            // A failed startup must not retire the previous verified result or its view.
+            if (Results is not null) await Results.DisposeAsync();
+            Results = opened; opened = null; LastRun = saved; ResultsLoadCanceled = loadCanceled;
+            return saved;
+        }
+        finally
+        {
+            try { if (opened is not null) await opened.DisposeAsync(); }
+            finally
+            {
+                resultLoadingCancellation?.Dispose(); resultLoadingCancellation = null; IsLoadingResults = false;
+                cancellation?.Dispose(); cancellation = null; runTask = null; Interlocked.Exchange(ref activeOperation, 0); finished.TrySetResult();
+            }
+        }
+    }
+
+    public void Cancel()
+    {
+        // Completion may be reported just before the continuation starts loading results.
+        if (IsLoadingResults || Progress.Latest?.Stage == ProtocolRunStage.Finished) Interlocked.Exchange(ref cancelResultsRequested, 1);
+        TryCancel(cancellation); TryCancel(resultLoadingCancellation);
+    }
+    private static void TryCancel(CancellationTokenSource? source)
+    {
+        try { source?.Cancel(); }
+        catch (ObjectDisposedException) { /* A concurrent completion already released the cancellation source. */ }
+    }
+    public async Task OpenResultsAsync(string directory)
+    {
+        var finished = BeginOperation(2);
+        using var source = new CancellationTokenSource(); resultLoadingCancellation = source; IsLoadingResults = true;
+        if (disposed != 0) source.Cancel();
+        ProtocolRunResultReader? opened = null;
+        try
+        {
+            opened = await ProtocolRunResultReader.OpenAsync(directory, source.Token);
+            source.Token.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(disposed != 0, this);
+            if (Results is not null) await Results.DisposeAsync();
+            Results = opened;
+            opened = null;
+            LastRun = null;
+            ResultsLoadCanceled = false;
+        }
+        finally
+        {
+            if (opened is not null) await opened.DisposeAsync();
+            resultLoadingCancellation = null; IsLoadingResults = false;
+            Interlocked.Exchange(ref activeOperation, 0); finished.TrySetResult();
+        }
+    }
+    public async ValueTask DisposeAsync()
+    {
+        Task? pending;
+        lock (operationGate)
+        {
+            if (disposed != 0) return;
+            disposed = 1; pending = operationFinished?.Task;
+        }
+        Cancel();
+        if (pending is not null) await pending;
+        if (Results is not null) await Results.DisposeAsync();
+    }
+    private TaskCompletionSource BeginOperation(int kind)
+    {
+        lock (operationGate)
+        {
+            ObjectDisposedException.ThrowIf(disposed != 0, this);
+            if (IsBusy) throw new InvalidOperationException("TEST_ALREADY_RUNNING");
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            operationFinished = finished; Volatile.Write(ref activeOperation, kind); return finished;
+        }
+    }
+    private void CheckEditable()
+    {
+        ObjectDisposedException.ThrowIf(disposed != 0, this);
+        if (IsBusy) throw new InvalidOperationException("TEST_ALREADY_RUNNING");
+    }
+    private sealed class ObservedProgress(ProtocolRunProgressState state, IProgress<ProtocolRunProgress> observer) : IProgress<ProtocolRunProgress>
+    {
+        public void Report(ProtocolRunProgress value) { state.Report(value); observer.Report(value); }
+    }
+}

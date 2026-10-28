@@ -7,6 +7,46 @@ namespace CanDataAnalyse.Devices.Tests.Recording;
 
 public sealed class OnlineAscV1RecordingSetReaderTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public void VerificationProgressKeepsSyntheticCountsAndCannotAlterTheResult(bool throws)
+    {
+        var header = Header(1);
+        var first = WriteVolume(header, [Frame(header, 10), Frame(header, 11)], true);
+        var second = WriteVolume(header with { PartIndex = 2 }, [Frame(header, 12)], false);
+        var observed = new List<OnlineAscRecordingVerificationProgress>();
+        try
+        {
+            var result = OnlineAscV1RecordingSetReader.Verify([first, second], progress: new Observer(value =>
+            {
+                observed.Add(value);
+                if (throws) throw new InvalidOperationException("Synthetic observer fault");
+            }));
+            Assert.That(result.FrameCount, Is.EqualTo(3));
+            Assert.That(observed.Last(), Is.EqualTo(new OnlineAscRecordingVerificationProgress(2, 2, 3)));
+            Assert.That(observed.Select(p => p.VerifiedFrames), Is.Ordered);
+        }
+        finally { Delete(first, second); }
+    }
+
+    [Test]
+    public void CancelFromVerificationProgressCannotReturnACompleteRecording()
+    {
+        var header = Header(1);
+        var path = WriteVolume(header, [Frame(header, 10)], false);
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            Assert.Throws<OperationCanceledException>(() => OnlineAscV1RecordingSetReader.Verify([path], cancellation.Token,
+                new Observer(value => { if (value.VerifiedVolumes == 1) cancellation.Cancel(); })));
+        }
+        finally { Delete(path); }
+    }
+
+    private sealed class Observer(Action<OnlineAscRecordingVerificationProgress> report)
+        : IProgress<OnlineAscRecordingVerificationProgress>
+    { public void Report(OnlineAscRecordingVerificationProgress value) => report(value); }
+
     [Test]
     public void VerifiesContiguousPartsWithoutLoadingEveryFrameIntoMemory()
     {

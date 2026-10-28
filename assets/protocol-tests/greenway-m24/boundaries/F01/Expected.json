@@ -1,0 +1,55 @@
+{
+  "Code": "F01",
+  "Title": "\u5373\u65F6\u540C\u65F6\u95F4\u5148\u5230\u76EE\u6807\u53EF\u7528",
+  "Feature": "Already observed data at t0 is usable",
+  "Expected": [
+    {
+      "Verdict": "Pass",
+      "Reason": "IMMEDIATE_TARGET_MATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1,
+      "TargetKey": "target",
+      "Numeric": 1,
+      "Raw": 1,
+      "Age": 0,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x501",
+      "Hex": "A3 02 C8 00 64 00 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "target",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x501",
+      "Hex": "A3 02 C8 00 64 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    }
+  ]
+}

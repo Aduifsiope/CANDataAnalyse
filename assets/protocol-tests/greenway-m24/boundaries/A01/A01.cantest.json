@@ -1,0 +1,106 @@
+{
+  "FormatVersion": 1,
+  "Id": "6cd16fba-adc6-7fe2-5006-8f188cfff4d0",
+  "Name": "A01 \u6570\u503C\u53C2\u6570\u542B\u7269\u7406\u5355\u4F4D",
+  "Description": "SYNTHETIC offline boundary: Number parameter is a physical voltage",
+  "UserVersion": "1.0",
+  "Dbc": {
+    "FileName": "Greenway_Matrix_Protocol.dbc",
+    "Sha256": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+    "RelativePath": "../../Greenway_Matrix_Protocol.dbc"
+  },
+  "EvidenceBeforeMilliseconds": 10,
+  "EvidenceAfterMilliseconds": 10,
+  "Parameters": [
+    {
+      "Name": "MinimumVoltage",
+      "Type": "Number",
+      "DefaultValue": {
+        "Number": 60,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Unit": "V",
+      "Minimum": 0,
+      "Maximum": 100,
+      "EnumSignal": null,
+      "Description": ""
+    }
+  ],
+  "Rules": [
+    {
+      "Id": "a390e12a-b384-a546-fb5b-83579f06d273",
+      "Name": "A01 \u6570\u503C\u53C2\u6570\u542B\u7269\u7406\u5355\u4F4D",
+      "Description": "",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "Charging"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "MinimumVoltage"
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "Code": "V13",
+  "Title": "\u624B\u52A820ms\u76EE\u6807\u6709\u6548\u671F_20.001000",
+  "Feature": "Manual validity overrides the 50 ms DBC cycle",
+  "Expected": [
+    {
+      "Verdict": "Indeterminate",
+      "Reason": "DATA_EXPIRED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1,
+      "TargetKey": "target",
+      "Numeric": 60,
+      "Raw": null,
+      "Age": 20.001000,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "target",
+      "Time": 0.979999,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    }
+  ]
+}

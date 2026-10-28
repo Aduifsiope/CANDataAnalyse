@@ -1,0 +1,65 @@
+{
+  "Code": "R08",
+  "Title": "\u89E6\u53D1\u524D\u5DF2\u7ECF\u6EE1\u8DB3_EnterExpectedValue",
+  "Feature": "Receive accepts a new matching sample; enter requires a false baseline",
+  "Expected": [
+    {
+      "Verdict": "Violation",
+      "Reason": "RESPONSE_TIMEOUT",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.05,
+      "TargetKey": "response",
+      "Numeric": 1,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": 1.05,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "response",
+      "Time": 1.02,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "end",
+      "Time": 1.06,
+      "CanId": "0x301",
+      "Hex": "00 00 00 00 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    }
+  ]
+}

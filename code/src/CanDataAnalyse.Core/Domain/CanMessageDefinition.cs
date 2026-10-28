@@ -9,7 +9,8 @@ public sealed record CanMessageDefinition
         int Dlc,
         string Transmitter,
         IEnumerable<CanSignalDefinition> Signals,
-        CanMessageProtocolRule? ProtocolRule = null)
+        CanMessageProtocolRule? ProtocolRule = null,
+        CanMessageCycleTime? CycleTime = null)
     {
         ArgumentNullException.ThrowIfNull(Signals);
 
@@ -21,6 +22,7 @@ public sealed record CanMessageDefinition
         this.Signals = Signals.ToArray();
         this.ProtocolRule = ProtocolRule ??
             CanMessageProtocolRule.InferFromPayloadLength(Dlc);
+        this.CycleTime = CycleTime;
     }
 
     public uint Id { get; }
@@ -36,4 +38,6 @@ public sealed record CanMessageDefinition
     public IReadOnlyList<CanSignalDefinition> Signals { get; }
 
     public CanMessageProtocolRule ProtocolRule { get; }
+
+    public CanMessageCycleTime? CycleTime { get; }
 }

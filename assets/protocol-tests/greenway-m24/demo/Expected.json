@@ -1,0 +1,980 @@
+{
+  "SchemaVersion": 1,
+  "Purpose": "Handwritten expectations, not observed engine results",
+  "DbcSha": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+  "ExpectedOverallVerdict": "Fail",
+  "FrameCount": 132,
+  "ExpectedAssertionCount": 40,
+  "ExpectedAuditCount": 2,
+  "Rules": [
+    {
+      "Code": "01A",
+      "Feature": "\u521D\u59CB\u771F\u4E5F\u68C0\u67E5\uFF1B33\u79D2\u91CD\u5165\u518D\u68C0\u67E5",
+      "RuleId": "e1fbfd9d-17a7-0462-88ec-ac6fa50ae41f",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 1,
+          "TriggerKey": "01/enter",
+          "Observation": 1,
+          "TargetKey": "01/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        },
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 33,
+          "TriggerKey": "33/enter",
+          "Observation": 33,
+          "TargetKey": "33/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "01B",
+      "Feature": "\u521D\u59CB\u771F\u4E0D\u89E6\u53D1\uFF0C33\u79D2\u91CD\u5165\u624D\u89E6\u53D1",
+      "RuleId": "9c26c52a-5af4-3221-d1c0-1d32c372d0da",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 33,
+          "TriggerKey": "33/enter",
+          "Observation": 33,
+          "TargetKey": "33/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "02",
+      "Feature": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C",
+      "RuleId": "d798ecc9-6a8f-351c-17aa-6326b97ecb82",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 2,
+          "TriggerKey": "02/enter",
+          "Observation": 2,
+          "TargetKey": "02/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "03",
+      "Feature": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C",
+      "RuleId": "91bdaa44-0f50-15f2-a86b-6be7bab06987",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 3,
+          "TriggerKey": "03/enter",
+          "Observation": 3,
+          "TargetKey": "03/target",
+          "Numeric": 59.9,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "04",
+      "Feature": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C",
+      "RuleId": "a5c42c6b-7103-519a-9ed6-ea596a08dac4",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 4,
+          "TriggerKey": "04/enter",
+          "Observation": 4,
+          "TargetKey": "04/target",
+          "Numeric": 60.1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "05",
+      "Feature": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C",
+      "RuleId": "81ec79ba-6709-9751-be87-8cfdf6273fff",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 5,
+          "TriggerKey": "05/enter",
+          "Observation": 5,
+          "TargetKey": "05/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "06",
+      "Feature": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C",
+      "RuleId": "721a925f-038e-7ed4-d7b3-4d2d80565e75",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 6,
+          "TriggerKey": "06/enter",
+          "Observation": 6,
+          "TargetKey": "06/target",
+          "Numeric": 59.9,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "07",
+      "Feature": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C",
+      "RuleId": "89cb1621-c9b2-5ffd-bbba-6c8528897977",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 7,
+          "TriggerKey": "07/enter",
+          "Observation": 7,
+          "TargetKey": "07/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "08",
+      "Feature": "\u5BB9\u5DEE\u53C2\u65700.1V\uFF1B\u95ED\u533A\u95F4\u7AEF\u70B9\u548C\u533A\u95F4\u5916",
+      "RuleId": "0b62751d-d15a-3842-61ef-2307020616ab",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 8,
+          "TriggerKey": "08/enter",
+          "Observation": 8,
+          "TargetKey": "08/target",
+          "Numeric": 60.1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "09",
+      "Feature": "\u5BB9\u5DEE\u53C2\u65700.1V\uFF1B\u95ED\u533A\u95F4\u7AEF\u70B9\u548C\u533A\u95F4\u5916",
+      "RuleId": "5c73fa7d-7d0c-8abe-3752-9f0c6e971a2d",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 9,
+          "TriggerKey": "09/enter",
+          "Observation": 9,
+          "TargetKey": "09/target",
+          "Numeric": 60.2,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "10",
+      "Feature": "16bit\u8865\u7801\u548C0.1A\u7F29\u653E\uFF1A-5.1A\u5C0F\u4E8E\u7B49\u4E8E-5A",
+      "RuleId": "ed498366-7f1f-d328-7290-887f0fd7c31b",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 10,
+          "TriggerKey": "10/enter",
+          "Observation": 10,
+          "TargetKey": "10/target",
+          "Numeric": -5.1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "11",
+      "Feature": "\u539F\u59CB65\u7ECFoffset=-40\u5F97\u523025degC",
+      "RuleId": "5564d7fb-00f2-0928-5e5a-3247435df1b6",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 11,
+          "TriggerKey": "11/enter",
+          "Observation": 11,
+          "TargetKey": "11/target",
+          "Numeric": 25,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "12",
+      "Feature": "ExpectedMos\u7ED1\u5B9A0x201\u7684ChargeMosStatus\uFF0C\u9ED8\u8BA4ON",
+      "RuleId": "5bdcb9f2-75ac-3088-d9f9-e4eae7456ffe",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 12,
+          "TriggerKey": "12/enter",
+          "Observation": 12,
+          "TargetKey": "12/target",
+          "Numeric": 1,
+          "Raw": 1,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "13",
+      "Feature": "\u671F\u9650\u53C2\u657050ms\uFF0C\u6070\u597D\u622A\u6B62\u6536\u5230\u4E5F\u901A\u8FC7",
+      "RuleId": "7f7c59d7-4903-8b78-9e6e-6c64f37b7aef",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "RESPONSE_EXPECTED_RECEIVED",
+          "Trigger": 13,
+          "TriggerKey": "13/enter",
+          "Observation": 13.05,
+          "TargetKey": "13/response",
+          "Numeric": 1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 13.05,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "14",
+      "Feature": "\u6709\u6548OFF\u57FA\u7EBF\u5230\u65B0\u7684ON\u771F\u5B9E\u91C7\u6837",
+      "RuleId": "c5c6b17e-ca04-cc28-bdc5-03c4b0b4a833",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "RESPONSE_EXPECTED_ENTERED",
+          "Trigger": 14,
+          "TriggerKey": "14/enter",
+          "Observation": 14.01,
+          "TargetKey": "14/response",
+          "Numeric": 1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 14.05,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "15",
+      "Feature": "\u540C\u65F6\u95F4\u4F46\u5728\u89E6\u53D1\u4E4B\u540E\u7684\u65B0\u54CD\u5E94\u53EF\u7528",
+      "RuleId": "545e8c57-1cd1-d72c-f2ad-bc2ca8a226b7",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "RESPONSE_EXPECTED_RECEIVED",
+          "Trigger": 15,
+          "TriggerKey": "15/enter",
+          "Observation": 15,
+          "TargetKey": "15/response",
+          "Numeric": 1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 15,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "16",
+      "Feature": "Window20Ms\u65F6\u957F\u53C2\u6570\uFF1Bt0\u4E0E\u786E\u8BA4\u65F6\u523B\u5206\u79BB",
+      "RuleId": "65bd642a-ee80-fa09-190d-426d95e76c47",
+      "Expected": [],
+      "Audits": [
+        {
+          "Kind": "ShortPulse",
+          "Reason": "HOLD_SHORT_PULSE",
+          "Trigger": 16,
+          "End": 16.019999,
+          "TriggerKey": "16/enter"
+        }
+      ],
+      "Enabled": true
+    },
+    {
+      "Code": "17",
+      "Feature": "Window20Ms\u65F6\u957F\u53C2\u6570\uFF1Bt0\u4E0E\u786E\u8BA4\u65F6\u523B\u5206\u79BB",
+      "RuleId": "f2eac94f-80ba-db2a-7282-01151e4c465d",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 17,
+          "TriggerKey": "17/enter",
+          "Observation": 17.02,
+          "TargetKey": "17/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": 17.02,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "18",
+      "Feature": "B\u8FDE\u7EED20ms\uFF0C\u7ED3\u675F\u70B9\u4E5F\u68C0\u67E5\uFF1B\u4E0D\u4E0EA\u7684\u6D88\u9664\u6296\u52A8\u6DF7\u6DC6",
+      "RuleId": "13be6851-6347-55be-261a-20586a2f2e2b",
+      "Expected": [
+        {
+          "Verdict": "Violation",
+          "Reason": "CONTINUOUS_HOLD_MISMATCHED",
+          "Trigger": 18,
+          "TriggerKey": "18/enter",
+          "Observation": 18.02,
+          "TargetKey": "18/endpoint",
+          "Numeric": 59.9,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 18.02,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "19",
+      "Feature": "B\u8FDE\u7EED20ms\uFF0C\u7ED3\u675F\u70B9\u4E5F\u68C0\u67E5\uFF1B\u4E0D\u4E0EA\u7684\u6D88\u9664\u6296\u52A8\u6DF7\u6DC6",
+      "RuleId": "de0fc3e9-71d4-3275-7fad-766f8d271186",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "CONTINUOUS_HOLD_COMPLETED",
+          "Trigger": 19,
+          "TriggerKey": "19/enter",
+          "Observation": 19.02,
+          "TargetKey": "19/endpoint",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 19.02,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "20",
+      "Feature": "\u540C\u62A5\u6587SNFrameIndex\u4F5C\u4E3AA\u3001SNCode\u4F5C\u4E3AB\uFF0C\u793A\u4F8B\u9636\u6BB5\u4FE1\u53F7\u5E76\u975E\u771F\u5B9E\u4E1A\u52A1\u7EA6\u675F",
+      "RuleId": "e5a24d88-87a7-de28-6a32-80da1926bfc2",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "CONSTRAINT_CONDITION_EXITED",
+          "Trigger": 20,
+          "TriggerKey": "20/enter",
+          "Observation": 20.03,
+          "TargetKey": "20/enter",
+          "Numeric": 1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "21",
+      "Feature": "\u540C\u62A5\u6587SNFrameIndex\u4F5C\u4E3AA\u3001SNCode\u4F5C\u4E3AB\uFF0C\u793A\u4F8B\u9636\u6BB5\u4FE1\u53F7\u5E76\u975E\u771F\u5B9E\u4E1A\u52A1\u7EA6\u675F",
+      "RuleId": "7acdc6b5-328d-c2e7-2f86-a7591ed4f79f",
+      "Expected": [
+        {
+          "Verdict": "Violation",
+          "Reason": "CONSTRAINT_TARGET_MISMATCHED",
+          "Trigger": 21,
+          "TriggerKey": "21/enter",
+          "Observation": 21.01,
+          "TargetKey": "21/bad",
+          "Numeric": 0,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "22A",
+      "Feature": "\u7B2C\u4E00\u4E2A\u622A\u6B6222.05s\uFF0C\u7B2C\u4E8C\u4E2A22.07s\uFF0C\u54CD\u5E9422.06s",
+      "RuleId": "36bd1fbd-3c46-bcb7-a0ad-6793505e9051",
+      "Expected": [
+        {
+          "Verdict": "Violation",
+          "Reason": "RESPONSE_TIMEOUT",
+          "Trigger": 22,
+          "TriggerKey": "22/enter",
+          "Observation": 22.05,
+          "TargetKey": "22/target",
+          "Numeric": 0,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 22.05,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        },
+        {
+          "Verdict": "Pass",
+          "Reason": "RESPONSE_EXPECTED_RECEIVED",
+          "Trigger": 22.02,
+          "TriggerKey": "22/again",
+          "Observation": 22.06,
+          "TargetKey": "22/response",
+          "Numeric": 1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 22.07,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "22B",
+      "Feature": "\u7B2C\u4E00\u4E2A\u622A\u6B6222.05s\uFF0C\u7B2C\u4E8C\u4E2A22.07s\uFF0C\u54CD\u5E9422.06s",
+      "RuleId": "42f2c6c5-cb22-faba-817c-8f4e28ec6b7f",
+      "Expected": [
+        {
+          "Verdict": "Violation",
+          "Reason": "RESPONSE_TIMEOUT",
+          "Trigger": 22,
+          "TriggerKey": "22/enter",
+          "Observation": 22.05,
+          "TargetKey": "22/target",
+          "Numeric": 0,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 22.05,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [
+        {
+          "Kind": "OverlapIgnored",
+          "Reason": "RESPONSE_OVERLAP_IGNORED",
+          "Trigger": 22.02,
+          "End": 22.02,
+          "TriggerKey": "22/again"
+        }
+      ],
+      "Enabled": true
+    },
+    {
+      "Code": "22C",
+      "Feature": "\u7B2C\u4E00\u4E2A\u622A\u6B6222.05s\uFF0C\u7B2C\u4E8C\u4E2A22.07s\uFF0C\u54CD\u5E9422.06s",
+      "RuleId": "5db2984f-b1cc-cb3e-d61b-6c2a5bb56f52",
+      "Expected": [
+        {
+          "Verdict": "Replaced",
+          "Reason": "RESPONSE_REPLACED",
+          "Trigger": 22,
+          "TriggerKey": "22/enter",
+          "Observation": 22.02,
+          "TargetKey": "22/target",
+          "Numeric": 0,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 22.05,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        },
+        {
+          "Verdict": "Pass",
+          "Reason": "RESPONSE_EXPECTED_RECEIVED",
+          "Trigger": 22.02,
+          "TriggerKey": "22/again",
+          "Observation": 22.06,
+          "TargetKey": "22/response",
+          "Numeric": 1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 22.07,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "23",
+      "Feature": "Locked\u4E14SOC\u81F3\u5C1120\uFF1B\u4E0D\u9002\u7528\u4E0E\u65E0\u6CD5\u5224\u5B9A\u5206\u5F00",
+      "RuleId": "7ef7363a-7048-7c3a-8458-6943bf0d70af",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 23,
+          "TriggerKey": "23/enter",
+          "Observation": 23,
+          "TargetKey": "23/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "24",
+      "Feature": "Locked\u4E14SOC\u81F3\u5C1120\uFF1B\u4E0D\u9002\u7528\u4E0E\u65E0\u6CD5\u5224\u5B9A\u5206\u5F00",
+      "RuleId": "ccc4dd2e-2b90-545c-28e1-e0aade5016fa",
+      "Expected": [
+        {
+          "Verdict": "NotApplicable",
+          "Reason": "PRECONDITION_FALSE",
+          "Trigger": 24,
+          "TriggerKey": "24/enter",
+          "Observation": 24,
+          "TargetKey": "24/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "25",
+      "Feature": "Locked\u4E14SOC\u81F3\u5C1120\uFF1B\u4E0D\u9002\u7528\u4E0E\u65E0\u6CD5\u5224\u5B9A\u5206\u5F00",
+      "RuleId": "02ade6b1-5fb8-dd3c-b85c-20df5ca65f92",
+      "Expected": [
+        {
+          "Verdict": "Indeterminate",
+          "Reason": "PRECONDITION_UNKNOWN",
+          "Trigger": 25,
+          "TriggerKey": "25/enter",
+          "Observation": 25,
+          "TargetKey": "25/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "26",
+      "Feature": "\u76EE\u6807\u91C7\u6837\u6070\u597D20ms\u4ECD\u6709\u6548",
+      "RuleId": "ee2c0552-1448-5637-1fcb-05e11897775e",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 26,
+          "TriggerKey": "26/enter",
+          "Observation": 26,
+          "TargetKey": "26/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": 20,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "27",
+      "Feature": "0x101\u5468\u671F50ms\uFF0C\u8D85\u51FA1us\u4E0D\u53EF\u6CBF\u7528",
+      "RuleId": "c472facc-f32a-6492-07a1-9077c999368b",
+      "Expected": [
+        {
+          "Verdict": "Indeterminate",
+          "Reason": "DATA_EXPIRED",
+          "Trigger": 27,
+          "TriggerKey": "27/enter",
+          "Observation": 27,
+          "TargetKey": "27/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": 50.001,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "28",
+      "Feature": "0x111\u662F45V\uFF0C\u4E0D\u80FD\u4E32\u75280x101\u768460V",
+      "RuleId": "837b57db-53ad-47c2-d252-5c5dcb944e43",
+      "Expected": [
+        {
+          "Verdict": "Violation",
+          "Reason": "IMMEDIATE_TARGET_MISMATCHED",
+          "Trigger": 28,
+          "TriggerKey": "28/enter",
+          "Observation": 28,
+          "TargetKey": "28/other",
+          "Numeric": 45,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "29",
+      "Feature": "\u6761\u4EF6\u4E3ASNFrameIndex=99\uFF0C\u65E5\u5FD7\u4ECE\u672A\u8FDB\u516599",
+      "RuleId": "2c0fecda-bc8d-6f49-5050-276aaf0bd478",
+      "Expected": [],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "30",
+      "Feature": "59.9V\u4E0D\u7B49\u4E8E60V\uFF0C\u4E0D\u9760\u663E\u793A\u820D\u5165\u901A\u8FC7",
+      "RuleId": "95af05d0-e0ce-8306-bc06-326c4fdb2a71",
+      "Expected": [
+        {
+          "Verdict": "Violation",
+          "Reason": "IMMEDIATE_TARGET_MISMATCHED",
+          "Trigger": 30,
+          "TriggerKey": "30/enter",
+          "Observation": 30,
+          "TargetKey": "30/target",
+          "Numeric": 59.9,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "31",
+      "Feature": "0x501\u5141\u8BB8\u5145\u7535\u540E50ms\u51850x201\u5145\u7535MOS\u51FA\u73B0ON\uFF0C\u9644\u9636\u6BB5\u524D\u7F6E\u4EE5\u9694\u79BB\u6559\u5B66\u7247\u6BB5",
+      "RuleId": "5eebdb5b-e22c-342b-8cc1-59dcc34299f5",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "RESPONSE_EXPECTED_RECEIVED",
+          "Trigger": 31,
+          "TriggerKey": "31/enter",
+          "Observation": 31.03,
+          "TargetKey": "31/response",
+          "Numeric": 1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": 31.05,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        },
+        {
+          "Verdict": "NotApplicable",
+          "Reason": "PRECONDITION_FALSE",
+          "Trigger": 32,
+          "TriggerKey": "32/enter",
+          "Observation": 32,
+          "TargetKey": null,
+          "Numeric": null,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "32",
+      "Feature": "MinimumVoltage\u9ED8\u8BA460V\u65F659.9V\u8FDD\u4F8B\uFF1B\u672C\u6B21\u8986\u76D659.9V\u540E\u6B64\u9879\u901A\u8FC7\uFF0C\u5B9A\u4E49\u4E0D\u6539\u53D8",
+      "RuleId": "b98d1fba-796a-13d4-f7ef-b38415fabb91",
+      "Expected": [
+        {
+          "Verdict": "NotApplicable",
+          "Reason": "PRECONDITION_FALSE",
+          "Trigger": 31,
+          "TriggerKey": "31/enter",
+          "Observation": 31,
+          "TargetKey": null,
+          "Numeric": null,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        },
+        {
+          "Verdict": "Violation",
+          "Reason": "IMMEDIATE_TARGET_MISMATCHED",
+          "Trigger": 32,
+          "TriggerKey": "32/enter",
+          "Observation": 32,
+          "TargetKey": "32/target",
+          "Numeric": 59.9,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "34",
+      "Feature": "20ms\u6D88\u6296\u786E\u8BA4\u524D10ms\u5DF2\u54CD\u5E94\uFF1B\u539F\u59CBt0\u5F00\u7A97\uFF0C\u524D\u7F6E\u4ECD\u51BB\u7ED3",
+      "RuleId": "5f6b1b11-1c62-88a0-e619-8a6dcdf5e19e",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "RESPONSE_EXPECTED_RECEIVED",
+          "Trigger": 34,
+          "TriggerKey": "34/enter",
+          "Observation": 34.01,
+          "TargetKey": "34/response",
+          "Numeric": 1,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": 34.02,
+          "Deadline": 34.05,
+          "PreconditionKeys": [
+            "34/gate",
+            "34/soc"
+          ],
+          "PreconditionValues": [
+            1,
+            50
+          ]
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "35",
+      "Feature": "TriggerStage\u9ED8\u8BA435\uFF0C\u6F14\u793A\u4E3B\u89E6\u53D1\u503C\u5F15\u7528\u53C2\u6570\u800C\u975E\u5B57\u9762\u503C",
+      "RuleId": "0aeb3599-5912-3d73-b182-e3bc32faecef",
+      "Expected": [
+        {
+          "Verdict": "Pass",
+          "Reason": "IMMEDIATE_TARGET_MATCHED",
+          "Trigger": 35,
+          "TriggerKey": "35/enter",
+          "Observation": 35,
+          "TargetKey": "35/target",
+          "Numeric": 60,
+          "Raw": null,
+          "Age": null,
+          "Confirmation": null,
+          "Deadline": null,
+          "PreconditionKeys": null,
+          "PreconditionValues": null
+        }
+      ],
+      "Audits": [],
+      "Enabled": true
+    },
+    {
+      "Code": "98",
+      "Feature": "\u4E0D\u4F1A\u53C2\u4E0E\u6267\u884C\u6216\u6C47\u603B",
+      "RuleId": "8dc66a34-8a16-50c6-d250-41d37f204a60",
+      "Expected": [],
+      "Audits": [],
+      "Enabled": false
+    }
+  ],
+  "Override": {
+    "Parameter": "MinimumVoltage",
+    "Value": 59.9,
+    "ChangedRule": "32",
+    "TriggerSeconds": 32,
+    "Verdict": "Pass",
+    "Reason": "IMMEDIATE_TARGET_MATCHED"
+  }
+}

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using CanDataAnalyse.Devices.Session;
 
 namespace CanDataAnalyse.Devices.Recording;
@@ -43,20 +44,37 @@ public static class OnlineAscStandardCodec
         Action<OnlineAscV1Header>? headerObserved = null,
         Action<OnlineAscV1End>? endObserved = null)
     {
-        using var ascReader = new StreamReader(ascPath);
-        using var metadataReader = new StreamReader(MetadataPath(ascPath));
+        foreach (var record in ReadRecords(ascPath, headerObserved, endObserved))
+            yield return record.Frame;
+    }
+
+    public static IEnumerable<OnlineAscStandardRecord> ReadRecords(string ascPath,
+        Action<OnlineAscV1Header>? headerObserved = null, Action<OnlineAscV1End>? endObserved = null)
+    {
+        using var ascReader = new StreamReader(ascPath, new UTF8Encoding(false, true));
+        using var metadataReader = new StreamReader(MetadataPath(ascPath), new UTF8Encoding(false, true));
         var header = OnlineAscV1Codec.ReadHeader(metadataReader);
         headerObserved?.Invoke(header);
         ValidateHeader(ascReader);
         var timeline = new OnlineAscStandardTimeline(header.TimestampCapability);
+        var ascLine = 4L;
+        var metadataLine = 2L;
+        string? metadataRecord = null;
 
-        foreach (var frame in OnlineAscV1Codec.ReadMetadataFrames(metadataReader, header, endObserved))
+        foreach (var frame in OnlineAscV1Codec.ReadMetadataFrames(metadataReader, header, endObserved,
+                     observed => metadataRecord = observed))
         {
-            if (OnlineAscV1Codec.HasStandardAscLine(frame) &&
-                ascReader.ReadLine() != OnlineAscV1Codec.FormatStandardAscLine(frame,
-                    timeline.Normalize(frame)))
-                throw new InvalidDataException("ASC frame does not match its recording metadata.");
-            yield return frame;
+            metadataLine++;
+            string? line = null;
+            long? frameLine = null;
+            if (OnlineAscV1Codec.HasStandardAscLine(frame))
+            {
+                frameLine = ++ascLine;
+                line = ascReader.ReadLine();
+                if (line != OnlineAscV1Codec.FormatStandardAscLine(frame, timeline.Normalize(frame)))
+                    throw new InvalidDataException("ASC frame does not match its recording metadata.");
+            }
+            yield return new(frame, frameLine, line, metadataLine, metadataRecord!);
         }
 
         if (ascReader.ReadLine() != EndTriggerBlock || ascReader.ReadLine() is not null)
@@ -73,6 +91,9 @@ public static class OnlineAscStandardCodec
             throw new InvalidDataException("Invalid standard ASC header.");
     }
 }
+
+public sealed record OnlineAscStandardRecord(OnlineCanFrame Frame, long? AscLineNumber, string? AscRecord,
+    long MetadataLineNumber, string MetadataRecord);
 
 public sealed class OnlineAscStandardTimeline
 {

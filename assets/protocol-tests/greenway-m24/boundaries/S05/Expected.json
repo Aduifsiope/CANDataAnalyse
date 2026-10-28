@@ -1,0 +1,45 @@
+{
+  "Code": "S05",
+  "Title": "\u679A\u4E3E\u4E0D\u7B49\u4E8E",
+  "Feature": "Compare raw enum code with the actual DBC mapping",
+  "Expected": [
+    {
+      "Verdict": "Pass",
+      "Reason": "IMMEDIATE_TARGET_MATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1,
+      "TargetKey": "enter",
+      "Numeric": 1,
+      "Raw": 1,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    }
+  ]
+}

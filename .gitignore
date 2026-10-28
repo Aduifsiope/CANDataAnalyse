@@ -4,6 +4,7 @@ obj/
 out/
 publish/
 output/
+/outputs/
 
 # Visual Studio / Rider / VS Code
 .vs/

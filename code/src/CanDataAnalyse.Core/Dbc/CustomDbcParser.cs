@@ -38,6 +38,7 @@ public sealed partial class CustomDbcParser : IDbcParser
         IReadOnlyList<string>? vFrameFormatLabels = null;
         VFrameFormatDefault? vFrameFormatDefault = null;
         var vFrameFormatAssignments = new List<VFrameFormatAssignment>();
+        var cycleTimeMetadata = new CycleTimeMetadata();
         MutableMessage? currentMessage = null;
 
         for (var index = 0; index < lines.Count; index++)
@@ -48,6 +49,9 @@ public sealed partial class CustomDbcParser : IDbcParser
             {
                 continue;
             }
+
+            if (cycleTimeMetadata.Read(line, index + 1, diagnostics))
+                continue;
 
             var vFrameDefinitionMatch = VFrameFormatDefinitionRegex().Match(line);
             if (vFrameDefinitionMatch.Success)
@@ -205,6 +209,8 @@ public sealed partial class CustomDbcParser : IDbcParser
             vFrameFormatDefault,
             vFrameFormatAssignments,
             diagnostics);
+
+        cycleTimeMetadata.Apply(messages, diagnostics);
 
         var database = new CanDatabase(
             messages.Where(message => !message.IsExcluded).Select(message => message.ToDefinition()));
@@ -515,6 +521,8 @@ public sealed partial class CustomDbcParser : IDbcParser
 
         public CanMessageProtocolRule ProtocolRule { get; set; } = null!;
 
+        public CanMessageCycleTime? CycleTime { get; set; }
+
         public bool IsExcluded { get; set; }
 
         public bool IsIndependentSignalContainer =>
@@ -581,7 +589,8 @@ public sealed partial class CustomDbcParser : IDbcParser
                     Name,
                     Dlc,
                     Transmitter,
-                    Signals);
+                    Signals,
+                    CycleTime: CycleTime);
             }
 
             var isVectorExtended = (Id & ExtendedFrameFlag) != 0;
@@ -594,7 +603,8 @@ public sealed partial class CustomDbcParser : IDbcParser
                 Dlc,
                 Transmitter,
                 Signals,
-                ProtocolRule);
+                ProtocolRule,
+                CycleTime);
         }
     }
 }

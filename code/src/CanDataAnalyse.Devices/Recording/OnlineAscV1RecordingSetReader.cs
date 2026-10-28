@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CanDataAnalyse.Devices.Session;
 
 namespace CanDataAnalyse.Devices.Recording;
@@ -12,11 +13,14 @@ public sealed record OnlineAscV1RecordingSetSummary(
     int TimedSegmentCount,
     long FramesWithoutDeviceTime);
 
+public sealed record OnlineAscRecordingVerificationProgress(int VerifiedVolumes, int TotalVolumes, long VerifiedFrames);
+
 public static class OnlineAscV1RecordingSetReader
 {
     public static OnlineAscV1RecordingSetSummary Verify(
         IReadOnlyList<string> orderedVolumePaths,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<OnlineAscRecordingVerificationProgress>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(orderedVolumePaths);
         if (orderedVolumePaths.Count == 0)
@@ -27,6 +31,16 @@ public static class OnlineAscV1RecordingSetReader
         long? lastSequence = null;
         long frameCount = 0;
         long framesWithoutDeviceTime = 0;
+        var progressClock = Stopwatch.StartNew();
+        long lastReport = -100;
+        void Report(int verifiedVolumes, bool force = false)
+        {
+            if (progress is null || !force && progressClock.ElapsedMilliseconds - lastReport < 100) return;
+            lastReport = progressClock.ElapsedMilliseconds;
+            try { progress.Report(new(verifiedVolumes, orderedVolumePaths.Count, frameCount)); }
+            catch (Exception) { /* Verification is independent of optional progress observers. */ }
+        }
+        Report(0, true);
         var timedSegments = new HashSet<(string Domain, long Epoch)>();
         for (var index = 0; index < orderedVolumePaths.Count; index++)
         {
@@ -61,6 +75,7 @@ public static class OnlineAscV1RecordingSetReader
                 lastSequence = frame.SessionSequence;
                 volumeFrames++;
                 frameCount++;
+                Report(index);
                 if (frame.DeviceRelativeTimeSeconds is null)
                     framesWithoutDeviceTime++;
                 else
@@ -71,7 +86,9 @@ public static class OnlineAscV1RecordingSetReader
             if (end is null || end.Continues != (index < orderedVolumePaths.Count - 1) ||
                 end.Continues && volumeFrames == 0)
                 throw new InvalidDataException("ASC recording set is missing a required volume or final end marker.");
+            Report(index + 1, true);
         }
+        cancellationToken.ThrowIfCancellationRequested();
 
         return new OnlineAscV1RecordingSetSummary(firstHeader!.RecordingId,
             firstHeader.SessionId, orderedVolumePaths.Count, frameCount,

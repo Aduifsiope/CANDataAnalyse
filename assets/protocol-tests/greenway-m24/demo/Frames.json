@@ -1,0 +1,1322 @@
+[
+  {
+    "Key": "01/target",
+    "Time": 0.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 5,
+    "CsvLine": 2
+  },
+  {
+    "Key": "01/enter",
+    "Time": 1,
+    "CanId": "0x601",
+    "Hex": "01 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 6,
+    "CsvLine": 3
+  },
+  {
+    "Key": "01/exit",
+    "Time": 1.03,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 7,
+    "CsvLine": 4
+  },
+  {
+    "Key": "02/false",
+    "Time": 1.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 8,
+    "CsvLine": 5
+  },
+  {
+    "Key": "02/target",
+    "Time": 1.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 9,
+    "CsvLine": 6
+  },
+  {
+    "Key": "02/enter",
+    "Time": 2,
+    "CanId": "0x601",
+    "Hex": "02 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 10,
+    "CsvLine": 7
+  },
+  {
+    "Key": "03/false",
+    "Time": 2.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 11,
+    "CsvLine": 8
+  },
+  {
+    "Key": "03/target",
+    "Time": 2.995,
+    "CanId": "0x101",
+    "Hex": "57 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 12,
+    "CsvLine": 9
+  },
+  {
+    "Key": "03/enter",
+    "Time": 3,
+    "CanId": "0x601",
+    "Hex": "03 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 13,
+    "CsvLine": 10
+  },
+  {
+    "Key": "04/false",
+    "Time": 3.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 14,
+    "CsvLine": 11
+  },
+  {
+    "Key": "04/target",
+    "Time": 3.995,
+    "CanId": "0x101",
+    "Hex": "59 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 15,
+    "CsvLine": 12
+  },
+  {
+    "Key": "04/enter",
+    "Time": 4,
+    "CanId": "0x601",
+    "Hex": "04 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 16,
+    "CsvLine": 13
+  },
+  {
+    "Key": "05/false",
+    "Time": 4.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 17,
+    "CsvLine": 14
+  },
+  {
+    "Key": "05/target",
+    "Time": 4.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 18,
+    "CsvLine": 15
+  },
+  {
+    "Key": "05/enter",
+    "Time": 5,
+    "CanId": "0x601",
+    "Hex": "05 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 19,
+    "CsvLine": 16
+  },
+  {
+    "Key": "06/false",
+    "Time": 5.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 20,
+    "CsvLine": 17
+  },
+  {
+    "Key": "06/target",
+    "Time": 5.995,
+    "CanId": "0x101",
+    "Hex": "57 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 21,
+    "CsvLine": 18
+  },
+  {
+    "Key": "06/enter",
+    "Time": 6,
+    "CanId": "0x601",
+    "Hex": "06 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 22,
+    "CsvLine": 19
+  },
+  {
+    "Key": "07/false",
+    "Time": 6.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 23,
+    "CsvLine": 20
+  },
+  {
+    "Key": "07/target",
+    "Time": 6.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 24,
+    "CsvLine": 21
+  },
+  {
+    "Key": "07/enter",
+    "Time": 7,
+    "CanId": "0x601",
+    "Hex": "07 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 25,
+    "CsvLine": 22
+  },
+  {
+    "Key": "08/false",
+    "Time": 7.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 26,
+    "CsvLine": 23
+  },
+  {
+    "Key": "08/target",
+    "Time": 7.995,
+    "CanId": "0x101",
+    "Hex": "59 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 27,
+    "CsvLine": 24
+  },
+  {
+    "Key": "08/enter",
+    "Time": 8,
+    "CanId": "0x601",
+    "Hex": "08 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 28,
+    "CsvLine": 25
+  },
+  {
+    "Key": "09/false",
+    "Time": 8.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 29,
+    "CsvLine": 26
+  },
+  {
+    "Key": "09/target",
+    "Time": 8.995,
+    "CanId": "0x101",
+    "Hex": "5A 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 30,
+    "CsvLine": 27
+  },
+  {
+    "Key": "09/enter",
+    "Time": 9,
+    "CanId": "0x601",
+    "Hex": "09 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 31,
+    "CsvLine": 28
+  },
+  {
+    "Key": "10/false",
+    "Time": 9.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 32,
+    "CsvLine": 29
+  },
+  {
+    "Key": "10/target",
+    "Time": 9.995,
+    "CanId": "0x101",
+    "Hex": "58 02 CD FF E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 33,
+    "CsvLine": 30
+  },
+  {
+    "Key": "10/enter",
+    "Time": 10,
+    "CanId": "0x601",
+    "Hex": "0A 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 34,
+    "CsvLine": 31
+  },
+  {
+    "Key": "11/false",
+    "Time": 10.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 35,
+    "CsvLine": 32
+  },
+  {
+    "Key": "11/target",
+    "Time": 10.995,
+    "CanId": "0x401",
+    "Hex": "32 41 3C 46 90 01 0A 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 36,
+    "CsvLine": 33
+  },
+  {
+    "Key": "11/enter",
+    "Time": 11,
+    "CanId": "0x601",
+    "Hex": "0B 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 37,
+    "CsvLine": 34
+  },
+  {
+    "Key": "12/false",
+    "Time": 11.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 38,
+    "CsvLine": 35
+  },
+  {
+    "Key": "12/target",
+    "Time": 11.995,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 01",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 39,
+    "CsvLine": 36
+  },
+  {
+    "Key": "12/enter",
+    "Time": 12,
+    "CanId": "0x601",
+    "Hex": "0C 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 40,
+    "CsvLine": 37
+  },
+  {
+    "Key": "13/false",
+    "Time": 12.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 41,
+    "CsvLine": 38
+  },
+  {
+    "Key": "13/target",
+    "Time": 12.995,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 42,
+    "CsvLine": 39
+  },
+  {
+    "Key": "13/enter",
+    "Time": 13,
+    "CanId": "0x601",
+    "Hex": "0D 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 43,
+    "CsvLine": 40
+  },
+  {
+    "Key": "13/response",
+    "Time": 13.05,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 01",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 44,
+    "CsvLine": 41
+  },
+  {
+    "Key": "14/false",
+    "Time": 13.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 45,
+    "CsvLine": 42
+  },
+  {
+    "Key": "14/target",
+    "Time": 13.995,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 46,
+    "CsvLine": 43
+  },
+  {
+    "Key": "14/enter",
+    "Time": 14,
+    "CanId": "0x601",
+    "Hex": "0E 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 47,
+    "CsvLine": 44
+  },
+  {
+    "Key": "14/response",
+    "Time": 14.01,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 01",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 48,
+    "CsvLine": 45
+  },
+  {
+    "Key": "15/false",
+    "Time": 14.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 49,
+    "CsvLine": 46
+  },
+  {
+    "Key": "15/target",
+    "Time": 14.995,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 50,
+    "CsvLine": 47
+  },
+  {
+    "Key": "15/enter",
+    "Time": 15,
+    "CanId": "0x601",
+    "Hex": "0F 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 51,
+    "CsvLine": 48
+  },
+  {
+    "Key": "15/response",
+    "Time": 15,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 01",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 52,
+    "CsvLine": 49
+  },
+  {
+    "Key": "16/false",
+    "Time": 15.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 53,
+    "CsvLine": 50
+  },
+  {
+    "Key": "16/target",
+    "Time": 15.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 54,
+    "CsvLine": 51
+  },
+  {
+    "Key": "16/enter",
+    "Time": 16,
+    "CanId": "0x601",
+    "Hex": "10 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 55,
+    "CsvLine": 52
+  },
+  {
+    "Key": "16/exit",
+    "Time": 16.019999,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 56,
+    "CsvLine": 53
+  },
+  {
+    "Key": "17/false",
+    "Time": 16.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 57,
+    "CsvLine": 54
+  },
+  {
+    "Key": "17/target",
+    "Time": 16.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 58,
+    "CsvLine": 55
+  },
+  {
+    "Key": "17/enter",
+    "Time": 17,
+    "CanId": "0x601",
+    "Hex": "11 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 59,
+    "CsvLine": 56
+  },
+  {
+    "Key": "17/exit",
+    "Time": 17.02,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 60,
+    "CsvLine": 57
+  },
+  {
+    "Key": "18/false",
+    "Time": 17.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 61,
+    "CsvLine": 58
+  },
+  {
+    "Key": "18/target",
+    "Time": 17.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 62,
+    "CsvLine": 59
+  },
+  {
+    "Key": "18/enter",
+    "Time": 18,
+    "CanId": "0x601",
+    "Hex": "12 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 63,
+    "CsvLine": 60
+  },
+  {
+    "Key": "18/endpoint",
+    "Time": 18.02,
+    "CanId": "0x101",
+    "Hex": "57 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 64,
+    "CsvLine": 61
+  },
+  {
+    "Key": "19/false",
+    "Time": 18.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 65,
+    "CsvLine": 62
+  },
+  {
+    "Key": "19/target",
+    "Time": 18.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 66,
+    "CsvLine": 63
+  },
+  {
+    "Key": "19/enter",
+    "Time": 19,
+    "CanId": "0x601",
+    "Hex": "13 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 67,
+    "CsvLine": 64
+  },
+  {
+    "Key": "19/endpoint",
+    "Time": 19.02,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 68,
+    "CsvLine": 65
+  },
+  {
+    "Key": "20/false",
+    "Time": 19.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 69,
+    "CsvLine": 66
+  },
+  {
+    "Key": "20/enter",
+    "Time": 20,
+    "CanId": "0x601",
+    "Hex": "14 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 70,
+    "CsvLine": 67
+  },
+  {
+    "Key": "20/exit",
+    "Time": 20.03,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 71,
+    "CsvLine": 68
+  },
+  {
+    "Key": "21/false",
+    "Time": 20.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 72,
+    "CsvLine": 69
+  },
+  {
+    "Key": "21/enter",
+    "Time": 21,
+    "CanId": "0x601",
+    "Hex": "15 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 73,
+    "CsvLine": 70
+  },
+  {
+    "Key": "21/bad",
+    "Time": 21.01,
+    "CanId": "0x601",
+    "Hex": "15 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 74,
+    "CsvLine": 71
+  },
+  {
+    "Key": "21/exit",
+    "Time": 21.03,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 75,
+    "CsvLine": 72
+  },
+  {
+    "Key": "22/false",
+    "Time": 21.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 76,
+    "CsvLine": 73
+  },
+  {
+    "Key": "22/target",
+    "Time": 21.995,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 77,
+    "CsvLine": 74
+  },
+  {
+    "Key": "22/enter",
+    "Time": 22,
+    "CanId": "0x601",
+    "Hex": "16 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 78,
+    "CsvLine": 75
+  },
+  {
+    "Key": "22/exit",
+    "Time": 22.01,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 79,
+    "CsvLine": 76
+  },
+  {
+    "Key": "22/again",
+    "Time": 22.02,
+    "CanId": "0x601",
+    "Hex": "16 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 80,
+    "CsvLine": 77
+  },
+  {
+    "Key": "22/response",
+    "Time": 22.06,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 01",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 81,
+    "CsvLine": 78
+  },
+  {
+    "Key": "23/gate",
+    "Time": 22.98,
+    "CanId": "0x202",
+    "Hex": "01 01 F4 01 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 82,
+    "CsvLine": 79
+  },
+  {
+    "Key": "23/soc",
+    "Time": 22.985,
+    "CanId": "0x401",
+    "Hex": "32 41 3C 46 90 01 0A 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 83,
+    "CsvLine": 80
+  },
+  {
+    "Key": "23/false",
+    "Time": 22.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 84,
+    "CsvLine": 81
+  },
+  {
+    "Key": "23/target",
+    "Time": 22.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 85,
+    "CsvLine": 82
+  },
+  {
+    "Key": "23/enter",
+    "Time": 23,
+    "CanId": "0x601",
+    "Hex": "17 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 86,
+    "CsvLine": 83
+  },
+  {
+    "Key": "24/gate",
+    "Time": 23.98,
+    "CanId": "0x202",
+    "Hex": "00 01 F4 01 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 87,
+    "CsvLine": 84
+  },
+  {
+    "Key": "24/soc",
+    "Time": 23.985,
+    "CanId": "0x401",
+    "Hex": "32 41 3C 46 90 01 0A 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 88,
+    "CsvLine": 85
+  },
+  {
+    "Key": "24/false",
+    "Time": 23.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 89,
+    "CsvLine": 86
+  },
+  {
+    "Key": "24/target",
+    "Time": 23.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 90,
+    "CsvLine": 87
+  },
+  {
+    "Key": "24/enter",
+    "Time": 24,
+    "CanId": "0x601",
+    "Hex": "18 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 91,
+    "CsvLine": 88
+  },
+  {
+    "Key": "25/soc",
+    "Time": 24.985,
+    "CanId": "0x401",
+    "Hex": "32 41 3C 46 90 01 0A 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 92,
+    "CsvLine": 89
+  },
+  {
+    "Key": "25/false",
+    "Time": 24.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 93,
+    "CsvLine": 90
+  },
+  {
+    "Key": "25/target",
+    "Time": 24.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 94,
+    "CsvLine": 91
+  },
+  {
+    "Key": "25/enter",
+    "Time": 25,
+    "CanId": "0x601",
+    "Hex": "19 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 95,
+    "CsvLine": 92
+  },
+  {
+    "Key": "26/target",
+    "Time": 25.98,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 96,
+    "CsvLine": 93
+  },
+  {
+    "Key": "26/false",
+    "Time": 25.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 97,
+    "CsvLine": 94
+  },
+  {
+    "Key": "26/enter",
+    "Time": 26,
+    "CanId": "0x601",
+    "Hex": "1A 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 98,
+    "CsvLine": 95
+  },
+  {
+    "Key": "27/target",
+    "Time": 26.949999,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 99,
+    "CsvLine": 96
+  },
+  {
+    "Key": "27/false",
+    "Time": 26.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 100,
+    "CsvLine": 97
+  },
+  {
+    "Key": "27/enter",
+    "Time": 27,
+    "CanId": "0x601",
+    "Hex": "1B 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 101,
+    "CsvLine": 98
+  },
+  {
+    "Key": "28/false",
+    "Time": 27.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 102,
+    "CsvLine": 99
+  },
+  {
+    "Key": "28/other",
+    "Time": 27.994,
+    "CanId": "0x111",
+    "Hex": "C2 01 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 103,
+    "CsvLine": 100
+  },
+  {
+    "Key": "28/target",
+    "Time": 27.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 104,
+    "CsvLine": 101
+  },
+  {
+    "Key": "28/enter",
+    "Time": 28,
+    "CanId": "0x601",
+    "Hex": "1C 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 105,
+    "CsvLine": 102
+  },
+  {
+    "Key": "29/false",
+    "Time": 28.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 106,
+    "CsvLine": 103
+  },
+  {
+    "Key": "29/target",
+    "Time": 28.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 107,
+    "CsvLine": 104
+  },
+  {
+    "Key": "29/enter",
+    "Time": 29,
+    "CanId": "0x601",
+    "Hex": "1D 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 108,
+    "CsvLine": 105
+  },
+  {
+    "Key": "30/false",
+    "Time": 29.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 109,
+    "CsvLine": 106
+  },
+  {
+    "Key": "30/target",
+    "Time": 29.995,
+    "CanId": "0x101",
+    "Hex": "57 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 110,
+    "CsvLine": 107
+  },
+  {
+    "Key": "30/enter",
+    "Time": 30,
+    "CanId": "0x601",
+    "Hex": "1E 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 111,
+    "CsvLine": 108
+  },
+  {
+    "Key": "31/stage",
+    "Time": 30.99,
+    "CanId": "0x601",
+    "Hex": "1F 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 112,
+    "CsvLine": 109
+  },
+  {
+    "Key": "31/false",
+    "Time": 30.995,
+    "CanId": "0x501",
+    "Hex": "A3 02 C8 00 64 00 01 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 113,
+    "CsvLine": 110
+  },
+  {
+    "Key": "31/target",
+    "Time": 30.997,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 114,
+    "CsvLine": 111
+  },
+  {
+    "Key": "31/enter",
+    "Time": 31,
+    "CanId": "0x501",
+    "Hex": "A3 02 C8 00 64 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 115,
+    "CsvLine": 112
+  },
+  {
+    "Key": "31/response",
+    "Time": 31.03,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 01",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 116,
+    "CsvLine": 113
+  },
+  {
+    "Key": "32/stage",
+    "Time": 31.99,
+    "CanId": "0x601",
+    "Hex": "20 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 117,
+    "CsvLine": 114
+  },
+  {
+    "Key": "32/false",
+    "Time": 31.995,
+    "CanId": "0x501",
+    "Hex": "A3 02 C8 00 64 00 01 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 118,
+    "CsvLine": 115
+  },
+  {
+    "Key": "32/target",
+    "Time": 31.997,
+    "CanId": "0x101",
+    "Hex": "57 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 119,
+    "CsvLine": 116
+  },
+  {
+    "Key": "32/enter",
+    "Time": 32,
+    "CanId": "0x501",
+    "Hex": "A3 02 C8 00 64 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 120,
+    "CsvLine": 117
+  },
+  {
+    "Key": "33/false",
+    "Time": 32.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 121,
+    "CsvLine": 118
+  },
+  {
+    "Key": "33/target",
+    "Time": 32.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 122,
+    "CsvLine": 119
+  },
+  {
+    "Key": "33/enter",
+    "Time": 33,
+    "CanId": "0x601",
+    "Hex": "01 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 123,
+    "CsvLine": 120
+  },
+  {
+    "Key": "33/end",
+    "Time": 33.02,
+    "CanId": "0x301",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 124,
+    "CsvLine": 121
+  },
+  {
+    "Key": "34/gate",
+    "Time": 33.98,
+    "CanId": "0x202",
+    "Hex": "01 01 F4 01 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 125,
+    "CsvLine": 122
+  },
+  {
+    "Key": "34/soc",
+    "Time": 33.985,
+    "CanId": "0x401",
+    "Hex": "32 41 3C 46 90 01 0A 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 126,
+    "CsvLine": 123
+  },
+  {
+    "Key": "34/false",
+    "Time": 33.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 127,
+    "CsvLine": 124
+  },
+  {
+    "Key": "34/target",
+    "Time": 33.995,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 128,
+    "CsvLine": 125
+  },
+  {
+    "Key": "34/enter",
+    "Time": 34,
+    "CanId": "0x601",
+    "Hex": "22 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 129,
+    "CsvLine": 126
+  },
+  {
+    "Key": "34/response",
+    "Time": 34.01,
+    "CanId": "0x201",
+    "Hex": "D8 0E 74 0E 01 02 00 01",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 130,
+    "CsvLine": 127
+  },
+  {
+    "Key": "34/later-gate",
+    "Time": 34.015,
+    "CanId": "0x202",
+    "Hex": "00 01 F4 01 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 131,
+    "CsvLine": 128
+  },
+  {
+    "Key": "34/end",
+    "Time": 34.02,
+    "CanId": "0x301",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 132,
+    "CsvLine": 129
+  },
+  {
+    "Key": "35/false",
+    "Time": 34.99,
+    "CanId": "0x601",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 133,
+    "CsvLine": 130
+  },
+  {
+    "Key": "35/target",
+    "Time": 34.995,
+    "CanId": "0x101",
+    "Hex": "58 02 00 00 E8 03 14 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 134,
+    "CsvLine": 131
+  },
+  {
+    "Key": "35/enter",
+    "Time": 35,
+    "CanId": "0x601",
+    "Hex": "23 01 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 135,
+    "CsvLine": 132
+  },
+  {
+    "Key": "35/end",
+    "Time": 35.02,
+    "CanId": "0x301",
+    "Hex": "00 00 00 00 00 00 00 00",
+    "Channel": 1,
+    "Direction": "Rx",
+    "AscLine": 136,
+    "CsvLine": 133
+  }
+]

@@ -13,6 +13,7 @@ using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Exporting;
 using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.App.Online;
+using CanDataAnalyse.App.ProtocolTesting;
 using CanDataAnalyse.App.Workspace;
 using CanDataAnalyse.App.Windowing;
 using CanDataAnalyse.Core.Charting;
@@ -77,6 +78,8 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     private bool _onlineChartMode;
     private bool _onlineFollowLatest = true;
     private bool _onlineWasMinimized;
+    private ProtocolTestWindow? _protocolTestWindow;
+    private bool _protocolRecoveryChecked;
 
     public MainWindow()
     {
@@ -107,8 +110,14 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         ChartWorkspace.ExportAvailabilityChanged +=
             (_, _) => RefreshExportAvailability();
         ChartWorkspace.UserViewportChanged += ChartWorkspace_UserViewportChanged;
-        Closing += (_, _) =>
+        Closing += async (_, args) =>
         {
+            if (_protocolTestWindow is { IsClosed: false } tests)
+            {
+                args.Cancel = true;
+                if (await tests.RequestCloseAsync()) { _protocolTestWindow = null; Close(); }
+                return;
+            }
             if (_localization is not null)
             {
                 _localization.CultureChanged -= Localization_CultureChanged;
@@ -173,6 +182,15 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
     }
 
     private void OnlineCan_Click(object sender, RoutedEventArgs e) => ShowOnlineCanConsole();
+
+    private void ProtocolTest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_protocolTestWindow is null || _protocolTestWindow.IsClosed)
+            _protocolTestWindow = new ProtocolTestWindow { Owner = this };
+        _protocolTestWindow.Show();
+        if (_protocolTestWindow.WindowState == WindowState.Minimized) _protocolTestWindow.WindowState = WindowState.Normal;
+        _protocolTestWindow.Activate();
+    }
 
     private void ShowOnlineCanConsole()
     {
@@ -512,8 +530,23 @@ public partial class MainWindow : Window, IWorkspaceTemplateSelector, IWorkspace
         OnlineCanStateBadgeText.Foreground = new SolidColorBrush(foreground);
     }
 
-    private void MainWindow_ContentRendered(object? sender, EventArgs e) =>
+    private async void MainWindow_ContentRendered(object? sender, EventArgs e)
+    {
         ConstrainToCurrentWorkArea();
+        if (_protocolRecoveryChecked) return;
+        _protocolRecoveryChecked = true;
+        try
+        {
+            var drafts = await ProtocolTestDocument.CreateDefaultRevisionStore().GetRecoveryAsync();
+            if (!IsLoaded || drafts.Drafts.Count + drafts.Failures.Count == 0) return;
+            if (MessageBox.Show(this, ProtocolTestUi.Text("Test.StartupRecovery"), ProtocolTestUi.Text("Test.Title"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            ProtocolTest_Click(this, new RoutedEventArgs());
+            await _protocolTestWindow!.ShowRecoveryAsync();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        { DragImportStatusText.Text = ProtocolTestUi.Format("Test.CommandFailed", exception.Message); }
+    }
 
     private void MainWindow_StateChanged(object? sender, EventArgs e)
     {

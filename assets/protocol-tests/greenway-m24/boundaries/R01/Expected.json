@@ -1,0 +1,55 @@
+{
+  "Code": "R01",
+  "Title": "\u9650\u65F6\u54CD\u5E94_ReceiveExpectedValue_1.049999",
+  "Feature": "Response deadline -1 us / exact / \u002B1 us",
+  "Expected": [
+    {
+      "Verdict": "Pass",
+      "Reason": "RESPONSE_EXPECTED_RECEIVED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.049999,
+      "TargetKey": "response",
+      "Numeric": 1,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": 1.05,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "response",
+      "Time": 1.049999,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    }
+  ]
+}

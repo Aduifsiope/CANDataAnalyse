@@ -1,0 +1,51 @@
+{
+  "Name": "Greenway M24 Synthetic CSV",
+  "Delimiter": ",",
+  "HeaderRowCount": 1,
+  "Columns": {
+    "Timestamp": 1,
+    "CanId": 2,
+    "Dlc": 3,
+    "Data": 4,
+    "DataColumns": null,
+    "Channel": 5,
+    "Direction": 6,
+    "FrameFormat": null,
+    "FrameKind": null
+  },
+  "TimestampFormat": "RelativeNumber",
+  "CanIdFormat": "Hexadecimal",
+  "DlcFormat": "DecimalOrHexadecimal",
+  "DataFormat": "SingleColumnHexBytes",
+  "TimeUnit": "Seconds",
+  "TimestampPattern": null,
+  "FrameTextMappings": null,
+  "DataByteOrder": "AsWritten",
+  "TimestampValueMode": "Timestamp",
+  "EffectiveFrameTextMappings": {
+    "StandardFrameAliases": [
+      "\u6807\u51C6\u5E27",
+      "standard",
+      "std"
+    ],
+    "ExtendedFrameAliases": [
+      "\u6269\u5C55\u5E27",
+      "extended",
+      "extend",
+      "ext"
+    ],
+    "DataFrameAliases": [
+      "\u6570\u636E\u5E27",
+      "data"
+    ],
+    "RemoteFrameAliases": [
+      "\u8FDC\u7A0B\u5E27",
+      "remote",
+      "rtr"
+    ],
+    "ErrorFrameAliases": [
+      "\u9519\u8BEF\u5E27",
+      "error"
+    ]
+  }
+}

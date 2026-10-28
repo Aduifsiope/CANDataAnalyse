@@ -1,0 +1,106 @@
+{
+  "FormatVersion": 1,
+  "Id": "f4f4d850-0597-32fb-5205-b477c8d2a894",
+  "Name": "A02 \u65F6\u957F\u53C2\u6570\u7528\u4E8E\u6D88\u9664\u6296\u52A8",
+  "Description": "SYNTHETIC offline boundary: Duration parameter is measured in ms",
+  "UserVersion": "1.0",
+  "Dbc": {
+    "FileName": "Greenway_Matrix_Protocol.dbc",
+    "Sha256": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+    "RelativePath": "../../Greenway_Matrix_Protocol.dbc"
+  },
+  "EvidenceBeforeMilliseconds": 10,
+  "EvidenceAfterMilliseconds": 10,
+  "Parameters": [
+    {
+      "Name": "DebounceMs",
+      "Type": "Duration",
+      "DefaultValue": {
+        "Number": 20,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Unit": "ms",
+      "Minimum": 0,
+      "Maximum": 100,
+      "EnumSignal": null,
+      "Description": ""
+    }
+  ],
+  "Rules": [
+    {
+      "Id": "f40aee6d-9e66-273d-4584-21445f1534da",
+      "Name": "A02 \u65F6\u957F\u53C2\u6570\u7528\u4E8E\u6D88\u9664\u6296\u52A8",
+      "Description": "",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "Charging"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "DebounceMs"
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    }
+  ]
+}

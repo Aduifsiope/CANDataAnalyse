@@ -1,6 +1,7 @@
 <Window x:Class="CanDataAnalyse.App.CsvTemplates.CsvTemplateMatchDetailsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="clr-namespace:CanDataAnalyse.App.Controls"
         Title="{DynamicResource CsvDiscovery.DetailsTitle}"
         Icon="/CanDataAnalyse.App;component/Assets/can-analyzer.ico"
         Width="960"
@@ -84,6 +85,7 @@
 
         <Button Grid.Row="2"
                 Content="{DynamicResource Common.Close}"
+                ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Cancel}"
                 HorizontalAlignment="Right"
                 MinWidth="90"
                 Margin="0,12,0,0"

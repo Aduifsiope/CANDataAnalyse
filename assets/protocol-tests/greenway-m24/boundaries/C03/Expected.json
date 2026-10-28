@@ -1,0 +1,55 @@
+{
+  "Code": "C03",
+  "Title": "\u6301\u7EED\u7EA6\u675F\u6B63\u5E38\u6709\u9650EOF",
+  "Feature": "Normal end proves only the observed interval",
+  "Expected": [
+    {
+      "Verdict": "Pass",
+      "Reason": "CONSTRAINT_OBSERVATION_COMPLETED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.02,
+      "TargetKey": "last",
+      "Numeric": 1,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 02",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "last",
+      "Time": 1.02,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 02",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    }
+  ]
+}

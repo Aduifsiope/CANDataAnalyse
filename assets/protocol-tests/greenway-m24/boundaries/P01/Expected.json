@@ -1,0 +1,81 @@
+{
+  "Code": "P01",
+  "Title": "\u4E24\u4E2AAND\u524D\u7F6E\u5747\u6210\u7ACB",
+  "Feature": "Both enum and numeric preconditions must hold",
+  "Expected": [
+    {
+      "Verdict": "Pass",
+      "Reason": "IMMEDIATE_TARGET_MATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1,
+      "TargetKey": "target",
+      "Numeric": 60,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": [
+        "gate",
+        "soc"
+      ],
+      "PreconditionValues": [
+        1,
+        50
+      ]
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "gate",
+      "Time": 0.98,
+      "CanId": "0x202",
+      "Hex": "01 01 F4 01 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "soc",
+      "Time": 0.993,
+      "CanId": "0x401",
+      "Hex": "32 41 3C 46 90 01 0A 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "target",
+      "Time": 0.995,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 9,
+      "CsvLine": 6
+    }
+  ]
+}

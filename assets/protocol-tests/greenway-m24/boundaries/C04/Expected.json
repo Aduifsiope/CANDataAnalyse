@@ -1,0 +1,55 @@
+{
+  "Code": "C04",
+  "Title": "\u6301\u7EED\u7EA6\u675FA\u8D85\u9F84",
+  "Feature": "Expired trigger is not a definite exit",
+  "Expected": [
+    {
+      "Verdict": "Indeterminate",
+      "Reason": "CONSTRAINT_TRIGGER_EXPIRED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.005,
+      "TargetKey": "enter",
+      "Numeric": 1,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.999,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 02",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "end",
+      "Time": 1.006,
+      "CanId": "0x301",
+      "Hex": "00 00 00 00 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    }
+  ]
+}

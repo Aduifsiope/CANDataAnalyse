@@ -748,4 +748,868 @@
     <system:String x:Key="OnlineConsole.Channel.SendAvailable">可发送</system:String>
     <system:String x:Key="OnlineConsole.Channel.ReceiveOnly">仅接收</system:String>
     <system:String x:Key="OnlineConsole.Channel.SendUnavailable">不可发送</system:String>
+    <system:String x:Key="Test.Title">协议测试</system:String>
+    <system:String x:Key="Test.Help">帮助</system:String>
+    <system:String x:Key="Test.Help.Title">协议测试使用与用例编写指南</system:String>
+    <system:String x:Key="Test.Help.Search">搜索字段或例子</system:String>
+    <system:String x:Key="Test.Help.Group.start">开始使用</system:String>
+    <system:String x:Key="Test.Help.Group.conditions">触发与条件</system:String>
+    <system:String x:Key="Test.Help.Group.assertions">判定方式</system:String>
+    <system:String x:Key="Test.Help.Group.execution">参数与运行结果</system:String>
+    <system:String x:Key="Test.Help.Group.review">示例与能力边界</system:String>
+    <system:String x:Key="Test.Help.Group.authoring">AI 用例编写规范</system:String>
+    <system:String x:Key="Test.Help.CopyGuide">复制 AI 编写指南</system:String>
+    <system:String x:Key="Test.Help.GuideCopied">已复制完整 Markdown 指南，包含字段规范及可校验示例。</system:String>
+    <system:String x:Key="Test.Help.CopyRetry">剪贴板正忙，请稍后重试。</system:String>
+    <system:String x:Key="Test.Help.preconditions.Title">前置条件：适用性与冻结时刻</system:String>
+    <system:String x:Key="Test.Help.preconditions.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、用途与默认行为</Bold></Paragraph>
+<Paragraph>前置条件决定这次触发是否适用，不是额外触发器，也不是目标判定。默认列表为空，表示不加限制；填写多项时采用 AND（全部满足）。</Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>例：A＝充电请求，前置条件＝温度在闭区间 [0, 45] ℃、模式＝正常，B＝接触器闭合。只有 A 触发时这两项都成立，才检查 B。</Paragraph></ListItem>
+<ListItem><Paragraph>每项独立填写 DBC 信号、比较关系、期望值和数据有效期，规则与主触发、目标条件相同。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、何时检查</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>在原始触发时刻 t0 读取最近且有效的值并冻结。存在消抖时，也不改到消抖确认时刻重新读取。</Paragraph></ListItem>
+<ListItem><Paragraph>t0 后前置条件改变，不会重新准入或取消已启动实例。需要持续检查的量应作为目标或单独规则表达。</Paragraph></ListItem>
+<ListItem><Paragraph>同一原始帧先整体解码，再检查条件；同时间戳的后续原始帧仍是未来证据，不能回填当前条件。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、结果如何区分</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>全部有效且满足：</Bold>进入目标判定。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>至少一项有效且不满足：</Bold>本次不适用，不计为目标违例；即使另有未知项，也以明确不适用处理。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>没有明确不满足，但有缺失、过期或无法解码项：</Bold>无法判定，不能默认成立。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>四、消抖时间线示例</Bold></Paragraph>
+<Paragraph>t0＝1 s 时温度 20 ℃；1.01 s 温度变为 50 ℃；A 于 1.02 s 完成 20 ms 消抖。这次仍使用 t0 的 20 ℃作为前置证据，而不是 50 ℃。若 A 未通过消抖，则只记录候选审计，不产生这次目标断言。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.immediate.Title">即时状态：触发时检查</system:String>
+    <system:String x:Key="Test.Help.immediate.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、适用场景</Bold></Paragraph>
+<Paragraph>确认触发发生时目标是否已经处于要求状态，例如启动请求出现时供电电压是否达标。不等待之后的响应。</Paragraph>
+<Paragraph FontSize="16"><Bold>二、填写方法</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>判定方式选择“即时状态”（ImmediateState）；填写目标信号、比较关系、期望值、适用容差和有效期。</Paragraph></ListItem>
+<ListItem><Paragraph>不填响应期限、响应满足方式、再次触发策略或连续保持时长。消除抖动时间默认 0 ms；如显式填写，只影响 A 的确认，不移动 B 的检查时刻。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、如何得出结论</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>在 t0 使用此前最近的有效目标值；本帧整体解码得到的 B 也可使用。满足为通过，有效但不满足为违例，无有效证据为无法判定。</Paragraph></ListItem>
+<ListItem><Paragraph>t0 后 B 变好不能撤销违例；同时间戳但排列在后面的帧也不能倒填。存在非零消抖时，先保存 t0 的结论，A 确认后才提交。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>四、边界示例</Bold></Paragraph>
+<Paragraph>B 在 0.995 s 上报 60 V，有效期 50 ms，A 在 1 s 触发，目标为 B ≥ 60 V：使用龄期 5 ms 的证据，通过。若 B 最近一次上报在 0.949 s，则龄期 51 ms，无法判定，而非电压违例。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.response.Title">限时响应：期限与状态进入</system:String>
+    <system:String x:Key="Test.Help.response.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、适用场景与参数</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>用于请求后等待响应。选择 TimedResponse，必须填写响应期限 ResponseMilliseconds、满足方式 ResponseSatisfaction 和再次触发策略 RetriggerPolicy。</Paragraph></ListItem>
+<ListItem><Paragraph>响应期限单位 ms，允许 0；本次窗口为闭区间 [t0, t0＋期限]。期限从原始 t0 开始，不是从消抖确认后开始。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、两种满足方式不能混用</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>收到期望值（ReceiveExpectedValue）：</Bold>窗口内收到一条满足条件的真实目标采样即可；不要求它之前不满足。仅有触发前的缓存满足值，不算收到响应。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>进入期望值（EnterExpectedValue）：</Bold>需要有效的“不满足→满足”转换。触发前仍有效的不满足值可作为基线；没有基线、基线已过期，或只是重复收到满足值，不能据此确认进入。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、结论与边界</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>成功响应后本次结束；完整观测至截止仍无合格响应为违例。日志在截止前结束、相关证据缺失等情况为无法判定，不把缺数据当成设备不响应。</Paragraph></ListItem>
+<ListItem><Paragraph>截止时刻的全部原始帧处理完后才决定超时。0 ms 表示只检查 t0 的响应，不表示无限等待。</Paragraph></ListItem>
+<ListItem><Paragraph>默认 Independent：每次合法触发独立检查。非零消抖目前仅支持此策略；详见 3.6。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>四、100 ms 示例</Bold></Paragraph>
+<Paragraph>A 在 1 s 触发，B 在 1.100 s 收到满足值：属于窗口，可通过；在 1.1001 s 才收到则超时。若 0.99 s 已满足但窗口内没有新采样，不能使用旧值伪造响应。所有例子均以输入正常、时间连续且所需证据有效为前提。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.hold.Title">定时连续保持：全程与结束点</system:String>
+    <system:String x:Key="Test.Help.hold.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、适用场景与填写方法</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>用于 A 触发后，要求 B 连续达标一段固定时长。选择 ContinuousHold；ContinuousMilliseconds 单位 ms，必须大于 0；不填限时响应的三个字段。</Paragraph></ListItem>
+<ListItem><Paragraph>不要与 A 的“消除抖动时间”混淆：消抖确认 A，本字段检查 B。检查区间为 [t0, t0＋连续时长]，两端都包含。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、完整判定规则</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>t0 的最近有效 B 必须满足；区间内每条真实目标采样都要满足，采样间只能在有效期内沿用前值。</Paragraph></ListItem>
+<ListItem><Paragraph>任一有效采样不满足，立即结束本次并记违例；之后恢复不改变结果。无有效值或中间证据失效为无法判定，不伪造成连续满足。</Paragraph></ListItem>
+<ListItem><Paragraph>恰好结束点收到坏值也违例；结束点同时间戳的全部原始帧检查完才通过。正常日志在结束点之前结束，不能证明已保持完整时长。</Paragraph></ListItem>
+<ListItem><Paragraph>A 在确认触发后退出，不中止 B 的固定时长检查；后续 A 再次合法进入，启动另一独立实例。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、非零消抖与 20 ms 示例</Bold></Paragraph>
+<Paragraph>t0＝18 s，B ≥ 60 V，连续时长 20 ms。B 在 18.02 s 为 59.9 V：结束点违例；不能因此前都是 60 V 而通过。若 A 消抖为 30 ms，仍从 18 s 检查 B，先保留该违例，A 在 18.03 s 确认后提交。A 若只维持 10 ms，则只记录短脉冲候选，不产生该次目标断言。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.constraint.Title">持续约束：条件成立期间检查</system:String>
+    <system:String x:Key="Test.Help.constraint.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、与定时连续保持的区别</Bold></Paragraph>
+<Paragraph>持续约束明确要求“A 成立期间 B 一直满足”。选择 ContinuousConstraint，不填写固定连续时长或响应配置。只有这种模式把 A 后续状态作为检查区间的一部分。</Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>例如：充电允许 A＝1 期间，目标电压 B 必须在闭区间 [40, 60] V；A 明确退出后正常结束本次检查。</Paragraph></ListItem>
+<ListItem><Paragraph>显式设置消抖时，从原始 t0 观测 B，确认前的坏值或证据缺口先保留，A 确认后提交；A 未确认则不生成目标断言。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、逐帧处理顺序</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>A 仍有效且成立：B 必须有效且满足；B 的有效坏值记违例，A 或 B 的证据失效无法判定。</Paragraph></ListItem>
+<ListItem><Paragraph>同一原始帧 A 明确退出、B 同时变坏：按 A 已退出正常结束，不再要求该帧 B 满足。</Paragraph></ListItem>
+<ListItem><Paragraph>若 B 在更早原始帧已经违例，即使下一帧 A 退出，也保留违例。同时间戳不等于同一帧，仍按源顺序处理。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、日志结束的含义</Bold></Paragraph>
+<Paragraph>正常 EOF 时，若已观测区间内 A、B 证据有效且均满足，可给出“观测范围通过”；这只说明已记录区间，不保证 EOF 以后的行为。取消、输入损坏或证据失效不能当作正常退出。</Paragraph>
+<Paragraph FontSize="16"><Bold>四、失败示例</Bold></Paragraph>
+<Paragraph>21 s：A＝1、B＝1；21.01 s：A＝1、B＝0；21.02 s：A＝0。要求 B＝1，故在 21.01 s 已违例，不等待 21.02 s 的退出再改判。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.authoring.Title">编写流程与交付内容</system:String>
+    <system:String x:Key="Test.Help.authoring.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、给 AI 的输入必须完整</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>提供当前原始 DBC 文件及其 SHA-256，不只提供截图或信号简称。给出明确协议条款、单位、触发事件、前置条件、目标、时间窗口和预期结果。</Paragraph></ListItem>
+<ListItem><Paragraph>点击下方“复制 AI 编写指南”，将完整 Markdown 规范交给 AI；安装目录 Help\ProtocolTesting 中也有同一份指南。</Paragraph></ListItem>
+<ListItem><Paragraph>先要求 AI 输出规则表：每条的需求来源、A、前置条件、B、判定模式、时长、有效期、边界和预期。歧义先澄清，不由 AI 猜测客户协议。</Paragraph></ListItem>
+<ListItem><Paragraph>确认后生成 FormatVersion＝1 的 .cantest.json。使用真实 DBC 引用与唯一 ID，不生成脚本、表达式或未支持字段。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、必须交付什么</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>正式用例文件、使用的 DBC 名称及内容哈希、参数表、规则与协议条款对应表。</Paragraph></ListItem>
+<ListItem><Paragraph>独立合成 ASC/CSV 数据和预期清单，覆盖正常、违例、缺数据、相等边界、刚超边界及同时间戳不同帧。测试数据不能反过来定义协议要求。</Paragraph></ListItem>
+<ListItem><Paragraph>填写假设、未覆盖项及当前不支持的组合。示例不是正式协议，不能靠规则名称或示例编号触发特殊逻辑。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、人工确认后才运行</Bold></Paragraph>
+<Paragraph>在正式编辑器打开生成文件，选择真实 DBC 和日志，执行配置校验，再运行并复核实例证据。JSON 语法通过不代表绑定和业务条件正确；AI 声称通过不能代替程序实际结果。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.fields.Title">JSON 字段、代码与默认值</system:String>
+    <system:String x:Key="Test.Help.fields.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、文件与身份</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>UTF-8 JSON，扩展名 .cantest.json。键名和枚举代码区分大小写；禁止注释、重复键、未知字段和数字枚举。JSON 中 MessageId 用十进制整数，不写 0x101。</Paragraph></ListItem>
+<ListItem><Paragraph>FormatVersion 固定 1；用例 Id 和各规则 Id 是非空 GUID，规则之间不能重复。Name、UserVersion 非空；Description 可空。</Paragraph></ListItem>
+<ListItem><Paragraph>Dbc 包含 FileName、Sha256、可选 RelativePath；Sha256 是原文件字节的 64 位十六进制摘要，不是文件名哈希。RelativePath 相对用例目录，不填绝对路径。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、信号与操作数</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>信号引用完整填写 MessageId、Format（Standard/Extended）、RequiredProtocol（null/ClassicCan/CanFd）、MessageName、SignalName、Unit，必须与 DBC 一致；兼容协议用 null，不猜成 ClassicCan。</Paragraph></ListItem>
+<ListItem><Paragraph>TestOperand 恰好一种：&#123; "Number": 60 &#125;、&#123; "Parameter": "MinimumVoltage" &#125; 或 &#123; "Enumeration": &#123; "RawValue": 1, "Name": "开启" &#125; &#125;。不能同时填写多个，也不能把 null 当作数值 0。</Paragraph></ListItem>
+<ListItem><Paragraph>条件字段：Signal、Comparison、Value、UpperValue、Tolerance、DataValidity。数值比较用物理值；枚举仅 Equal/NotEqual，名称与原始编码都要匹配 DBC。</Paragraph></ListItem>
+<ListItem><Paragraph>Inside/Outside 的 Value 是下限、UpperValue 是上限；其他比较不用上限。有效期写 &#123; "Mode": "Automatic" &#125; 或 &#123; "Mode": "Manual", "ManualMilliseconds": 100 &#125;。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、规则与模式必填项</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>通用字段：Id、Name、Enabled、Trigger、TriggerMode、InitialCondition、HoldMilliseconds、Preconditions、Target、AssertionMode。TriggerMode 目前只有 ConditionEntry；默认起点 RequireExitThenEntry、消抖 Number＝0。</Paragraph></ListItem>
+<ListItem><Paragraph>ImmediateState：不填响应或连续时长。TimedResponse：必须有 ResponseMilliseconds、ResponseSatisfaction、RetriggerPolicy；ContinuousHold：必须有正值 ContinuousMilliseconds；ContinuousConstraint：不填响应或固定连续时长。</Paragraph></ListItem>
+<ListItem><Paragraph>响应方式代码 ReceiveExpectedValue/EnterExpectedValue；再次触发 Independent/IgnoreOverlap/Restart。AI 首选 Independent，非零消抖不能配后两者。</Paragraph></ListItem>
+<ListItem><Paragraph>Parameters 默认空；Enabled 默认 true；EvidenceBeforeMilliseconds/EvidenceAfterMilliseconds 默认 0，单位 ms，只扩证据上下文，不改判定。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>四、完整格式参考</Bold></Paragraph>
+<Paragraph>下方“复制 AI 编写指南”包含全部比较代码、参数类型、字段适用表、完整可校验 JSON、对应 DBC 和 ASC。不要仅按本页摘要拼造缺失的字段。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.checklist.Title">校验清单与独立边界数据</system:String>
+    <system:String x:Key="Test.Help.checklist.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、保存前检查</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>原始 DBC 哈希正确，信号的报文 ID、格式、协议、名称、单位及枚举全部匹配；不选择独立信号容器或无法解码的信号。</Paragraph></ListItem>
+<ListItem><Paragraph>物理值不填成原始位值；期望值、容差和区间上下限使用信号单位；所有时长使用 ms，不把 0.02 s 填成 0.02 ms。</Paragraph></ListItem>
+<ListItem><Paragraph>参数名唯一且区分大小写，引用类型/单位一致，默认值及本次覆盖分别有效；枚举参数绑定同一信号。</Paragraph></ListItem>
+<ListItem><Paragraph>数值有限、时长可精确表示、有效期非负；连续时长必须正数；区间下限不大于上限；不适用的模式字段省略或为 null。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、每条规则的独立验证</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>通过路径、有效坏值路径、缺失/过期路径、触发从未出现路径；分别核对实例数、结论、原因和原始行号。</Paragraph></ListItem>
+<ListItem><Paragraph>期限/保持终点、刚超过终点、有效期相等/刚过期、区间上下端点、容差相等/刚超出，均构造独立报文验证。</Paragraph></ListItem>
+<ListItem><Paragraph>同时间戳不同帧保持源顺序；非零消抖覆盖短脉冲、刚好确认、确认前 B 已违例、两次独立触发；持续约束覆盖同帧 A 退出与 B 变坏。</Paragraph></ListItem>
+<ListItem><Paragraph>先写人工预期，再执行程序；不得根据程序输出回改预期以凑通过。独立小样本通过后再用客户完整日志验证。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、结果追溯</Bold></Paragraph>
+<Paragraph>保存运行 ID、用例版本、源文件哈希、执行快照哈希、DBC/日志身份和覆盖参数。源文件哈希与重新序列化的快照哈希可不同；不能拿一个替代另一个。总体未通过时，分别查看违例、无法判定、未触发及运行中止原因。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.basics.Title">操作流程与规则组成</system:String>
+    <system:String x:Key="Test.Help.basics.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、从哪里开始</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>新建或打开用例，载入实际 DBC；选择 ASC/CSV 日志，CSV 还需匹配模板。支持将一个 DBC 和一个日志直接拖入协议测试窗口。</Paragraph></ListItem>
+<ListItem><Paragraph>添加规则，按第 2 组设置触发和条件，按第 3 组选择目标判定方式；多规则共用的阈值可在第 4 组定义参数。</Paragraph></ListItem>
+<ListItem><Paragraph>先校验并保存；运行时确认输出目录和本次覆盖值。查看总体结论，再按规则、触发实例和原始行复核证据。</Paragraph></ListItem>
+<ListItem><Paragraph>AI 编写用例看第 6 组及下方可复制指南。当前执行离线回放，不需要连接 CAN 设备；“协议测试”名称为后续能力预留。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、基本信息怎么填</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>用例名称：</Bold>整组测试的名称，例如“充电允许条件检查”。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>用户版本：</Bold>由你维护的版本号，例如 1.0。新版本保留身份；复制为独立用例生成新身份。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>规则名称：</Bold>写清检查目的，例如“允许充电后 100 ms 内闭合充电 MOS”。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>启用与说明：</Bold>未启用规则不运行；说明填写协议条款或业务背景，不参与计算。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、一条规则的三个角色</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph><Bold>主触发 A：</Bold>决定何时开始一次检查，原始触发时刻记为 t0。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>AND 前置条件：</Bold>可不填；有多项时必须同时成立，决定本次检查是否适用。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>目标 B 与判定方式：</Bold>决定检查什么，以及是在 t0、限时窗口还是持续区间内检查。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>四、前置条件与保存</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>前置条件只在原始 t0 取值并冻结；以后变化不会追溯改变本次适用性。</Paragraph></ListItem>
+<ListItem><Paragraph>有有效前置条件明确不满足：<Bold>不适用</Bold>。缺失、失效或过期而无法确认：<Bold>无法判定</Bold>，不能算通过。</Paragraph></ListItem>
+<ListItem><Paragraph>新增或修改后先点“校验”。不完整用例可以保存，但不能执行。保存不会启动测试或打开 CAN 设备。</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.conditions.Title">信号、比较与数据有效期</system:String>
+    <system:String x:Key="Test.Help.conditions.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph>以下字段都用于主触发、前置条件和目标；三者各自配置。</Paragraph>
+<Paragraph FontSize="16"><Bold>一、信号和值</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>信号：</Bold>选择 DBC 报文及信号；同名信号按报文 ID、标准/扩展格式及协议区分。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>数值：</Bold>填写物理值，不是原始字节。例如 factor=2、offset=3，原始 5 对应物理 13，应填写 <Bold>13</Bold>。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>枚举：</Bold>选择 DBC 枚举名称，按其原始编码比较，不把物理缩放值当枚举编码。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、比较与容差怎么填</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>等于 / 不等于：</Bold>容差必须非负。等于表示 |实际值−期望值| ≤ 容差；不等于表示大于容差。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>容差 0：</Bold>精确比较。其他大小比较不叠加容差；枚举仅支持等于/不等于。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>区间内/外：</Bold>数值使用闭区间 [下限, 上限]。区间内包含两个边界；区间外只包含严格小于下限或严格大于上限的值，不叠加容差。例：[10, 20] 内包含 10 和 20，9.9 和 20.1 在区间外。上下限可分别填写固定值或引用同单位数值参数；下限必须小于或等于上限，两者相等时区间内只匹配该数值。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、数据有效期：旧采样能沿用多久</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>自动：</Bold>沿用一个有效 DBC 报文周期；没有有效周期时为 <Bold>100 ms</Bold>。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>手动：</Bold>填写大于或等于0的数值，单位ms。0表示不沿用历史值：采样时刻本身（龄期为0）可用，一旦判读时间晚于采样时间就过期；同时间戳也只能使用按原始顺序已经收到的采样，不能借后面的帧。0不表示无限有效，不影响自动方式的DBC周期或缺周期100ms默认值。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>例子：</Bold>B 在 1.000 s 更新，有效期 100 ms，则 1.100 s 仍可用，超过后不能继续沿用。</Paragraph></ListItem>
+<ListItem><Paragraph>有效期不是等待响应的时长。主触发、每个前置和目标分别计算，不共用一个采样年龄。</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>注意：</Bold>缺失、解码失败、无效或过期不等于真或假。只使用已到达的真实采样，不插值、不引用未来帧。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.trigger.Title">主触发、起点与防抖</system:String>
+    <system:String x:Key="Test.Help.trigger.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、主触发决定何时开始</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>通常先观察到 A“不满足”，再观察到“满足”，形成一次条件进入；这次首次成立的原始时刻是 <Bold>t0</Bold>。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>触发不是持续约束：</Bold>例如 A 从 0 变为 1 只负责启动本次检查。未配置消抖时立即触发，不隐含 A 还要保持一段时间。即时状态、限时响应、定时连续保持一旦启动，A 后续退出不会取消或结束目标检查；B 仍按所选判定方式检查。只有明确选择“持续约束”时，才用 A 持续成立的区间约束 B。</Paragraph></ListItem>
+<ListItem><Paragraph>持续满足不会每帧重触发。必须明确退出后再次进入，才可能产生后续检查；未知或过期不能冒充退出。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>一开始就成立怎么办？</Bold>由“起点已成立”决定。请看左侧同名专节，其中有两种选项、10/15/16 秒对照及选用建议。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、消除抖动时间：过滤 A 的短脉冲</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>消除抖动时间（HoldMilliseconds），单位 ms：</Bold>填 0 不防抖；填 20 要求 A 连续成立 20 ms 才确认。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>例子：</Bold>A 在 1.000 s 成立并保持到 1.020 s，确认时刻是 1.020 s，但原始 t0 仍为 1.000 s。</Paragraph></ListItem>
+<ListItem><Paragraph>没有保持满就退出是被过滤的短脉冲，不是 B 的违例。限时窗口和前置条件仍从原始 t0 计算，确认期间出现的有效响应不能漏掉。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、不要与目标连续保持混淆</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>A 的防抖：</Bold>决定是否建立一次检查。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>B 的定时连续保持：</Bold>检查目标是否持续满足；期间真实坏值立即使本次违例，不是重新等待一段防抖。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>消抖与连续检查可以组合：</Bold>B 从原始 t0 开始检查，消抖期间的违例或数据缺口会保留；A 消抖通过后才提交本次结果。A 提前退出则只记录短脉冲，不建立目标断言。定时连续保持在 A 确认后不再要求 A 持续成立；持续约束仍由 A 退出结束。</Paragraph></ListItem>
+<ListItem><Paragraph>非零防抖搭配忽略重叠/重新计时仍未开放；普通多次进入使用默认独立创建。</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.initial.Title">起点已成立：如何选择</system:String>
+    <system:String x:Key="Test.Help.initial.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、这个字段解决什么问题</Bold></Paragraph>
+<Paragraph>日志可能<Bold>从工况中途开始记录</Bold>。第一次读到 A 就成立，并不能证明 A 刚刚从“不满足”变成“满足”。这个字段决定：是否把第一次观察到的成立状态也作为触发起点。</Paragraph>
+<Paragraph><Bold>这里的“起点”：</Bold>开始回放后，首次读到主触发信号 A 的有效采样；不是文件第一个时间戳，也不要求时间从 0 开始。</Paragraph>
+<Paragraph FontSize="16"><Bold>二、两种选项的区别</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>先退出再进入（默认）：</Bold>首次 A 已成立时不启动检查；先观察到有效“不满足”，再观察到“满足”，才触发。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>起点已成立立即触发：</Bold>首次有效 A 已成立就作为原始 t0。若设置了触发防抖，仍须按防抖规则确认；若还有前置条件，也仍须检查。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、同一份日志的时间线对照</Bold></Paragraph>
+<Paragraph>规则：“充电请求＝1 后，检查接触器是否闭合”。<Bold>表中只列关键状态变化：</Bold>A 在其间持续正常上报、没有失效或过期，触发防抖为 0；这里只比较触发时机，不代表目标自动通过。</Paragraph>
+<Table CellSpacing="0" BorderBrush="#D5DDE5" BorderThickness="1">
+<TableRowGroup>
+<TableRow Background="#EEF2F6"><TableCell><Paragraph><Bold>时间 / A</Bold></Paragraph></TableCell><TableCell><Paragraph><Bold>先退出再进入</Bold></Paragraph></TableCell><TableCell><Paragraph><Bold>立即触发</Bold></Paragraph></TableCell></TableRow>
+<TableRow><TableCell><Paragraph>10 s / 1（首次）</Paragraph></TableCell><TableCell><Paragraph>不触发</Paragraph></TableCell><TableCell><Paragraph>t0＝10 s</Paragraph></TableCell></TableRow>
+<TableRow><TableCell><Paragraph>15 s / 0</Paragraph></TableCell><TableCell><Paragraph>退出，等待进入</Paragraph></TableCell><TableCell><Paragraph>退出，可重新触发</Paragraph></TableCell></TableRow>
+<TableRow><TableCell><Paragraph>16 s / 1</Paragraph></TableCell><TableCell><Paragraph>t0＝16 s</Paragraph></TableCell><TableCell><Paragraph>新的 t0＝16 s</Paragraph></TableCell></TableRow>
+</TableRowGroup></Table>
+<Paragraph FontSize="16"><Bold>四、实际应该怎么选</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>验证“请求变化后是否及时响应”：</Bold>通常选择“先退出再进入”，避免把一段已经运行很久的工况误当作刚发生。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>希望记录一开始已成立的工况也检查：</Bold>选择“起点已成立立即触发”；是否通过仍由目标、有效期及判定方式决定。</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>不是这些含义：</Bold>不是设置时间轴零点，不是目标 B 的初始期望值，不表示自动通过，也不会让持续为真的每一帧都触发。后续新触发仍按明确退出再进入及重触发策略处理。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.assertions.Title">四种判定方式：选用总览</system:String>
+    <system:String x:Key="Test.Help.assertions.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph>按需求选择，不以名称相似代替时序定义：检查触发时已有状态选 3.2；等待触发后的新响应选 3.3；固定时长内连续满足选 3.4；只在 A 成立期间持续检查选 3.5。各章提供字段、结论和边界例子。</Paragraph>
+<Paragraph FontSize="16"><Bold>一、即时状态：在 t0 就应该满足</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>检查 B 在 t0 的最近有效采样；可用触发前已经到达的 B，或与 A 同一帧的 B。</Paragraph></ListItem>
+<ListItem><Paragraph>同时间戳但排在后面的独立帧，不能反向补进本次即时结果。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、限时响应：等一条新响应</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>最大响应时间：</Bold>单位 ms，允许 0。检查 t0 至 t0＋期限，包含截止点；处理完截止点全部原始帧后才确认超时。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>收到期望值：</Bold>窗口内收到一次满足 B 的真实采样即通过，即使触发前 B 也满足；旧缓存本身不算新响应。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>进入期望值：</Bold>先有明确“不满足”的基线，再收到“满足”。触发前仍有效的不满足采样可作基线；过期、未知及重复满足不能虚构跳转。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、定时连续保持：整个固定区间都满足</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>连续时长：</Bold>单位 ms，必须大于 0。B 从 t0 到结束点一直满足；结束点也检查。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>任何真实坏值：</Bold>立即违例并结束本次，不重新计时掩盖抖动；数据失效则无法证明连续性。</Paragraph></ListItem>
+<ListItem><Paragraph>例：要求 20 ms，恰好第 20 ms 收到不满足也失败。通过/失败都只结束本次，后续新触发仍可再检查。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>四、持续约束：A 成立多久就检查多久</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>不填固定连续时长；A 满足期间 B 必须持续满足，A 明确退出后正常结束。</Paragraph></ListItem>
+<ListItem><Paragraph>同一帧 A 退出、B 变坏：按 A 已退出结束。B 在更早原始帧已违例：保留违例，不被后续退出抹掉。</Paragraph></ListItem>
+<ListItem><Paragraph>正常日志结束仅证明已观测的有限区间，不代表以后永远满足。</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.retrigger.Title">等待期间再次触发</system:String>
+    <system:String x:Key="Test.Help.retrigger.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、什么时候会用到</Bold></Paragraph>
+<Paragraph>仅用于<Bold>限时响应</Bold>：旧检查还在等待响应，A 又明确退出再进入。此时决定如何处理新触发，而不是让持续为真的每一帧重触发。</Paragraph>
+<Paragraph FontSize="16"><Bold>二、三种选项</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>独立实例：</Bold>每次触发各自开窗、编号和保存结果；一个后续响应可满足多个仍在等待的实例。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>忽略重叠：</Bold>保留旧窗口及截止，新触发记忽略审计，不延长等待。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>重新计时：</Bold>旧等待标为“被替换”，新窗口从新 t0 计算；已通过或超时的终局结果不被覆盖。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、100 ms 期限的例子</Bold></Paragraph>
+<Paragraph>第一次 t0＝1.000 s，第二次 t0＝1.050 s：</Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>独立实例：两个截止分别为 1.100 s 和 1.150 s。</Paragraph></ListItem>
+<ListItem><Paragraph>忽略重叠：仍以 1.100 s 为截止。</Paragraph></ListItem>
+<ListItem><Paragraph>重新计时：替换旧等待，新的截止为 1.150 s。</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>前提与限制：</Bold>新触发先检查自己的前置条件；不适用或未知不会替换旧等待。当前忽略重叠/重新计时要求触发防抖为 0。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.parameters.Title">参数定义、单位与运行覆盖</system:String>
+    <system:String x:Key="Test.Help.parameters.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、什么时候使用命名参数</Bold></Paragraph>
+<Paragraph>多条规则复用期望值、容差或时长时使用。名称必须唯一；不是公式，默认值不能引用另一个参数。规则中可直接填“字面值”，也可引用类型匹配的参数。</Paragraph>
+<Paragraph FontSize="16"><Bold>二、类型、单位与范围</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>数值：</Bold>填物理值，单位与引用它的 DBC 信号一致，如 V、A。最小/最大值可留空；填写时包含边界，且最小值不能大于最大值。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>时长：</Bold>单位固定 ms，用于防抖、响应或连续时长。引用字段仍独立检查是否允许 0 及能否精确表示；极小值不能靠舍入为 0 绕过限制。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>DBC 枚举：</Bold>绑定一个具体信号并选择枚举名称/原始编码；不填独立数值范围或单位，不借用另一个信号的同名枚举。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、默认值与本次覆盖不是一回事</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>默认值：</Bold>写入用例，必须自身合法。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>本次覆盖：</Bold>运行配置中勾选后只对本次有效；不改默认值或用例哈希。未勾选用默认值；合法覆盖不能掩盖非法默认值。</Paragraph></ListItem>
+<ListItem><Paragraph>例：响应时长参数默认 100 ms，本次覆盖 200 ms，只有本次使用 200 ms，下次未勾选仍用 100 ms。</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>确认与取消：</Bold>确认时冻结本次参数和输出目录，等待期间禁用编辑；错误定位后可改正重试。取消不会启动测试。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.settings.Title">用例设置与证据窗口</system:String>
+    <system:String x:Key="Test.Help.settings.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、用例设置与 DBC 绑定</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>用例设置：</Bold>修改用例定义，不是临时覆盖；取消不提交改动，保存用例才写正式文件。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>DBC 相对路径：</Bold>相对于用例所在目录。文件名、内容哈希及信号引用仍须核验；改过内容要确认，不能悄悄重绑同名信号。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、证据前窗口 / 后窗口怎么填</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>单位 ms，非负：</Bold>用于核心判定区间之外的复核上下文。例：前窗口 200、后窗口 100，表示复核范围向前扩 200 ms、向后扩 100 ms。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>不改变判定：</Bold>不是响应期限、防抖或有效期；不会推迟超时，也不会允许未来值参与当前比较。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、核心判定区间是什么</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>即时：t0；限时响应：触发至响应或截止。</Paragraph></ListItem>
+<ListItem><Paragraph>连续保持：触发至结束、首次违例或证据失效。</Paragraph></ListItem>
+<ListItem><Paragraph>持续约束：触发至 A 退出、违例或观测结束。</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>当前交付边界：</Bold>窗口提供冻结证据摘要和原始行定位；完整报告、完整证据展开是后续能力，截图不能替代完整原始证据。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.input.Title">用例目录、导入与运行</system:String>
+    <system:String x:Key="Test.Help.input.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、保存与打开用例</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>默认目录：</Bold>当前程序所在目录的 ProtocolTests\Cases。首次保存、新版本、历史副本默认到这里；已有文件保持原路径。无写权限明确报错，不静默换目录。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>打开用例：</Bold>列出目录及子目录内的 .cantest.json；支持按名称、版本、路径搜索和刷新。坏文件单独标记，也能从“其他位置”选旧文件。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、导入 DBC 和日志</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>拖入一个 DBC 和/或一个 ASC（或 CSV），顺序不限；同类多文件和不支持类型会拒绝。</Paragraph></ListItem>
+<ListItem><Paragraph>若 DBC 绑定变化，按提示确认；CSV 另外选择正确的列、编码与时间模板，没有模板不能运行。ASC 不使用 CSV 模板。</Paragraph></ListItem>
+<ListItem><Paragraph>校验、保存，再选择运行配置；<Bold>打开或拖入文件不自动开始测试</Bold>。运行或加载结果时不能替换输入。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、运行目录与当前范围</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>每次运行生成独立输出子目录，不覆盖上次结果；执行前冻结用例、参数及输入身份，先核验再回放。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>当前只做离线回放：</Bold>不打开设备，不主动发送 CAN；“协议测试”名称为后续在线测试预留，不代表已经支持在线执行。</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.results.Title">结果、来源与停止</system:String>
+    <system:String x:Key="Test.Help.results.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、结果状态分别表示什么</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>通过：</Bold>本次断言满足。<Bold>违例：</Bold>数据充分但不满足协议条件。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>无法判定：</Bold>证据缺失、无效、过期、不完整或异常中断，不能直接归责为 BMS 违例。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>不适用：</Bold>有效前置明确不成立。<Bold>未触发：</Bold>没有有效触发。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>已取消：</Bold>用户停止时尚未终局。<Bold>被替换：</Bold>重新计时关闭的旧等待实例。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、怎样复核证据</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>先看规则汇总，再按规则、类型、状态筛选实例及翻页。每个实例有独立证据。</Paragraph></ListItem>
+<ListItem><Paragraph>数值实际值是物理值；枚举显示名称及原始编码。原始文件/行号用于定位真实报文。</Paragraph></ListItem>
+<ListItem><Paragraph>区分原始 t0、确认、截止、观测、采样时间和数据年龄。同时间戳按原始顺序，不合并，也不按通道/方向过滤。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、停止并不改写已有结论</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>结束原因与判定独立：正常完成不必然通过，取消不能抹去已有违例，没有有效断言也不算通过。</Paragraph></ListItem>
+<ListItem><Paragraph>停止回放保留终局，未完成记取消。运行已保存后取消“加载结果”只停止读取，不改保存的结论，可稍后重开。</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.examples.Title">填写例子与时间线</system:String>
+    <system:String x:Key="Test.Help.examples.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>例一：允许充电后 100 ms 内 MOS 闭合</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph><Bold>A：</Bold>充电允许＝允许；起点选“先退出再进入”，防抖 0。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>B：</Bold>充电 MOS＝闭合；判定选限时响应，最大响应 100 ms，“收到期望值”，重触发选独立实例，有效期先自动。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>时间线：</Bold>t0＝1.000 s，在 1.100 s 收到闭合可通过；截止后才收到不能撤销超时。触发前旧闭合缓存不是新响应。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>例二：电压连续至少 13 V，保持 20 ms</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph><Bold>A：</Bold>测试进入条件；触发防抖 0。<Bold>B：</Bold>电压大于等于 13 V；定时连续保持，20 ms。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>遇到抖动：</Bold>t0＝1.000 s，1.010 s 出现 12.9 V，立即违例，不重新计时；恰好 1.020 s 变坏也违例。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>通过条件：</Bold>全区间证据有效且没有坏值，处理完 1.020 s 全部记录后通过；本次结束，后续新触发可再检查。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>例三：有缩放时填写物理值</Bold></Paragraph>
+<Paragraph>DBC factor=2、offset=3，原始字节 05：物理值为 <Bold>13</Bold>，数值期望填 13，不填 5。若是枚举，则选 DBC 的原始编码及名称，不套用物理缩放值。</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.limits.Title">当前支持范围与常见误区</system:String>
+    <system:String x:Key="Test.Help.limits.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>一、当前运行保护上限</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>512 条启用规则、4096 个条件引用、1024 个不同信号；同时待处理实例上限 1024。</Paragraph></ListItem>
+<ListItem><Paragraph>超限明确结束，不静默漏规则，也不继续报通过。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>二、尚未开放的配置</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>额外触发方式、连续保持时长 0。</Paragraph></ListItem>
+<ListItem><Paragraph>非零防抖配合忽略重叠/重新计时；不影响默认独立创建，也不限制连续保持/持续约束使用消抖。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>能保存草稿，不代表配置能执行。</Bold>执行前仍须校验全部启用规则。</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>三、复核时避免这些误区</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>有效期不等于响应期限；触发防抖不等于目标连续保持。</Paragraph></ListItem>
+<ListItem><Paragraph>不适用、未触发、无法判定、取消都不是通过。</Paragraph></ListItem>
+<ListItem><Paragraph>不借未来帧、插值点或当前曲线值补证据；几个满足点不能证明未完整覆盖的连续区间。</Paragraph></ListItem>
+<ListItem><Paragraph>同时间原始顺序有意义，不自行去重、筛掉通道或重排。按文件、行号、t0、观测和采样年龄复核。</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Drop.Invalid">一次可拖入一个 DBC，以及一个 ASC 或 CSV；不支持其他类型或多个同类文件。</system:String>
+    <system:String x:Key="Test.Drop.Imported">文件已导入；未启动测试。</system:String>
+    <system:String x:Key="Test.Library.Title">打开用例</system:String>
+    <system:String x:Key="Test.Library.Directory">用例目录</system:String>
+    <system:String x:Key="Test.Library.Search">搜索用例</system:String>
+    <system:String x:Key="Test.Library.Refresh">刷新</system:String>
+    <system:String x:Key="Test.Library.Other">其他位置...</system:String>
+    <system:String x:Key="Test.Library.Modified">修改时间</system:String>
+    <system:String x:Key="Test.Library.File">文件</system:String>
+    <system:String x:Key="Test.Library.Status">状态</system:String>
+    <system:String x:Key="Test.Library.Readable">可打开</system:String>
+    <system:String x:Key="Test.Library.Unreadable">无法读取</system:String>
+    <system:String x:Key="Test.Library.Loading">正在读取用例目录...</system:String>
+    <system:String x:Key="Test.Library.Count">显示 {0} / {1} 个用例；无法读取 {2} 个</system:String>
+    <system:String x:Key="Test.New">新建用例</system:String>
+    <system:String x:Key="Test.Open">打开用例</system:String>
+    <system:String x:Key="Test.Save">保存用例</system:String>
+    <system:String x:Key="Test.CopyCase">复制为独立用例</system:String>
+    <system:String x:Key="Test.Validate">校验</system:String>
+    <system:String x:Key="Test.Run">运行</system:String>
+    <system:String x:Key="Test.Stop">停止</system:String>
+    <system:String x:Key="Test.OpenResults">打开运行结果</system:String>
+    <system:String x:Key="Test.CaseName">用例名称</system:String>
+    <system:String x:Key="Test.Version">用户版本</system:String>
+    <system:String x:Key="Test.SelectDbc">选择 DBC</system:String>
+    <system:String x:Key="Test.SelectLog">选择日志</system:String>
+    <system:String x:Key="Test.SelectTemplate">选择 CSV 模板</system:String>
+    <system:String x:Key="Test.NotSelected">未选择</system:String>
+    <system:String x:Key="Test.Unresolved">待修正引用</system:String>
+    <system:String x:Key="Test.Rules">规则</system:String>
+    <system:String x:Key="Test.Parameters">参数</system:String>
+    <system:String x:Key="Test.Results">运行结果</system:String>
+    <system:String x:Key="Test.AddRule">新增规则</system:String>
+    <system:String x:Key="Test.CopyRule">复制规则</system:String>
+    <system:String x:Key="Test.Delete">删除</system:String>
+    <system:String x:Key="Test.MoveUp">上移</system:String>
+    <system:String x:Key="Test.MoveDown">下移</system:String>
+    <system:String x:Key="Test.Enabled">启用</system:String>
+    <system:String x:Key="Test.RuleName">规则名称</system:String>
+    <system:String x:Key="Test.Description">说明</system:String>
+    <system:String x:Key="Test.Trigger">主触发</system:String>
+    <system:String x:Key="Test.Target">目标信号</system:String>
+    <system:String x:Key="Test.Preconditions">前置条件（AND）</system:String>
+    <system:String x:Key="Test.AddPrecondition">新增前置条件</system:String>
+    <system:String x:Key="Test.RemovePrecondition">删除前置条件</system:String>
+    <system:String x:Key="Test.Signal">DBC 信号</system:String>
+    <system:String x:Key="Test.Comparison">比较关系</system:String>
+    <system:String x:Key="Test.Value">期望值</system:String>
+    <system:String x:Key="Test.Tolerance">容差</system:String>
+    <system:String x:Key="Test.Validity">数据有效期</system:String>
+    <system:String x:Key="Test.ValidityMilliseconds">有效期（ms）</system:String>
+    <system:String x:Key="Test.ValidityResolved">{0} ms，来源：{1}</system:String>
+    <system:String x:Key="Test.InitialCondition">起点已成立</system:String>
+    <system:String x:Key="Test.TriggerHold">消除抖动时间（ms）</system:String>
+    <system:String x:Key="Test.AssertionMode">判定方式</system:String>
+    <system:String x:Key="Test.ResponseLimit">响应上限（ms）</system:String>
+    <system:String x:Key="Test.ResponseSatisfaction">目标满足方式</system:String>
+    <system:String x:Key="Test.RetriggerPolicy">重触发策略</system:String>
+    <system:String x:Key="Test.ContinuousDuration">连续检查时长（ms）</system:String>
+    <system:String x:Key="Test.Timing">时间配置</system:String>
+    <system:String x:Key="Test.AddParameter">新增参数</system:String>
+    <system:String x:Key="Test.ParameterName">参数名称</system:String>
+    <system:String x:Key="Test.ParameterType">参数类型</system:String>
+    <system:String x:Key="Test.DefaultValue">默认值</system:String>
+    <system:String x:Key="Test.EnumSignal">枚举绑定信号</system:String>
+    <system:String x:Key="Test.Unit">单位</system:String>
+    <system:String x:Key="Test.Minimum">最小值（可空）</system:String>
+    <system:String x:Key="Test.Maximum">最大值（可空）</system:String>
+    <system:String x:Key="Test.Operand.Fixed">固定值</system:String>
+    <system:String x:Key="Test.Operand.Parameter">参数</system:String>
+    <system:String x:Key="Test.ParameterType.Number">数值</system:String>
+    <system:String x:Key="Test.ParameterType.DbcEnum">DBC 枚举</system:String>
+    <system:String x:Key="Test.ParameterType.Duration">时长</system:String>
+    <system:String x:Key="Test.Compare.Equal">等于</system:String>
+    <system:String x:Key="Test.Compare.NotEqual">不等于</system:String>
+    <system:String x:Key="Test.Compare.Greater">大于</system:String>
+    <system:String x:Key="Test.Compare.GreaterOrEqual">大于或等于</system:String>
+    <system:String x:Key="Test.Compare.Less">小于</system:String>
+    <system:String x:Key="Test.Compare.LessOrEqual">小于或等于</system:String>
+    <system:String x:Key="Test.Compare.Inside">区间内（含边界）</system:String>
+    <system:String x:Key="Test.Compare.Outside">区间外（不含边界）</system:String>
+    <system:String x:Key="Test.LowerValue">区间下限</system:String>
+    <system:String x:Key="Test.UpperValue">区间上限</system:String>
+    <system:String x:Key="Test.Validity.Automatic">自动</system:String>
+    <system:String x:Key="Test.Validity.Manual">手动</system:String>
+    <system:String x:Key="Test.ValiditySource.DbcMessageCycle">DBC 报文周期</system:String>
+    <system:String x:Key="Test.ValiditySource.DbcAttributeDefault">DBC 属性默认周期</system:String>
+    <system:String x:Key="Test.ValiditySource.Fallback100Milliseconds">未配置周期，默认 100 ms</system:String>
+    <system:String x:Key="Test.ValiditySource.ManualOverride">手动覆盖</system:String>
+    <system:String x:Key="Test.Initial.RequireExitThenEntry">先退出再进入</system:String>
+    <system:String x:Key="Test.Initial.TriggerIfAlreadyTrue">起点已成立立即触发</system:String>
+    <system:String x:Key="Test.Assertion.ImmediateState">即时状态</system:String>
+    <system:String x:Key="Test.Assertion.TimedResponse">限时响应</system:String>
+    <system:String x:Key="Test.Assertion.ContinuousConstraint">持续约束</system:String>
+    <system:String x:Key="Test.Assertion.ContinuousHold">定时连续保持</system:String>
+    <system:String x:Key="Test.Response.ReceiveExpectedValue">收到期望值</system:String>
+    <system:String x:Key="Test.Response.EnterExpectedValue">进入期望值</system:String>
+    <system:String x:Key="Test.Retrigger.Independent">独立实例</system:String>
+    <system:String x:Key="Test.Retrigger.IgnoreOverlap">忽略重叠</system:String>
+    <system:String x:Key="Test.Retrigger.Restart">替换并重新计时</system:String>
+    <system:String x:Key="Test.NewRuleName">规则 {0}</system:String>
+    <system:String x:Key="Test.RunConfiguration">离线运行配置</system:String>
+    <system:String x:Key="Test.OutputFolder">结果目录</system:String>
+    <system:String x:Key="Test.RunOverrides">本次参数覆盖</system:String>
+    <system:String x:Key="Test.InvalidNumber">数值无效，请输入有限数值，不能使用公式。</system:String>
+    <system:String x:Key="Test.ParameterDuplicate">参数名称重复。</system:String>
+    <system:String x:Key="Test.OutputRequired">请选择有效的结果存储目录。</system:String>
+    <system:String x:Key="Test.CaseFilter">协议测试用例|*.cantest.json</system:String>
+    <system:String x:Key="Test.DbcFilter">DBC 文件|*.dbc</system:String>
+    <system:String x:Key="Test.LogFilter">CAN 日志|*.asc;*.csv</system:String>
+    <system:String x:Key="Test.TemplateFilter">CSV 模板|*.cantemplate</system:String>
+    <system:String x:Key="Test.ConfirmDbc">DBC 内容与用例绑定不一致。是否重新绑定？失效的信号仍需逐项修正。</system:String>
+    <system:String x:Key="Test.SaveBeforeRun">运行前需要保存当前用例。是否继续保存？</system:String>
+    <system:String x:Key="Test.UnsavedPrompt">用例有未保存修改。是否保存？选择“否”将放弃修改。</system:String>
+    <system:String x:Key="Test.StopBeforeClose">测试仍在运行。是否停止并等待结果收尾后关闭？</system:String>
+    <system:String x:Key="Test.OperationPending">文件操作尚未完成，请稍后再关闭。</system:String>
+    <system:String x:Key="Test.CommandFailed">操作未完成：{0}</system:String>
+    <system:String x:Key="Test.ValidationCount">定义校验：{0} 个问题</system:String>
+    <system:String x:Key="Test.Validation">定义校验</system:String>
+    <system:String x:Key="Test.NotValidated">未校验</system:String>
+    <system:String x:Key="Test.IssueCount">{0} 个问题</system:String>
+    <system:String x:Key="Test.DefinitionValid">定义有效</system:String>
+    <system:String x:Key="Test.HoldSummary">保持 {0} ms</system:String>
+    <system:String x:Key="Test.ResponseSummary">响应 {0} ms</system:String>
+    <system:String x:Key="Test.ContinuousSummary">连续 {0} ms</system:String>
+    <system:String x:Key="Test.ConfigurationProblem">配置需修正</system:String>
+    <system:String x:Key="Test.Unsaved">未保存</system:String>
+    <system:String x:Key="Test.Saved">已保存</system:String>
+    <system:String x:Key="Test.FileState">{0} | {1}</system:String>
+    <system:String x:Key="Test.Progress">{0} | 已处理 {1} 条 | 实例 {2} | 审计 {3}</system:String>
+    <system:String x:Key="Test.Stage.PreparingInput">准备输入</system:String>
+    <system:String x:Key="Test.Stage.VerifyingInput">核验输入</system:String>
+    <system:String x:Key="Test.Stage.Replaying">回放判定</system:String>
+    <system:String x:Key="Test.Stage.Finalizing">整理结果</system:String>
+    <system:String x:Key="Test.Stage.Finished">已结束</system:String>
+    <system:String x:Key="Test.End.Completed">正常完成</system:String>
+    <system:String x:Key="Test.End.Canceled">用户停止</system:String>
+    <system:String x:Key="Test.End.InputRejected">输入被拒绝</system:String>
+    <system:String x:Key="Test.End.InputChanged">输入发生变化</system:String>
+    <system:String x:Key="Test.End.OutputFailed">结果写入失败</system:String>
+    <system:String x:Key="Test.End.ResourceLimit">资源不足</system:String>
+    <system:String x:Key="Test.RunVerdict.Pass">通过</system:String>
+    <system:String x:Key="Test.RunVerdict.Fail">不通过</system:String>
+    <system:String x:Key="Test.RunVerdict.Indeterminate">无法判定</system:String>
+    <system:String x:Key="Test.RunVerdict.Partial">未完整覆盖</system:String>
+    <system:String x:Key="Test.RunVerdict.NoEffectiveVerdict">未产生有效判定</system:String>
+    <system:String x:Key="Test.RuleVerdict.Pass">通过</system:String>
+    <system:String x:Key="Test.RuleVerdict.Fail">不通过</system:String>
+    <system:String x:Key="Test.RuleVerdict.Indeterminate">无法判定</system:String>
+    <system:String x:Key="Test.RuleVerdict.Partial">未完整覆盖</system:String>
+    <system:String x:Key="Test.RuleVerdict.NotTriggered">未触发</system:String>
+    <system:String x:Key="Test.RuleVerdict.NotApplicable">不适用</system:String>
+    <system:String x:Key="Test.RuleVerdict.Canceled">已取消</system:String>
+    <system:String x:Key="Test.RuleVerdict.NoEffectiveVerdict">未产生有效判定</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Pass">通过</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Violation">违例</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Indeterminate">无法判定</system:String>
+    <system:String x:Key="Test.InstanceVerdict.NotApplicable">不适用</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Canceled">已取消</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Replaced">已替换</system:String>
+    <system:String x:Key="Test.AuditKind.ShortPulse">短脉冲</system:String>
+    <system:String x:Key="Test.AuditKind.HoldIndeterminate">保持无法确认</system:String>
+    <system:String x:Key="Test.AuditKind.HoldCanceled">保持已取消</system:String>
+    <system:String x:Key="Test.AuditKind.OverlapIgnored">重叠已忽略</system:String>
+    <system:String x:Key="Test.Verdict">判定</system:String>
+    <system:String x:Key="Test.Reason">原因代码</system:String>
+    <system:String x:Key="Test.Count.Triggers">触发</system:String>
+    <system:String x:Key="Test.Count.Passed">通过</system:String>
+    <system:String x:Key="Test.Count.Violations">违例</system:String>
+    <system:String x:Key="Test.Count.Indeterminate">无法判定</system:String>
+    <system:String x:Key="Test.Count.NotApplicable">不适用</system:String>
+    <system:String x:Key="Test.Count.Canceled">取消</system:String>
+    <system:String x:Key="Test.Count.Ignored">忽略</system:String>
+    <system:String x:Key="Test.Count.Replaced">替换</system:String>
+    <system:String x:Key="Test.AllRules">全部规则</system:String>
+    <system:String x:Key="Test.AllStates">全部状态</system:String>
+    <system:String x:Key="Test.Running">运行中，正在生成结果。</system:String>
+    <system:String x:Key="Test.StartupCanceled">已在启动准备阶段停止，未产生完整结果。</system:String>
+    <system:String x:Key="Test.Instances">判定实例</system:String>
+    <system:String x:Key="Test.TriggerAudits">触发审计</system:String>
+    <system:String x:Key="Test.Previous">上一批</system:String>
+    <system:String x:Key="Test.Next">下一批</system:String>
+    <system:String x:Key="Test.PageRange">记录 {0}–{1} / {2}</system:String>
+    <system:String x:Key="Test.Instance">实例</system:String>
+    <system:String x:Key="Test.TriggerSeconds">触发时间（s）</system:String>
+    <system:String x:Key="Test.ObservationSeconds">观测时间（s）</system:String>
+    <system:String x:Key="Test.ViewSource">查看原始记录</system:String>
+    <system:String x:Key="Test.MetadataSource">{0}：侧车原始记录</system:String>
+    <system:String x:Key="Test.ObservationLimitedPass">有限观测通过</system:String>
+    <system:String x:Key="Test.NoResults">尚无运行结果</system:String>
+    <system:String x:Key="Test.LoadingResults">核验并载入结果</system:String>
+    <system:String x:Key="Test.CancelResultLoading">取消加载</system:String>
+    <system:String x:Key="Test.ResultLoadingCanceled">运行结果已保存，已取消界面加载。</system:String>
+    <system:String x:Key="Test.ManualResultLoadingCanceled">已取消加载，原有结果未更改。</system:String>
+    <system:String x:Key="Test.ResultsOpened">结果已载入。</system:String>
+    <system:String x:Key="Test.Unfinalized">结果尚未完整收尾；只能查看已核验记录，不能认定整次测试通过。</system:String>
+    <system:String x:Key="Test.ResultSummary">总体：{0} | 结束原因：{1} | 运行 ID：{2}</system:String>
+    <system:String x:Key="Test.OverallVerdict">总体判定：{0}</system:String>
+    <system:String x:Key="Test.ResultDetails">结束原因：{0} | 运行 ID：{1}</system:String>
+    <system:String x:Key="Test.Input.DbcRequired">尚未加载 DBC，请选择或拖入 DBC 文件。</system:String>
+    <system:String x:Key="Test.Input.LogRequired">尚未加载 ASC/CSV 日志，请选择或拖入日志文件。</system:String>
+    <system:String x:Key="Test.Input.TemplateRequired">CSV 日志尚未选择解析模板，请先选择 CSV 模板。</system:String>
+    <system:String x:Key="Test.Input.DbcMismatch">已加载的 DBC 与用例绑定不一致，禁止运行。请重新选择匹配的 DBC，或明确确认更新绑定。</system:String>
+    <system:String x:Key="Test.Input.UnloadedDbc">未加载（用例引用：{0}）</system:String>
+    <system:String x:Key="Test.Evidence.Instance">本次触发 #{0} · 触发时间 {1} s</system:String>
+    <system:String x:Key="Test.Evidence.Candidate">触发候选 #{0} · 起始时间 {1} s</system:String>
+    <system:String x:Key="Test.Evidence.Conclusion">判定与期望</system:String>
+    <system:String x:Key="Test.Evidence.Timing">本次时间线</system:String>
+    <system:String x:Key="Test.Evidence.Signal">DBC 信号</system:String>
+    <system:String x:Key="Test.Evidence.Source">来源文件 / 行号</system:String>
+    <system:String x:Key="Test.Evidence.OtherSources">其他证据来源</system:String>
+    <system:String x:Key="Test.Evidence.Traceability">运行追溯信息</system:String>
+    <system:String x:Key="Test.Evidence.RelatedInstance">关联触发编号</system:String>
+    <system:String x:Key="Test.Evidence.InvalidSample">采样有效性问题</system:String>
+    <system:String x:Key="Test.Evidence.DeviceTime">设备时间域 / 采样</system:String>
+    <system:String x:Key="Test.Evidence.Transport">通道 / 方向</system:String>
+    <system:String x:Key="Test.Evidence.TimestampCounter">设备计数信息</system:String>
+    <system:String x:Key="Test.Evidence.Metadata">元数据文件 / 行号</system:String>
+    <system:String x:Key="Test.Evidence.PreconditionPage">前置条件详情 {0}–{1} / {2}</system:String>
+    <system:String x:Key="Test.Evidence.SourceCase">原用例文件</system:String>
+    <system:String x:Key="Test.Evidence.SourceCaseHash">原文件 SHA-256</system:String>
+    <system:String x:Key="Test.Explanation.RequirementTitle">规则要求</system:String>
+    <system:String x:Key="Test.Explanation.ConclusionTitle">判定摘要</system:String>
+    <system:String x:Key="Test.Explanation.CheckInterval">检查区间</system:String>
+    <system:String x:Key="Test.Explanation.ClosedInterval">[{0} s, {1} s]（含结束点）</system:String>
+    <system:String x:Key="Test.Explanation.ViolationTime">违例时刻（s）</system:String>
+    <system:String x:Key="Test.Explanation.TimePosition">时刻位置</system:String>
+    <system:String x:Key="Test.Explanation.Endpoint">区间结束点</system:String>
+    <system:String x:Key="Test.Explanation.ElapsedLabel">触发至判定（ms）</system:String>
+    <system:String x:Key="Test.Explanation.TargetCondition">目标条件</system:String>
+    <system:String x:Key="Test.Explanation.Basis">判定依据</system:String>
+    <system:String x:Key="Test.Explanation.SampleAssessment">采样条件核对</system:String>
+    <system:String x:Key="Test.Explanation.SampleMatched">满足</system:String>
+    <system:String x:Key="Test.Explanation.SampleMismatched">不满足</system:String>
+    <system:String x:Key="Test.Explanation.SampleUnknown">无法判定（无有效采样）</system:String>
+    <system:String x:Key="Test.Explanation.NormalExit">已退出（正常结束）</system:String>
+    <system:String x:Key="Test.Explanation.TimelineTitle">关键观测顺序</system:String>
+    <system:String x:Key="Test.Explanation.DetailTitle">详细证据</system:String>
+    <system:String x:Key="Test.Explanation.RequirementMissing">未找到该次运行的规则定义，不能还原具体要求。</system:String>
+    <system:String x:Key="Test.Explanation.Requirement.ImmediateState">触发条件：{0}。目标要求：触发时刻满足“{1}”。</system:String>
+    <system:String x:Key="Test.Explanation.Requirement.TimedResponse">触发条件：{0}。响应期限：{2} ms。目标条件：{1}。满足方式：{4}。</system:String>
+    <system:String x:Key="Test.Explanation.Requirement.ContinuousConstraint">主触发条件：{0}。约束范围：主触发成立期间。目标条件：{1}。</system:String>
+    <system:String x:Key="Test.Explanation.Requirement.ContinuousHold">触发条件：{0}。保持时间：{3} ms（含结束点）。目标条件：{1}。</system:String>
+    <system:String x:Key="Test.Explanation.Tolerance">（容差 {0}）</system:String>
+    <system:String x:Key="Test.Explanation.Debounce">消抖时间：{0} ms。</system:String>
+    <system:String x:Key="Test.Explanation.ConstraintMismatch">主触发成立期间存在有效的目标不满足采样。</system:String>
+    <system:String x:Key="Test.Explanation.ConstraintExit">主触发明确退出，约束正常结束；退出前未形成违例。</system:String>
+    <system:String x:Key="Test.Explanation.ObservationCompleted">观测区间内通过；尚未观测到主触发退出，完整工况未覆盖。</system:String>
+    <system:String x:Key="Test.Explanation.HoldMismatch">连续保持区间内存在有效的不满足采样。</system:String>
+    <system:String x:Key="Test.Explanation.HoldCompleted">连续保持区间及结束点检查完成，未形成违例。</system:String>
+    <system:String x:Key="Test.Explanation.ImmediateMismatch">触发时刻的目标采样不满足条件。</system:String>
+    <system:String x:Key="Test.Explanation.ImmediateMatched">触发时刻的目标采样满足条件。</system:String>
+    <system:String x:Key="Test.Explanation.Timeout">响应超时：截至 {0} s 未完成“{1}”判据。</system:String>
+    <system:String x:Key="Test.Explanation.Entered">响应窗口内已形成有效的不满足到满足转换。</system:String>
+    <system:String x:Key="Test.Explanation.Received">响应窗口内已收到满足条件的触发后新采样。</system:String>
+    <system:String x:Key="Test.Explanation.PreconditionFalse">触发时冻结的前置条件不满足，实例不适用。</system:String>
+    <system:String x:Key="Test.Explanation.PreconditionUnknown">触发时前置条件证据无效，实例适用性无法判定。</system:String>
+    <system:String x:Key="Test.Explanation.Replaced">等待中的实例由触发 #{0} 替换。</system:String>
+    <system:String x:Key="Test.Explanation.Canceled">用户停止运行，未结束实例标记为已取消。</system:String>
+    <system:String x:Key="Test.Explanation.Indeterminate">无法判定：{0}。缺口或结束时刻：{1} s。</system:String>
+    <system:String x:Key="Test.Explanation.Fallback">判定原因：{0}。</system:String>
+    <system:String x:Key="Test.Explanation.TransitionRequired">进入判据：有效的“不满足 → 满足”采样转换；已满足的初值不视为转换。</system:String>
+    <system:String x:Key="Test.Explanation.TriggerEntry">主触发条件进入成立状态：{0}</system:String>
+    <system:String x:Key="Test.Explanation.Confirmed">主触发消抖确认完成。</system:String>
+    <system:String x:Key="Test.Explanation.Gap">结果记录在此时出现证据连续性缺口。</system:String>
+    <system:String x:Key="Test.Explanation.Step.Start">触发起点</system:String>
+    <system:String x:Key="Test.Explanation.Step.Confirmed">消抖确认</system:String>
+    <system:String x:Key="Test.Explanation.Step.Gap">证据缺口</system:String>
+    <system:String x:Key="Test.Explanation.Step.Decision">本次结论</system:String>
+    <system:String x:Key="Test.Explanation.NoSample">未保存采样值</system:String>
+    <system:String x:Key="Test.Explanation.InvalidSample">{0} 无有效采样（{1}）</system:String>
+    <system:String x:Key="Test.Explanation.Snapshot">{0}（采样 {1} s，判读 {3} s，数据龄期 {2} ms）</system:String>
+    <system:String x:Key="Test.Explanation.FrozenImmediate">消抖确认：发布触发时刻冻结取值的判定结果。</system:String>
+    <system:String x:Key="Test.Explanation.AuditRequirement">主触发为“{0}”，消抖时间 {1} ms。</system:String>
+    <system:String x:Key="Test.Explanation.ShortPulse">候选保持 {0} ms，未达到消抖要求 {1} ms；触发未确认。</system:String>
+    <system:String x:Key="Test.Explanation.OverlapIgnored">实例 #{0} 等待期间的重叠触发已忽略，未新增断言。</system:String>
+    <system:String x:Key="Test.Explanation.CanceledCandidate">消抖确认前用户停止运行，触发候选已取消。</system:String>
+    <system:String x:Key="Test.Explanation.UnknownCandidate">触发确认中断：{0}。</system:String>
+    <system:String x:Key="Test.RuleId">规则 ID</system:String>
+    <system:String x:Key="Test.RunId">运行 ID</system:String>
+    <system:String x:Key="Test.CaseHash">执行快照 SHA-256</system:String>
+    <system:String x:Key="Test.ExpectedValue">期望值</system:String>
+    <system:String x:Key="Test.ActualValue">实际值</system:String>
+    <system:String x:Key="Test.SampleSeconds">采样时间（s）</system:String>
+    <system:String x:Key="Test.AgeMilliseconds">数据龄期（ms）</system:String>
+    <system:String x:Key="Test.ValiditySource">有效期来源</system:String>
+    <system:String x:Key="Test.HoldConfirmation">保持确认时间（s）</system:String>
+    <system:String x:Key="Test.Deadline">截止时间（s）</system:String>
+    <system:String x:Key="Test.ActualResponse">实际响应（ms）</system:String>
+    <system:String x:Key="Test.TransitionBaseline">跳转基线</system:String>
+    <system:String x:Key="Test.InitialTarget">初始目标</system:String>
+    <system:String x:Key="Test.InitialTrigger">初始触发</system:String>
+    <system:String x:Key="Test.FinalTrigger">结束触发</system:String>
+    <system:String x:Key="Test.Completion">结束证据</system:String>
+    <system:String x:Key="Test.EvidenceGap">证据缺口</system:String>
+    <system:String x:Key="Test.SourceLoading">正在核验并读取原始文件...</system:String>
+    <system:String x:Key="Test.SourceVerified">文件哈希与本次运行一致；“&gt;”标记原始记录。</system:String>
+    <system:String x:Key="Test.SourceChanged">文件内容已经改变，下面内容不能作为原运行的已核验证据。</system:String>
+    <system:String x:Key="Test.SourceUnverified">缺少冻结哈希，下面内容尚未核验。</system:String>
+    <system:String x:Key="Test.SourceTruncated">记录预览达到显示上限，未展示全部内容。</system:String>
+    <system:String x:Key="Test.Versions">版本</system:String>
+    <system:String x:Key="Test.NewVersion">另存为新版本</system:String>
+    <system:String x:Key="Test.VersionHistory">版本历史</system:String>
+    <system:String x:Key="Test.RecoveryDrafts">恢复草稿</system:String>
+    <system:String x:Key="Test.Restore">恢复到编辑器</system:String>
+    <system:String x:Key="Test.SaveRevisionCopy">另存副本</system:String>
+    <system:String x:Key="Test.IgnoreDraft">忽略并删除草稿</system:String>
+    <system:String x:Key="Test.CurrentVersion">来源版本</system:String>
+    <system:String x:Key="Test.VersionMustDiffer">新版本号不能为空，且必须与来源版本不同。</system:String>
+    <system:String x:Key="Test.DraftTime">草稿修改时间</system:String>
+    <system:String x:Key="Test.ArchiveTime">归档时间</system:String>
+    <system:String x:Key="Test.FormalTime">正式文件修改时间</system:String>
+    <system:String x:Key="Test.OriginalFile">正式文件路径</system:String>
+    <system:String x:Key="Test.HistoryNeedsFile">请先保存或打开正式用例文件。</system:String>
+    <system:String x:Key="Test.NoHistory">这个文件尚无历史版本。</system:String>
+    <system:String x:Key="Test.NoRecovery">未发现可恢复草稿。</system:String>
+    <system:String x:Key="Test.DraftSaved">恢复草稿已保存 {0}</system:String>
+    <system:String x:Key="Test.DraftFailed">恢复草稿保存失败：{0}</system:String>
+    <system:String x:Key="Test.DraftInvalidInput">无效输入已作为原文保存在恢复草稿中；请修正后再正式保存或运行。</system:String>
+    <system:String x:Key="Test.InvalidDraftCopy">这个草稿包含无效输入，请先恢复到编辑器并修正，再保存。</system:String>
+    <system:String x:Key="Test.ConfirmIgnoreDraft">确定删除选中的恢复草稿？正式文件不会改变。</system:String>
+    <system:String x:Key="Test.DraftIgnored">已删除选中的恢复草稿。</system:String>
+    <system:String x:Key="Test.RevisionCopyNeedsNewPath">另存副本请选择不同路径；覆盖正式文件请先恢复到编辑器，再保存。</system:String>
+    <system:String x:Key="Test.RevisionCopied">版本副本已保存：{0}</system:String>
+    <system:String x:Key="Test.RecoveryUnreadable">以下恢复草稿无法读取，已保留原文件：&#xA;{0}</system:String>
+    <system:String x:Key="Test.SaveMaintenanceWarning">正式文件已保存，但历史或草稿清理未完成：{0}</system:String>
+    <system:String x:Key="Test.StartupRecovery">发现未保存的离线测试恢复草稿。是否打开恢复窗口？不会自动替换正式文件。</system:String>
+    <system:String x:Key="Test.CaseSettings">用例设置</system:String>
+    <system:String x:Key="Test.ApplySettings">应用</system:String>
+    <system:String x:Key="Test.CaseId">用例集 ID</system:String>
+    <system:String x:Key="Test.EvidenceBefore">证据前文（ms）</system:String>
+    <system:String x:Key="Test.EvidenceAfter">证据后文（ms）</system:String>
+    <system:String x:Key="Test.RelativeDbcPath">DBC 相对路径</system:String>
+    <system:String x:Key="Test.SettingsNeedCorrection">用例设置存在无效输入，请打开设置修正。</system:String>
+    <system:String x:Key="Test.OverrideRange">范围：{0} – {1} {2}</system:String>
+    <system:String x:Key="Test.Error.STRUCTURE_INVALID">用例结构不完整或无效。</system:String>
+    <system:String x:Key="Test.Error.FORMAT_VERSION_UNSUPPORTED">不支持此用例格式版本。</system:String>
+    <system:String x:Key="Test.Error.NAME_REQUIRED">请填写用例集名称。</system:String>
+    <system:String x:Key="Test.Error.VERSION_REQUIRED">请填写版本号。</system:String>
+    <system:String x:Key="Test.Error.EVIDENCE_WINDOW_INVALID">证据时间必须为 0 到允许上限之间的有限数值。</system:String>
+    <system:String x:Key="Test.Error.DBC_BINDING_INVALID">DBC 绑定缺失或无效；相对路径不能是绝对路径。</system:String>
+    <system:String x:Key="Test.Error.DBC_BINDING_CHANGED">DBC 哈希已改变，请重新确认绑定。</system:String>
+    <system:String x:Key="Test.Error.DBC_EMPTY">DBC 中没有可用报文。</system:String>
+    <system:String x:Key="Test.Error.DBC_REQUIRED">请先选择 DBC。</system:String>
+    <system:String x:Key="Test.Error.DBC_PARSE_INVALID">DBC 存在阻断解析错误。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_NAME_REQUIRED">请填写参数名称。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_DUPLICATE">参数名称重复。</system:String>
+    <system:String x:Key="Test.Error.SEMANTIC_CODE_INVALID">此字段的类型或选项值无效。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_REFERENCE_NOT_ALLOWED">参数默认值不能引用另一个参数。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_UNIT_MISMATCH">参数单位不匹配；时长参数必须使用 ms。</system:String>
+    <system:String x:Key="Test.Error.ENUM_PARAMETER_FIELDS_INVALID">枚举参数不能设置数值范围或单位。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_RANGE_INVALID">参数范围无效，下限不能大于上限。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_OUT_OF_RANGE">参数值超出声明的范围。</system:String>
+    <system:String x:Key="Test.Error.RULE_ID_DUPLICATE">规则 ID 重复，请复制为新的规则。</system:String>
+    <system:String x:Key="Test.Error.RULE_NAME_REQUIRED">请填写规则名称。</system:String>
+    <system:String x:Key="Test.Error.CONTINUOUS_DURATION_REQUIRED">请填写连续保持时长。</system:String>
+    <system:String x:Key="Test.Error.CONTINUOUS_DURATION_MUST_BE_POSITIVE">连续保持时长必须大于 0。</system:String>
+    <system:String x:Key="Test.Error.CONTINUOUS_TRIGGER_FILTER_NOT_IMPLEMENTED">连续保持检查尚不支持非零消除抖动时间。</system:String>
+    <system:String x:Key="Test.Error.CONSTRAINT_TRIGGER_FILTER_NOT_IMPLEMENTED">持续约束尚不支持非零消除抖动时间。</system:String>
+    <system:String x:Key="Test.Error.RESPONSE_CONFIGURATION_NOT_APPLICABLE">此判定模式不能设置响应配置。</system:String>
+    <system:String x:Key="Test.Error.CONTINUOUS_CONFIGURATION_NOT_APPLICABLE">此判定模式不能设置连续保持时长。</system:String>
+    <system:String x:Key="Test.Error.RESPONSE_CONFIGURATION_REQUIRED">请完整设置响应时限、满足方式和重触发策略。</system:String>
+    <system:String x:Key="Test.Error.ENUM_COMPARISON_UNSUPPORTED">枚举仅支持等于和不等于。</system:String>
+    <system:String x:Key="Test.Error.INTERVAL_SEMANTICS_UNCONFIRMED">区间比较语义尚未确认，不能执行。</system:String>
+    <system:String x:Key="Test.Error.INTERVAL_INVALID">区间下限不能大于上限。</system:String>
+    <system:String x:Key="Test.Error.TOLERANCE_INVALID">容差不能为负数。</system:String>
+    <system:String x:Key="Test.Error.DATA_VALIDITY_INVALID">数据有效期必须大于或等于 0 且不超过允许上限。</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_REQUIRED">请选择信号。</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_NOT_FOUND">DBC 中找不到唯一匹配的信号。</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_BINDING_CHANGED">报文、协议或信号单位已改变，请重新选择信号。</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_DEFINITION_INVALID">信号位长度或缩放定义无效。</system:String>
+    <system:String x:Key="Test.Error.VALUE_INVALID">数值或类型无效，请输入有限数值或对应类型的值。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_NOT_FOUND">找不到引用的参数。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_TYPE_MISMATCH">引用参数的类型与字段不匹配。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_ENUM_BINDING_MISMATCH">枚举参数与该信号的绑定不匹配。</system:String>
+    <system:String x:Key="Test.Error.ENUM_MAPPING_CHANGED">枚举名称或原始值不匹配，请重新选择。</system:String>
+    <system:String x:Key="Test.Error.RETRIGGER_HOLD_NOT_IMPLEMENTED">忽略或重新计时尚不支持非零消除抖动时间。</system:String>
+    <system:String x:Key="Test.Error.RETRIGGER_AUDIT_CONSUMER_REQUIRED">此重触发策略必须保留触发审计。</system:String>
+    <system:String x:Key="Test.Error.TRIGGER_AUDIT_CONSUMER_REQUIRED">非零消除抖动时间必须保留触发审计。</system:String>
+    <system:String x:Key="Test.Error.DURATION_PRECISION_UNSUPPORTED">时长无法按当前精度精确表示。</system:String>
+    <system:String x:Key="Test.Error.NUMERIC_PRECISION_UNSUPPORTED">数值无法精确表示，不允许舍入后判定。</system:String>
+    <system:String x:Key="Test.Error.RULE_RESOURCE_LIMIT">已启用规则超过 512 项。</system:String>
+    <system:String x:Key="Test.Error.CONDITION_RESOURCE_LIMIT">已启用条件超过 4096 项。</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_RESOURCE_LIMIT">已启用信号超过 1024 项。</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_OVERRIDE_NOT_FOUND">覆盖值引用了不存在的参数。</system:String>
+    <system:String x:Key="Test.Error.OUTPUT_DIRECTORY_INVALID">请选择有效的输出目录。</system:String>
+    <system:String x:Key="Test.Error.NO_ENABLED_RULES">请至少启用一条规则。</system:String>
+    <system:String x:Key="Test.Reason.IMMEDIATE_TARGET_MATCHED">触发时目标满足期望</system:String>
+    <system:String x:Key="Test.Reason.IMMEDIATE_TARGET_MISMATCHED">触发时目标不满足期望</system:String>
+    <system:String x:Key="Test.Reason.TARGET_NO_SAMPLE">目标尚无真实采样</system:String>
+    <system:String x:Key="Test.Reason.PRECONDITION_FALSE">前置条件不成立</system:String>
+    <system:String x:Key="Test.Reason.PRECONDITION_UNKNOWN">前置条件无法判定</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_EXPECTED_RECEIVED">时限内收到期望值</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_EXPECTED_ENTERED">时限内进入期望值</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_TIMEOUT">响应超时</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_EVIDENCE_GAP">响应证据不连续</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_PENDING">响应等待中</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_CANCELED">响应检查被取消</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_INPUT_ENDED">日志结束前未完成响应</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_RUN_INTERRUPTED">运行中断，响应未完成</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_OVERLAP_IGNORED">忽略本次重叠触发</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_REPLACED">新触发替换了等待实例</system:String>
+    <system:String x:Key="Test.Reason.HOLD_CANCELED">消除抖动过程被取消</system:String>
+    <system:String x:Key="Test.Reason.HOLD_SHORT_PULSE">未达到消除抖动时间</system:String>
+    <system:String x:Key="Test.Reason.HOLD_INPUT_ENDED">日志结束前未完成消除抖动确认</system:String>
+    <system:String x:Key="Test.Reason.HOLD_RUN_INTERRUPTED">运行中断，消除抖动未确认</system:String>
+    <system:String x:Key="Test.Reason.HOLD_TRIGGER_EXPIRED">消除抖动期间触发数据过期</system:String>
+    <system:String x:Key="Test.Reason.HOLD_TRIGGER_INVALID">消除抖动期间触发数据无效</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_CANCELED">持续约束被取消</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_CONDITION_EXITED">条件退出，约束正常结束</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_OBSERVATION_COMPLETED">截至日志结束满足约束</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_PENDING">持续约束检查中</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_RUN_INTERRUPTED">持续约束运行中断</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TARGET_EXPIRED">约束期间目标数据过期</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TARGET_INVALID">约束期间目标数据无效</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TARGET_MISMATCHED">约束期间目标违例</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TARGET_UNKNOWN">约束期间目标数据未知</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TRIGGER_EXPIRED">约束期间触发数据过期</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TRIGGER_INVALID">约束期间触发数据无效</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_CANCELED">连续保持检查被取消</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_COMPLETED">连续保持达到时长</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_DATA_EXPIRED">连续保持期间数据过期</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_INPUT_ENDED">日志未覆盖完整保持区间</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_MISMATCHED">连续保持期间出现不满足采样</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_PENDING">连续保持检查中</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_RUN_INTERRUPTED">连续保持运行中断</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_TARGET_INVALID">连续保持期间目标无效</system:String>
+    <system:String x:Key="Test.Reason.DATA_EXPIRED">采样数据已过期</system:String>
+    <system:String x:Key="Test.Reason.DATA_VALIDITY_PRECISION_UNSUPPORTED">数据有效期无法精确表示</system:String>
+    <system:String x:Key="Test.Reason.DECODE_INVALID">原始帧无法正确解码</system:String>
+    <system:String x:Key="Test.Reason.EVENT_TIME_PRECISION_UNSUPPORTED">事件时间精度不受支持</system:String>
+    <system:String x:Key="Test.Reason.NUMERIC_PRECISION_UNSUPPORTED">数值无法精确表示</system:String>
+    <system:String x:Key="Test.Reason.PENDING_INSTANCE_RESOURCE_LIMIT">等待实例超过容量限制</system:String>
+    <system:String x:Key="Test.Reason.PROTOCOL_MISMATCH">帧协议与 DBC 不匹配</system:String>
 </ResourceDictionary>

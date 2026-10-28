@@ -1,0 +1,6 @@
+# Preserve fixture bytes and hashes, including the original DBC line endings.
+*.dbc -text
+*.asc -text
+*.csv -text
+*.json -text
+*.cantemplate -text

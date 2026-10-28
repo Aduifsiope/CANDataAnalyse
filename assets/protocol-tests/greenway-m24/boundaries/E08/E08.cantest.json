@@ -1,0 +1,94 @@
+{
+  "FormatVersion": 1,
+  "Id": "11dd8457-9369-d958-f965-ec7a42d8750b",
+  "Name": "E08 \u540C\u62A5\u6587\u76EE\u6807\u540C\u6B65\u89E3\u7801",
+  "Description": "SYNTHETIC offline boundary: Decode all signals in a frame before evaluating",
+  "UserVersion": "1.0",
+  "Dbc": {
+    "FileName": "Greenway_Matrix_Protocol.dbc",
+    "Sha256": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+    "RelativePath": "../../Greenway_Matrix_Protocol.dbc"
+  },
+  "EvidenceBeforeMilliseconds": 10,
+  "EvidenceAfterMilliseconds": 10,
+  "Parameters": [],
+  "Rules": [
+    {
+      "Id": "499544dc-690c-b5b5-225e-71a8224391d7",
+      "Name": "E08 \u540C\u62A5\u6587\u76EE\u6807\u540C\u6B65\u89E3\u7801",
+      "Description": "",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "Charging"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    }
+  ]
+}

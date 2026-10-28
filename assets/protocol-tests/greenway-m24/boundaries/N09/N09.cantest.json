@@ -1,0 +1,91 @@
+{
+  "FormatVersion": 1,
+  "Id": "e4fc209d-d0a2-de0e-8191-1d9d42728f35",
+  "Name": "N09 \u6570\u503C\u6BD4\u8F83_Greater_60.1",
+  "Description": "SYNTHETIC offline boundary: Physical comparison at one DBC step below / equal / above",
+  "UserVersion": "1.0",
+  "Dbc": {
+    "FileName": "Greenway_Matrix_Protocol.dbc",
+    "Sha256": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+    "RelativePath": "../../Greenway_Matrix_Protocol.dbc"
+  },
+  "EvidenceBeforeMilliseconds": 10,
+  "EvidenceAfterMilliseconds": 10,
+  "Parameters": [],
+  "Rules": [
+    {
+      "Id": "fed9a9e8-d14a-5fad-f652-6c8bcee7c8ca",
+      "Name": "N09 \u6570\u503C\u6BD4\u8F83_Greater_60.1",
+      "Description": "",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "Charging"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "Greater",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    }
+  ]
+}

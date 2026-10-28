@@ -1,0 +1,57 @@
+{
+  "Code": "D05",
+  "Title": "\u6D88\u9664\u6296\u52A8\u8D85\u51FA\u89E6\u53D1\u6709\u6548\u671F",
+  "Feature": "No continuity across an expired A",
+  "Expected": [],
+  "Audits": [
+    {
+      "Kind": "HoldIndeterminate",
+      "Reason": "HOLD_TRIGGER_EXPIRED",
+      "Trigger": 1,
+      "End": 1.019999,
+      "TriggerKey": "enter"
+    }
+  ],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "target",
+      "Time": 0.995,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "end",
+      "Time": 1.02,
+      "CanId": "0x301",
+      "Hex": "00 00 00 00 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    }
+  ]
+}

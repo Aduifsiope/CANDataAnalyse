@@ -1,0 +1,45 @@
+{
+  "Code": "F03",
+  "Title": "\u7F3A\u76EE\u6807\u6570\u636E",
+  "Feature": "No target sample is not a protocol mismatch",
+  "Expected": [
+    {
+      "Verdict": "Indeterminate",
+      "Reason": "TARGET_NO_SAMPLE",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1,
+      "TargetKey": null,
+      "Numeric": null,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    }
+  ]
+}

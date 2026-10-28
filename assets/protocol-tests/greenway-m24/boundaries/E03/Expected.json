@@ -1,0 +1,75 @@
+{
+  "Code": "E03",
+  "Title": "\u6301\u7EED\u4E3A\u771F\u4E0D\u91CD\u590D\u89E6\u53D1",
+  "Feature": "One entry, not one instance per frame",
+  "Expected": [
+    {
+      "Verdict": "Pass",
+      "Reason": "IMMEDIATE_TARGET_MATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1,
+      "TargetKey": "target",
+      "Numeric": 60,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "target",
+      "Time": 0.995,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "still",
+      "Time": 1.01,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    },
+    {
+      "Key": "still2",
+      "Time": 1.02,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 9,
+      "CsvLine": 6
+    }
+  ]
+}

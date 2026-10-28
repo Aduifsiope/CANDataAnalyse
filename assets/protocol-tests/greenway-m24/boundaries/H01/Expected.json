@@ -1,0 +1,65 @@
+{
+  "Code": "H01",
+  "Title": "\u8FDE\u7EED\u4FDD\u6301\u574F\u503C_1.019999",
+  "Feature": "The inclusive endpoint must also match",
+  "Expected": [
+    {
+      "Verdict": "Violation",
+      "Reason": "CONTINUOUS_HOLD_MISMATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.019999,
+      "TargetKey": "bad",
+      "Numeric": 59.9,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": 1.02,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "target",
+      "Time": 0.995,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "bad",
+      "Time": 1.019999,
+      "CanId": "0x101",
+      "Hex": "57 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    }
+  ]
+}

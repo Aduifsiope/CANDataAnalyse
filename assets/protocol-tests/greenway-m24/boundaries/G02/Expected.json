@@ -1,0 +1,83 @@
+{
+  "Code": "G02",
+  "Title": "\u54CD\u5E94\u7B49\u5F85\u518D\u6B21\u89E6\u53D1_IgnoreOverlap",
+  "Feature": "Independent / ignore / restart preserve separate outcomes",
+  "Expected": [
+    {
+      "Verdict": "Violation",
+      "Reason": "RESPONSE_TIMEOUT",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.05,
+      "TargetKey": "again",
+      "Numeric": 0,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": 1.05,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [
+    {
+      "Kind": "OverlapIgnored",
+      "Reason": "RESPONSE_OVERLAP_IGNORED",
+      "Trigger": 1.02,
+      "End": 1.02,
+      "TriggerKey": "again"
+    }
+  ],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "exit",
+      "Time": 1.01,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "again",
+      "Time": 1.02,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    },
+    {
+      "Key": "response",
+      "Time": 1.06,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 9,
+      "CsvLine": 6
+    }
+  ]
+}

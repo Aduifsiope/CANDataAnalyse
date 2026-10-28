@@ -12,6 +12,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="Resources\Lucide-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="..\..\..\docs\protocol-testing\case-authoring-guide.*.md">
+      <LogicalName>ProtocolTesting.%(Filename)%(Extension)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <Content Include="..\..\..\docs\protocol-testing\case-authoring-guide.*.md"
+             Link="Help\ProtocolTesting\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="..\..\..\source\can-analyzer.ico">
       <Link>Assets\can-analyzer.ico</Link>
     </Resource>

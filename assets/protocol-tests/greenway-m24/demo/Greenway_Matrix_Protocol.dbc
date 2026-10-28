@@ -1,0 +1,319 @@
+VERSION "Greenway Matrix Protocol V0.8(N)"
+
+NS_ :
+    NS_DESC_
+    CM_
+    BA_DEF_
+    BA_
+    VAL_
+    BA_DEF_DEF_
+
+BS_:
+
+BU_: BMS BMS_A BMS_B DT ECM IC OBC TBOX Vector__XXX
+
+BO_ 257 BMS_BasicInformation1_BMS_A: 8 BMS_A
+ SG_ BMS_PackVoltage : 0|16@1+ (0.1,0) [0|6553.5] "V" ECM,IC
+ SG_ BMS_Current : 16|16@1- (0.1,0) [-3276.8|3276.7] "A" ECM,IC
+ SG_ BMS_MaxPermitDischargeCurrent : 32|16@1+ (0.1,0) [0|6553.5] "A" ECM,IC
+ SG_ BMS_MaxPermitChargeCurrent : 48|8@1+ (1,0) [0|255] "A" ECM,IC
+ SG_ BMS_FaultLevel : 56|2@1+ (1,0) [0|3] "" ECM,IC
+ SG_ BMS_ChargeWarningLevel : 58|2@1+ (1,0) [0|3] "" ECM,IC
+ SG_ BMS_DischargeWarningLevel : 60|2@1+ (1,0) [0|3] "" ECM,IC
+ SG_ BMS_Reserved_62 : 62|2@1+ (1,0) [0|3] "" ECM,IC
+
+BO_ 273 BMS_BasicInformation1_BMS_B: 8 BMS_B
+ SG_ BMS_PackVoltage : 0|16@1+ (0.1,0) [0|6553.5] "V" ECM,IC
+ SG_ BMS_Current : 16|16@1- (0.1,0) [-3276.8|3276.7] "A" ECM,IC
+ SG_ BMS_MaxPermitDischargeCurrent : 32|16@1+ (0.1,0) [0|6553.5] "A" ECM,IC
+ SG_ BMS_MaxPermitChargeCurrent : 48|8@1+ (1,0) [0|255] "A" ECM,IC
+ SG_ BMS_FaultLevel : 56|2@1+ (1,0) [0|3] "" ECM,IC
+ SG_ BMS_ChargeWarningLevel : 58|2@1+ (1,0) [0|3] "" ECM,IC
+ SG_ BMS_DischargeWarningLevel : 60|2@1+ (1,0) [0|3] "" ECM,IC
+ SG_ BMS_Reserved_62 : 62|2@1+ (1,0) [0|3] "" ECM,IC
+
+BO_ 513 BMS_BasicInformation2_BMS_A: 8 BMS_A
+ SG_ BMS_MaxSingleCellVoltage : 0|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ BMS_MinSingleCellVoltage : 16|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ BMS_MaxCellVoltageIndex : 32|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ BMS_MinCellVoltageIndex : 40|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ BMS_ChargeStatus : 48|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_DischargeStatus : 49|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_FeedbackCurrentStatus : 50|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_Reserved_51 : 51|5@1+ (1,0) [0|31] "" ECM,IC
+ SG_ BMS_ChargeMosStatus : 56|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_DischargeMosStatus : 57|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_PreDischargeMosStatus : 58|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_ChargeBlockMosStatus : 59|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_DischargeBlockMosStatus : 60|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_HeaterStatus : 61|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_KeyStatus : 62|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_ChargerConnectStatus : 63|1@1+ (1,0) [0|1] "" ECM,IC
+
+BO_ 529 BMS_BasicInformation2_BMS_B: 8 BMS_B
+ SG_ BMS_MaxSingleCellVoltage : 0|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ BMS_MinSingleCellVoltage : 16|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ BMS_MaxCellVoltageIndex : 32|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ BMS_MinCellVoltageIndex : 40|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ BMS_ChargeStatus : 48|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_DischargeStatus : 49|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_FeedbackCurrentStatus : 50|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_Reserved_51 : 51|5@1+ (1,0) [0|31] "" ECM,IC
+ SG_ BMS_ChargeMosStatus : 56|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_DischargeMosStatus : 57|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_PreDischargeMosStatus : 58|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_ChargeBlockMosStatus : 59|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_DischargeBlockMosStatus : 60|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_HeaterStatus : 61|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_KeyStatus : 62|1@1+ (1,0) [0|1] "" ECM,IC
+ SG_ BMS_ChargerConnectStatus : 63|1@1+ (1,0) [0|1] "" ECM,IC
+
+BO_ 769 BMS_FailureState_BMS_A: 8 BMS_A
+ SG_ BMS_ErrorCode : 0|32@1+ (1,0) [0|4294967295] "" ECM,IC
+ SG_ BMS_WarningCode : 32|32@1+ (1,0) [0|4294967295] "" ECM,IC
+
+BO_ 785 BMS_FailureState_BMS_B: 8 BMS_B
+ SG_ BMS_ErrorCode : 0|32@1+ (1,0) [0|4294967295] "" ECM,IC
+ SG_ BMS_WarningCode : 32|32@1+ (1,0) [0|4294967295] "" ECM,IC
+
+BO_ 1025 BMS_BasicInformation3_BMS_A: 8 BMS_A
+ SG_ BMS_SOC : 0|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ BMS_MaxCellTemperature : 8|8@1+ (1,-40) [-40|215] "degC" ECM,IC
+ SG_ BMS_MinCellTemperature : 16|8@1+ (1,-40) [-40|215] "degC" ECM,IC
+ SG_ BMS_MosTemperature : 24|8@1+ (1,-40) [-40|215] "degC" ECM,IC
+ SG_ BMS_RemainingCapacity : 32|16@1+ (10,0) [0|65535] "mAh" ECM,IC
+ SG_ BMS_CycleCounter : 48|16@1+ (1,0) [0|65535] "" ECM,IC
+
+BO_ 1041 BMS_BasicInformation3_BMS_B: 8 BMS_B
+ SG_ BMS_SOC : 0|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ BMS_MaxCellTemperature : 8|8@1+ (1,-40) [-40|215] "degC" ECM,IC
+ SG_ BMS_MinCellTemperature : 16|8@1+ (1,-40) [-40|215] "degC" ECM,IC
+ SG_ BMS_MosTemperature : 24|8@1+ (1,-40) [-40|215] "degC" ECM,IC
+ SG_ BMS_RemainingCapacity : 32|16@1+ (10,0) [0|65535] "mAh" ECM,IC
+ SG_ BMS_CycleCounter : 48|16@1+ (1,0) [0|65535] "" ECM,IC
+
+BO_ 1281 BMS_ChargeRequest_BMS_A: 8 BMS_A
+ SG_ BMS_MaxPermitOutputVoltageFromCharger : 0|16@1+ (0.1,0) [0|6553.5] "V" OBC
+ SG_ BMS_MaxPermitOutputCurrentFromCharger : 16|16@1+ (0.1,0) [0|6553.5] "A" OBC
+ SG_ BMS_ChargeRequestCurrent : 32|16@1+ (0.1,0) [0|6553.5] "A" OBC
+ SG_ BMS_ControlChargerOutputState : 48|1@1+ (1,0) [0|1] "" OBC
+ SG_ BMS_Reserved_49 : 49|15@1+ (1,0) [0|32767] "" OBC
+
+BO_ 1297 BMS_ChargeRequest_BMS_B: 8 BMS_B
+ SG_ BMS_MaxPermitOutputVoltageFromCharger : 0|16@1+ (0.1,0) [0|6553.5] "V" OBC
+ SG_ BMS_MaxPermitOutputCurrentFromCharger : 16|16@1+ (0.1,0) [0|6553.5] "A" OBC
+ SG_ BMS_ChargeRequestCurrent : 32|16@1+ (0.1,0) [0|6553.5] "A" OBC
+ SG_ BMS_ControlChargerOutputState : 48|1@1+ (1,0) [0|1] "" OBC
+ SG_ BMS_Reserved_49 : 49|15@1+ (1,0) [0|32767] "" OBC
+
+BO_ 1282 OBC_ChargeMessage: 8 OBC
+ SG_ OBC_ChargeVoltage : 0|16@1+ (0.1,0) [0|6553.5] "V" BMS
+ SG_ OBC_ChargeCurrent : 16|16@1+ (0.1,0) [0|6553.5] "A" BMS
+ SG_ OBC_HardwareFault : 32|1@1+ (1,0) [0|1] "" BMS
+ SG_ OBC_ChargerTemp : 33|1@1+ (1,0) [0|1] "" BMS
+ SG_ OBC_InputVoltage : 34|1@1+ (1,0) [0|1] "" BMS
+ SG_ OBC_StartupState : 35|1@1+ (1,0) [0|1] "" BMS
+ SG_ OBC_CommunicationState : 36|1@1+ (1,0) [0|1] "" BMS
+ SG_ OBC_Reserved_37 : 37|27@1+ (1,0) [0|134217727] "" BMS
+
+BO_ 1537 BMS_SN_INFORMATION_BMS_A: 8 BMS_A
+ SG_ BMS_SNFrameIndex : 0|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ BMS_SNCode : 8|56@1+ (1,0) [0|72057594037927935] "" ECM,IC
+
+BO_ 1553 BMS_SN_INFORMATION_BMS_B: 8 BMS_B
+ SG_ BMS_SNFrameIndex : 0|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ BMS_SNCode : 8|56@1+ (1,0) [0|72057594037927935] "" ECM,IC
+
+BO_ 1538 BMS_RTC_INFORMATION_BMS_A: 8 BMS_A
+ SG_ BMS_Year : 0|8@1+ (1,2000) [2000|2255] "" ECM,IC
+ SG_ BMS_Month : 8|8@1+ (1,0) [1|12] "" ECM,IC
+ SG_ BMS_Day : 16|8@1+ (1,0) [1|31] "" ECM,IC
+ SG_ BMS_Hour : 24|8@1+ (1,0) [0|23] "" ECM,IC
+ SG_ BMS_Minute : 32|8@1+ (1,0) [0|59] "" ECM,IC
+ SG_ BMS_Second : 40|8@1+ (1,0) [0|59] "" ECM,IC
+ SG_ BMS_DayofWeek : 48|8@1+ (1,0) [0|6] "" ECM,IC
+ SG_ BMS_Reserved_56 : 56|8@1+ (1,0) [0|255] "" ECM,IC
+
+BO_ 1554 BMS_RTC_INFORMATION_BMS_B: 8 BMS_B
+ SG_ BMS_Year : 0|8@1+ (1,2000) [2000|2255] "" ECM,IC
+ SG_ BMS_Month : 8|8@1+ (1,0) [1|12] "" ECM,IC
+ SG_ BMS_Day : 16|8@1+ (1,0) [1|31] "" ECM,IC
+ SG_ BMS_Hour : 24|8@1+ (1,0) [0|23] "" ECM,IC
+ SG_ BMS_Minute : 32|8@1+ (1,0) [0|59] "" ECM,IC
+ SG_ BMS_Second : 40|8@1+ (1,0) [0|59] "" ECM,IC
+ SG_ BMS_DayofWeek : 48|8@1+ (1,0) [0|6] "" ECM,IC
+ SG_ BMS_Reserved_56 : 56|8@1+ (1,0) [0|255] "" ECM,IC
+
+BO_ 1539 BMS_VERSION_INFORMATION_BMS_A: 8 BMS_A
+ SG_ BMS_SoftwareVersion : 0|16@1+ (1,0) [0|65535] "" ECM,IC
+ SG_ BMS_HardwareVersion : 16|16@1+ (1,0) [0|65535] "" ECM,IC
+ SG_ BMS_Reserved_32 : 32|32@1+ (1,0) [0|4294967295] "" ECM,IC
+
+BO_ 1555 BMS_VERSION_INFORMATION_BMS_B: 8 BMS_B
+ SG_ BMS_SoftwareVersion : 0|16@1+ (1,0) [0|65535] "" ECM,IC
+ SG_ BMS_HardwareVersion : 16|16@1+ (1,0) [0|65535] "" ECM,IC
+ SG_ BMS_Reserved_32 : 32|32@1+ (1,0) [0|4294967295] "" ECM,IC
+
+BO_ 1540 BMS_CellVol_INFORMATION_BMS_A: 8 BMS_A
+ SG_ Cell_Index : 0|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ Cell_1 : 8|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ Cell_2 : 24|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ Cell_3 : 40|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ heartbeat : 56|8@1+ (1,0) [0|255] "" ECM,IC
+
+BO_ 1556 BMS_CellVol_INFORMATION_BMS_B: 8 BMS_B
+ SG_ Cell_Index : 0|8@1+ (1,0) [0|255] "" ECM,IC
+ SG_ Cell_1 : 8|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ Cell_2 : 24|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ Cell_3 : 40|16@1+ (1,0) [0|65535] "mv" ECM,IC
+ SG_ heartbeat : 56|8@1+ (1,0) [0|255] "" ECM,IC
+
+BO_ 514 ECM_GeneralInformation1: 8 ECM
+ SG_ ECM_ElectricLockStatus : 0|1@1+ (1,0) [0|1] "" IC,BMS
+ SG_ ECM_BrakeStatus : 1|1@1+ (1,0) [0|1] "" IC,BMS
+ SG_ ECM_CruiseControlStatus : 2|1@1+ (1,0) [0|1] "" IC,BMS
+ SG_ ECM_SpeedLimitStatus : 3|1@1+ (1,0) [0|1] "" IC,BMS
+ SG_ ECM_LevelStatus : 4|3@1+ (1,0) [0|7] "" IC,BMS
+ SG_ ECM_SideBraceStatus : 7|1@1+ (1,0) [0|1] "" IC,BMS
+ SG_ ECM_ChargerInsertStatus : 8|1@1+ (1,0) [0|1] "" IC,BMS
+ SG_ ECM_Reserved_9 : 9|7@1+ (1,0) [0|127] "" IC,BMS
+ SG_ ECM_CurrentLimit : 16|16@1+ (0.1,0) [0|6553.5] "A" IC,BMS
+ SG_ ECM_AnalogSOC : 32|8@1+ (1,0) [0|255] "" IC,BMS
+ SG_ ECM_ControllerFaultLevel : 40|2@1+ (1,0) [0|3] "" IC,BMS
+ SG_ ECM_Reserved_42 : 42|22@1+ (1,0) [0|4194303] "" IC,BMS
+
+BO_ 770 ECM_GeneralInformation2: 8 ECM
+ SG_ ECM_ControllerTemp : 0|8@1+ (1,-40) [-40|215] "degC" IC,BMS
+ SG_ ECM_MotorTemp : 8|8@1+ (1,-40) [-40|215] "degC" IC,BMS
+ SG_ ECM_BusVoltage : 16|16@1+ (0.1,0) [0|6553.5] "V" IC,BMS
+ SG_ ECM_BusCurrent : 32|16@1+ (0.1,0) [0|6553.5] "A" IC,BMS
+ SG_ ECM_MaxInputCurrent : 48|16@1+ (0.1,0) [0|6553.5] "A" IC,BMS
+
+BO_ 515 ECM_GeneralInformation3: 8 ECM
+ SG_ ECM_EngineSpeedRPM : 0|16@1+ (1,0) [0|65535] "RPM" IC,BMS
+ SG_ ECM_MotorOutputPower : 16|16@1+ (1,0) [0|65535] "W" IC,BMS
+ SG_ ECM_Reserved_32 : 32|32@1+ (1,0) [0|4294967295] "" IC,BMS
+
+BO_ 258 ECM_FailureState: 8 ECM
+ SG_ ECM_ErrorCode : 0|64@1+ (1,0) [0|18446744073709551615] "" IC,BMS
+
+BO_ 771 IC_GeneralInformation1: 8 IC
+ SG_ IC_RealtimeSpeed : 0|16@1+ (0.1,0) [0|6553.5] "Km/h" BMS,ECM
+ SG_ IC_AverageSpeed : 16|16@1+ (0.1,0) [0|6553.5] "Km/h" BMS,ECM
+ SG_ IC_MaxSpeed : 32|16@1+ (0.1,0) [0|6553.5] "Km/h" BMS,ECM
+ SG_ IC_SpeedLimit : 48|16@1+ (0.1,0) [0|6553.5] "km/h" BMS,ECM
+
+BO_ 1026 IC_GeneralInformation2: 8 IC
+ SG_ IC_RemainingMileage : 0|16@1+ (0.1,0) [0|6553.5] "km" BMS,ECM
+ SG_ IC_TotalMileage : 16|32@1+ (1,0) [0|4294967295] "km" BMS,ECM
+ SG_ IC_SingleTripMileage : 48|16@1+ (0.1,0) [0|6553.5] "km" BMS,ECM
+
+BO_ 1027 IC_GeneralInformation3: 8 IC
+ SG_ IC_Perimeter : 0|16@1+ (1,0) [0|65535] "mm" BMS,ECM
+ SG_ IC_Reserved_16 : 16|48@1+ (1,0) [0|281474976710655] "" BMS,ECM
+
+BO_ 772 IC_FailureState: 8 IC
+ SG_ IC_FailureStatus : 0|3@1+ (1,0) [0|7] "" BMS,ECM
+ SG_ IC_Reserved_3 : 3|61@1+ (1,0) [0|2305843009213693951] "" BMS,ECM
+
+BO_ 1320 BMS_DiagReq: 8 TBOX
+
+BO_ 1348 BMS_DiagResp: 8 BMS
+
+BO_ 1810 IC_DiagReq: 8 TBOX
+
+BO_ 1826 IC_DiagResp: 8 IC
+
+BO_ 1811 ECM_DiagReq: 8 TBOX
+
+BO_ 1827 ECM_DiagResp: 8 ECM
+
+CM_ BO_ 1540 "Cell voltage data frame for BMS_A.";
+CM_ SG_ 1540 Cell_Index "Frame index n; Cell_1 through Cell_3 carry cell numbers 3*n+1 through 3*n+3.";
+CM_ SG_ 1540 Cell_1 "Voltage of cell 3*n+1, where n is Cell_Index.";
+CM_ SG_ 1540 Cell_2 "Voltage of cell 3*n+2, where n is Cell_Index.";
+CM_ SG_ 1540 Cell_3 "Voltage of cell 3*n+3, where n is Cell_Index.";
+CM_ SG_ 1540 heartbeat "Heartbeat counter; increments by 1 for each transmission.";
+CM_ BO_ 1556 "Cell voltage data frame for BMS_B.";
+CM_ SG_ 1556 Cell_Index "Frame index n; Cell_1 through Cell_3 carry cell numbers 3*n+1 through 3*n+3.";
+CM_ SG_ 1556 Cell_1 "Voltage of cell 3*n+1, where n is Cell_Index.";
+CM_ SG_ 1556 Cell_2 "Voltage of cell 3*n+2, where n is Cell_Index.";
+CM_ SG_ 1556 Cell_3 "Voltage of cell 3*n+3, where n is Cell_Index.";
+CM_ SG_ 1556 heartbeat "Heartbeat counter; increments by 1 for each transmission.";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_ "GenMsgCycleTime" BO_ 257 50;
+BA_ "GenMsgCycleTime" BO_ 273 50;
+BA_ "GenMsgCycleTime" BO_ 513 100;
+BA_ "GenMsgCycleTime" BO_ 529 100;
+BA_ "GenMsgCycleTime" BO_ 769 200;
+BA_ "GenMsgCycleTime" BO_ 785 200;
+BA_ "GenMsgCycleTime" BO_ 1025 500;
+BA_ "GenMsgCycleTime" BO_ 1041 500;
+BA_ "GenMsgCycleTime" BO_ 1281 500;
+BA_ "GenMsgCycleTime" BO_ 1297 500;
+BA_ "GenMsgCycleTime" BO_ 1282 200;
+BA_ "GenMsgCycleTime" BO_ 1537 500;
+BA_ "GenMsgCycleTime" BO_ 1553 500;
+BA_ "GenMsgCycleTime" BO_ 1538 1000;
+BA_ "GenMsgCycleTime" BO_ 1554 1000;
+BA_ "GenMsgCycleTime" BO_ 1539 1000;
+BA_ "GenMsgCycleTime" BO_ 1555 1000;
+BA_ "GenMsgCycleTime" BO_ 1540 500;
+BA_ "GenMsgCycleTime" BO_ 1556 500;
+BA_ "GenMsgCycleTime" BO_ 514 100;
+BA_ "GenMsgCycleTime" BO_ 770 200;
+BA_ "GenMsgCycleTime" BO_ 515 100;
+BA_ "GenMsgCycleTime" BO_ 258 50;
+BA_ "GenMsgCycleTime" BO_ 771 200;
+BA_ "GenMsgCycleTime" BO_ 1026 500;
+BA_ "GenMsgCycleTime" BO_ 1027 500;
+BA_ "GenMsgCycleTime" BO_ 772 200;
+
+VAL_ 257 BMS_FaultLevel 3 "Third Level Fault" 2 "Second Level Fault" 1 "First Level Fault" 0 "No Fault";
+VAL_ 257 BMS_ChargeWarningLevel 3 "Third Level Warning" 2 "Second Level Warning" 1 "First Level Warning" 0 "No Warning";
+VAL_ 257 BMS_DischargeWarningLevel 3 "Third Level Warning" 2 "Second Level Warning" 1 "First Level Warning" 0 "No Warning";
+VAL_ 273 BMS_FaultLevel 3 "Third Level Fault" 2 "Second Level Fault" 1 "First Level Fault" 0 "No Fault";
+VAL_ 273 BMS_ChargeWarningLevel 3 "Third Level Warning" 2 "Second Level Warning" 1 "First Level Warning" 0 "No Warning";
+VAL_ 273 BMS_DischargeWarningLevel 3 "Third Level Warning" 2 "Second Level Warning" 1 "First Level Warning" 0 "No Warning";
+VAL_ 513 BMS_ChargeStatus 1 "Charging" 0 "No Charge";
+VAL_ 513 BMS_DischargeStatus 1 "Discharge" 0 "No Discharge";
+VAL_ 513 BMS_FeedbackCurrentStatus 1 "Feedback Current Forbidden" 0 "Feedback Current Allow";
+VAL_ 513 BMS_ChargeMosStatus 1 "ON" 0 "OFF";
+VAL_ 513 BMS_DischargeMosStatus 1 "ON" 0 "OFF";
+VAL_ 513 BMS_PreDischargeMosStatus 1 "ON" 0 "OFF";
+VAL_ 513 BMS_ChargeBlockMosStatus 1 "ON" 0 "OFF";
+VAL_ 513 BMS_DischargeBlockMosStatus 1 "ON" 0 "OFF";
+VAL_ 513 BMS_HeaterStatus 1 "ON" 0 "OFF";
+VAL_ 513 BMS_KeyStatus 1 "ON" 0 "OFF";
+VAL_ 513 BMS_ChargerConnectStatus 1 "ON" 0 "OFF";
+VAL_ 529 BMS_ChargeStatus 1 "Charging" 0 "No Charge";
+VAL_ 529 BMS_DischargeStatus 1 "Discharge" 0 "No Discharge";
+VAL_ 529 BMS_FeedbackCurrentStatus 1 "Feedback Current Forbidden" 0 "Feedback Current Allow";
+VAL_ 529 BMS_ChargeMosStatus 1 "ON" 0 "OFF";
+VAL_ 529 BMS_DischargeMosStatus 1 "ON" 0 "OFF";
+VAL_ 529 BMS_PreDischargeMosStatus 1 "ON" 0 "OFF";
+VAL_ 529 BMS_ChargeBlockMosStatus 1 "ON" 0 "OFF";
+VAL_ 529 BMS_DischargeBlockMosStatus 1 "ON" 0 "OFF";
+VAL_ 529 BMS_HeaterStatus 1 "ON" 0 "OFF";
+VAL_ 529 BMS_KeyStatus 1 "ON" 0 "OFF";
+VAL_ 529 BMS_ChargerConnectStatus 1 "ON" 0 "OFF";
+VAL_ 1538 BMS_DayofWeek 6 "Saturday" 5 "Friday" 4 "Thursday" 3 "Wednesday" 2 "Tuesday" 1 "Monday" 0 "Sunday";
+VAL_ 1554 BMS_DayofWeek 6 "Saturday" 5 "Friday" 4 "Thursday" 3 "Wednesday" 2 "Tuesday" 1 "Monday" 0 "Sunday";
+VAL_ 1281 BMS_ControlChargerOutputState 1 "Charge Error has been triggered inside the BMS Charger is not permitted to charge" 0 "Charger is permitted to charge";
+VAL_ 1297 BMS_ControlChargerOutputState 1 "Charge Error has been triggered inside the BMS Charger is not permitted to charge" 0 "Charger is permitted to charge";
+VAL_ 1282 OBC_HardwareFault 1 "Hardware Fault" 0 "Normal";
+VAL_ 1282 OBC_ChargerTemp 1 "Charger OverTemp Error" 0 "Normal";
+VAL_ 1282 OBC_InputVoltage 1 "The Input Voltage is abnormal Charger would stop working" 0 "The Input Voltage is normal";
+VAL_ 1282 OBC_StartupState 1 "Shutdown Status In order to avoid the reverse connection" 0 "The charger detect that the battery has enter into the charge status";
+VAL_ 1282 OBC_CommunicationState 1 "OverTime Error No Response message" 0 "Communication normal";
+VAL_ 514 ECM_ElectricLockStatus 1 "Locked" 0 "Unlocked";
+VAL_ 514 ECM_BrakeStatus 1 "Brake" 0 "No brake";
+VAL_ 514 ECM_CruiseControlStatus 1 "Cruising" 0 "Not in Cruising";
+VAL_ 514 ECM_SpeedLimitStatus 1 "Speed Limit" 0 "No Speed Limit";
+VAL_ 514 ECM_LevelStatus 7 "P Parking" 6 "Reserved" 5 "Reserved" 4 "Turbo" 3 "R" 2 "Sports" 1 "ECO" 0 "Invalid";
+VAL_ 514 ECM_SideBraceStatus 1 "On using" 0 "Not used";
+VAL_ 514 ECM_ChargerInsertStatus 1 "Connect" 0 "Not connect";
+VAL_ 514 ECM_ControllerFaultLevel 3 "Third Level Fault" 2 "Second Level Fault" 1 "First Level Fault" 0 "No Fault";
+VAL_ 772 IC_FailureStatus 4 "IC CAN Communication Fault" 2 "IC Power Supply Fault" 0 "No Fault";

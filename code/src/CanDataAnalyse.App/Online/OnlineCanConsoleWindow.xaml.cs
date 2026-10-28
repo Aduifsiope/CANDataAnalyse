@@ -1635,8 +1635,8 @@ public partial class OnlineCanConsoleWindow : Window
     {
         _sendPanelExpanded = !_sendPanelExpanded;
         SendPanelColumn.Width = _sendPanelExpanded ? new GridLength(360) : new GridLength(0);
-        SendPanelRailButton.Content = _sendPanelExpanded
-            ? Controls.ButtonIcon.ChevronRight : Controls.ButtonIcon.ChevronLeft;
+        Controls.ButtonIcon.SetGlyph(SendPanelRailButton, _sendPanelExpanded
+            ? Controls.ButtonIcon.ChevronRight : Controls.ButtonIcon.ChevronLeft);
         SendPanelRailButton.ToolTip = _sendPanelExpanded
             ? T("OnlineConsole.Action.CollapseSendPanel", "收起发送面板")
             : T("OnlineConsole.Action.ExpandSendPanel", "展开发送面板");

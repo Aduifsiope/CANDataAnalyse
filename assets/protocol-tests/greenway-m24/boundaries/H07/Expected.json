@@ -1,0 +1,120 @@
+{
+  "Code": "H07",
+  "Title": "\u8FDD\u4F8B\u7ED3\u675F\u672C\u6B21\u4F46\u5141\u8BB8\u65B0\u89E6\u53D1",
+  "Feature": "No restart of the failed hold; later entry is independent",
+  "Expected": [
+    {
+      "Verdict": "Violation",
+      "Reason": "CONTINUOUS_HOLD_MISMATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.01,
+      "TargetKey": "bad",
+      "Numeric": 59.9,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": 1.02,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    },
+    {
+      "Verdict": "Pass",
+      "Reason": "CONTINUOUS_HOLD_COMPLETED",
+      "Trigger": 1.03,
+      "TriggerKey": "again",
+      "Observation": 1.05,
+      "TargetKey": "good",
+      "Numeric": 60,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": 1.05,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "target",
+      "Time": 0.995,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "bad",
+      "Time": 1.01,
+      "CanId": "0x101",
+      "Hex": "57 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    },
+    {
+      "Key": "exit",
+      "Time": 1.02,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 9,
+      "CsvLine": 6
+    },
+    {
+      "Key": "good",
+      "Time": 1.025,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 10,
+      "CsvLine": 7
+    },
+    {
+      "Key": "again",
+      "Time": 1.03,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 11,
+      "CsvLine": 8
+    },
+    {
+      "Key": "end",
+      "Time": 1.05,
+      "CanId": "0x301",
+      "Hex": "00 00 00 00 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 12,
+      "CsvLine": 9
+    }
+  ]
+}

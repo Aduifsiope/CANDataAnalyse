@@ -1,6 +1,7 @@
 <Window x:Class="CanDataAnalyse.App.CsvTemplates.CsvTemplateEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="clr-namespace:CanDataAnalyse.App.Controls"
         Title="{DynamicResource CsvEditor.Title}"
         Icon="/CanDataAnalyse.App;component/Assets/can-analyzer.ico"
         Width="1280"
@@ -220,12 +221,13 @@
                 Padding="10"
                 Margin="0,0,0,10">
             <StackPanel Orientation="Horizontal">
-                <Button Content="{DynamicResource CsvEditor.New}" Click="NewTemplate_Click" />
-                <Button Content="{DynamicResource CsvEditor.Open}" Click="OpenTemplate_Click" />
-                <Button Content="{DynamicResource CsvEditor.CopyBuiltIn}" Click="CopyBuiltInTemplate_Click" />
+                <Button Content="{DynamicResource CsvEditor.New}" ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.NewDocument}" Click="NewTemplate_Click" />
+                <Button Content="{DynamicResource CsvEditor.Open}" ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Folder}" Click="OpenTemplate_Click" />
+                <Button Content="{DynamicResource CsvEditor.CopyBuiltIn}" ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Copy}" Click="CopyBuiltInTemplate_Click" />
                 <Separator Margin="2,0,10,0" />
-                <Button Content="{DynamicResource CsvEditor.SaveAs}" Click="SaveAsTemplate_Click" />
+                <Button Content="{DynamicResource CsvEditor.SaveAs}" ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.SaveAs}" Click="SaveAsTemplate_Click" />
                 <Button x:Name="SaveTemplateButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Save}"
                         Content="{DynamicResource CsvEditor.Save}"
                         Click="SaveTemplate_Click"
                         Style="{StaticResource PrimaryActionButtonStyle}" />
@@ -307,12 +309,13 @@
 
                     <Border Style="{StaticResource EditorSectionCardStyle}">
                         <StackPanel>
-                            <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,0,12">
                                 <TextBlock Text="{DynamicResource CsvEditor.ColumnMapping}" Style="{StaticResource SectionTitle}" />
                                 <TextBlock Text="{DynamicResource CsvEditor.OptionalColumnsHint}"
-                                           HorizontalAlignment="Right"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
                                            Style="{StaticResource SectionHint}" />
-                            </Grid>
+                            </StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -373,7 +376,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="76" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource CsvEditor.FrameFormat}" Style="{StaticResource FieldLabel}" />
+                                    <TextBlock Text="{DynamicResource CsvEditor.FrameFormat}" Style="{StaticResource FieldLabel}" TextWrapping="Wrap" />
                                     <TextBox x:Name="FrameFormatColumnTextBox" Grid.Column="1" TextAlignment="Center" />
                                 </Grid>
 
@@ -382,7 +385,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="76" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource CsvEditor.FrameKind}" Style="{StaticResource FieldLabel}" />
+                                    <TextBlock Text="{DynamicResource CsvEditor.FrameKind}" Style="{StaticResource FieldLabel}" TextWrapping="Wrap" />
                                     <TextBox x:Name="FrameKindColumnTextBox" Grid.Column="1" TextAlignment="Center" />
                                 </Grid>
                             </Grid>
@@ -521,6 +524,7 @@
                                                    FontWeight="SemiBold"
                                                    VerticalAlignment="Center" />
                                         <Button x:Name="TimestampFormatHelpButton"
+                                                ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Help}"
                                                 Grid.Column="1"
                                                 Padding="10,3"
                                                 Content="{DynamicResource CsvEditor.FormatHelpButton}"
@@ -818,7 +822,7 @@
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Button Content="{DynamicResource CsvEditor.SelectCsv}" Click="SelectCsv_Click" />
+                            <Button Content="{DynamicResource CsvEditor.SelectCsv}" ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.OpenFile}" Click="SelectCsv_Click" />
                             <TextBlock x:Name="CsvPathText"
                                        Grid.Column="1"
                                        Margin="4,0,10,0"
@@ -830,6 +834,7 @@
                                       Grid.Column="2"
                                       Margin="0,0,8,0" />
                             <Button x:Name="StartPreviewTestButton"
+                                    ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Play}"
                                     Grid.Column="3"
                                     Content="{DynamicResource CsvEditor.TestParse}"
                                     Click="Preview_Click"

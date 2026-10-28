@@ -131,14 +131,16 @@ public static class OnlineAscV1Codec
     public static IEnumerable<OnlineCanFrame> ReadMetadataFrames(
         TextReader reader,
         OnlineAscV1Header header,
-        Action<OnlineAscV1End>? endObserved = null) =>
-        ReadFramesCore(reader, header, expectStandardLines: false, endObserved);
+        Action<OnlineAscV1End>? endObserved = null,
+        Action<string>? frameRecordObserved = null) =>
+        ReadFramesCore(reader, header, expectStandardLines: false, endObserved, frameRecordObserved);
 
     private static IEnumerable<OnlineCanFrame> ReadFramesCore(
         TextReader reader,
         OnlineAscV1Header header,
         bool expectStandardLines,
-        Action<OnlineAscV1End>? endObserved)
+        Action<OnlineAscV1End>? endObserved,
+        Action<string>? frameRecordObserved = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ValidateHeader(header);
@@ -196,6 +198,7 @@ public static class OnlineAscV1Codec
                 }
             }
 
+            frameRecordObserved?.Invoke(line);
             yield return frame;
         }
 

@@ -23,6 +23,38 @@ namespace CanDataAnalyse.App.Tests.Online;
 public sealed class OnlineCanConsoleWindowTests
 {
     [Test]
+    public async Task SendPanelToggleChangesItsVectorIconAndTooltip()
+    {
+        if (Application.Current is null)
+        {
+            var app = new CanDataAnalyse.App.App(); app.InitializeComponent(); app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        }
+        await using var composition = OnlineCanCompositionRoot.Create(Array.Empty<ICanDeviceProvider>());
+        var window = new OnlineCanConsoleWindow(composition.Workspace);
+        window.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/CanDataAnalyse.App;component/Resources/Localization/Strings.zh-CN.xaml", UriKind.Relative)
+        });
+        try
+        {
+            var button = (Button)window.FindName("SendPanelRailButton");
+            var column = (ColumnDefinition)window.FindName("SendPanelColumn");
+            Assert.That(CanDataAnalyse.App.Controls.ButtonIcon.GetGlyph(button), Is.EqualTo(CanDataAnalyse.App.Controls.ButtonIcon.ChevronRight));
+            Assert.That(button.ToolTip, Is.Not.Null);
+            Assert.That(System.Windows.Automation.AutomationProperties.GetName(button), Is.EqualTo(button.ToolTip?.ToString()));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(column.Width.Value, Is.Zero);
+            Assert.That(CanDataAnalyse.App.Controls.ButtonIcon.GetGlyph(button), Is.EqualTo(CanDataAnalyse.App.Controls.ButtonIcon.ChevronLeft));
+            Assert.That(button.ToolTip, Is.Not.Null);
+            Assert.That(System.Windows.Automation.AutomationProperties.GetName(button), Is.EqualTo(button.ToolTip?.ToString()));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(column.Width.Value, Is.GreaterThan(0));
+            Assert.That(CanDataAnalyse.App.Controls.ButtonIcon.GetGlyph(button), Is.EqualTo(CanDataAnalyse.App.Controls.ButtonIcon.ChevronRight));
+        }
+        finally { window.AllowApplicationClose(); window.Close(); }
+    }
+
+    [Test]
     public async Task IntegrityAcknowledgementPersistsAndNewIncidentsRearmWithoutRestoringCompleteness()
     {
         var capabilities = new CanDeviceCapabilities(2, CanProtocolCapabilities.ClassicCan,
@@ -545,18 +577,20 @@ public sealed class OnlineCanConsoleWindowTests
                 Assert.That(queue.TranslatePoint(new Point(), root).X + queue.ActualWidth,
                     Is.LessThanOrEqualTo(root.ActualWidth));
             }
-            var font = new System.Windows.Media.Typeface("Segoe MDL2 Assets");
-            Assert.That(font.TryGetGlyphTypeface(out var glyphs), Is.True);
+            var converter = new CanDataAnalyse.App.Controls.LucideGeometryConverter();
             foreach (var icon in new[] { CanDataAnalyse.App.Controls.ButtonIcon.Settings, CanDataAnalyse.App.Controls.ButtonIcon.Play,
                          CanDataAnalyse.App.Controls.ButtonIcon.Stop, CanDataAnalyse.App.Controls.ButtonIcon.Send })
-                Assert.That(glyphs.CharacterToGlyphMap.ContainsKey(icon[0]), Is.True, $"Missing icon {icon}.");
+                Assert.That(((System.Windows.Media.Geometry)converter.Convert(icon, typeof(System.Windows.Media.Geometry), null!,
+                    System.Globalization.CultureInfo.InvariantCulture)).IsEmpty(), Is.False, $"Missing icon {icon}.");
             var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
                 (int)window.ActualWidth, (int)window.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
             bitmap.Render(window);
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-            using var output = System.IO.File.Create(System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory,
-                $"online-console-compact-{width}-{language}-{alertAndRecording}.png"));
+            var outputDirectory = System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory, "outputs", "icon-redesign", "screenshots");
+            System.IO.Directory.CreateDirectory(outputDirectory);
+            using var output = System.IO.File.Create(System.IO.Path.Combine(outputDirectory,
+                $"online-console-compact-{width}-{language}-{alertAndRecording}-{Guid.NewGuid():N}.png"));
             encoder.Save(output);
         }
         finally

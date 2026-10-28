@@ -1,0 +1,39 @@
+{
+  "Code": "X01",
+  "Title": "\u9608\u503C\u6761\u4EF6\u8FDB\u5165_59.9",
+  "Feature": "Greater-than trigger must cross the threshold",
+  "Expected": [],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "target",
+      "Time": 0.98,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x101",
+      "Hex": "57 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    }
+  ]
+}

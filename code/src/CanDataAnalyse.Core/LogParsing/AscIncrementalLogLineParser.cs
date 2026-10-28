@@ -11,23 +11,32 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
     private AscNumberBase _numberBase = AscNumberBase.Hexadecimal;
     private AscTimestampMode _timestampMode = AscTimestampMode.Absolute;
     private double _accumulatedRelativeSeconds;
+    private readonly bool _captureEvidence;
+    private decimal? _accumulatedEvidenceSeconds = 0;
+    private decimal? _evidenceTime;
+    private string? _evidenceText;
+    private string? _evidenceIssue;
+    private bool _knownTimedEvent;
+    private bool _hasEvidenceTime;
 
-    public AscIncrementalLogLineParser(LogTimestampResolver? timestampResolver = null)
-        : this(timestampResolver, emitFrames: true)
+    public AscIncrementalLogLineParser(LogTimestampResolver? timestampResolver = null, bool captureEvidence = false)
+        : this(timestampResolver, emitFrames: true, captureEvidence)
     {
     }
 
     internal AscIncrementalLogLineParser(bool emitFrames)
-        : this(timestampResolver: null, emitFrames)
+        : this(timestampResolver: null, emitFrames, captureEvidence: false)
     {
     }
 
     private AscIncrementalLogLineParser(
         LogTimestampResolver? timestampResolver,
-        bool emitFrames)
+        bool emitFrames,
+        bool captureEvidence)
     {
         _timestampResolver = timestampResolver;
         _emitFrames = emitFrames;
+        _captureEvidence = captureEvidence;
     }
 
     public long TotalLines => _accumulator.TotalLines;
@@ -39,7 +48,23 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
         ArgumentNullException.ThrowIfNull(line);
         LastParsedDataTimestampSeconds = null;
         _accumulator.CountLine();
-        return ParseLine(line.AsSpan());
+        _evidenceTime = null;
+        _evidenceText = null;
+        _evidenceIssue = null;
+        _knownTimedEvent = false;
+        var before = _timestampResolver?.CorrectedAscTimestamps ?? 0;
+        var result = ParseLine(line.AsSpan());
+        if (!_captureEvidence) return result;
+        if ((_timestampResolver?.CorrectedAscTimestamps ?? 0) > before) _evidenceIssue = "SOURCE_TIME_CORRECTED";
+        var timed = result.Kind != IncrementalLogLineParseKind.IgnoredLine || _knownTimedEvent;
+        if (!timed && _evidenceText is not null) _evidenceIssue ??= "UNRECOGNIZED_TIMED_EVENT";
+        if (timed && _evidenceTime is not null) _hasEvidenceTime = true;
+        return result with
+        {
+            SourceTimestampSeconds = timed ? _evidenceTime : null,
+            SourceTimestampText = timed ? _evidenceText : null,
+            EvidenceIssueCode = _evidenceIssue
+        };
     }
 
     public LogParseSummary BuildSummary(LogParseStatus status) =>
@@ -55,6 +80,7 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
         var trimmed = line.Trim();
         if (trimmed.StartsWith("date ", StringComparison.OrdinalIgnoreCase))
         {
+            if (_captureEvidence && _hasEvidenceTime) _evidenceIssue = "TIME_CONTEXT_CHANGED";
             _timestampResolver?.TrySetAscHeader(trimmed.ToString());
             _accumulator.CountIgnoredLine();
             return IncrementalLogLineParseResult.IgnoredLine;
@@ -62,6 +88,8 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
 
         if (trimmed.StartsWith("base ", StringComparison.OrdinalIgnoreCase))
         {
+            if (_captureEvidence && _hasEvidenceTime) _evidenceIssue = "TIME_CONTEXT_CHANGED";
+            _accumulatedEvidenceSeconds = 0;
             UpdateHeaderOptions(trimmed);
             _accumulator.CountIgnoredLine();
             return IncrementalLogLineParseResult.IgnoredLine;
@@ -93,6 +121,26 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
         var resolvedEventTimestamp = hasTimestamp
             ? ResolveEventTimestamp(timestamp)
             : 0;
+        if (_captureEvidence && hasTimestamp)
+        {
+            _evidenceText = GetToken(trimmed, tokenRanges, 0).ToString();
+            if (ExactLogTime.TryNumber(_evidenceText, out var exact))
+            {
+                if (_timestampMode == AscTimestampMode.Relative)
+                {
+                    _accumulatedEvidenceSeconds = _accumulatedEvidenceSeconds is { } previous &&
+                        ExactLogTime.TryAdd(previous, exact, out var accumulated) ? accumulated : null;
+                    _evidenceTime = _accumulatedEvidenceSeconds;
+                    if (_evidenceTime is null) _evidenceIssue = "TIME_PRECISION_UNSUPPORTED";
+                }
+                else _evidenceTime = exact;
+            }
+            else
+            {
+                _evidenceIssue = "TIME_PRECISION_UNSUPPORTED";
+                if (_timestampMode == AscTimestampMode.Relative) _accumulatedEvidenceSeconds = null;
+            }
+        }
         var isCanFdLine = tokenCount > 1 &&
             GetToken(trimmed, tokenRanges, 1).Equals(
                 "CANFD",
@@ -106,6 +154,7 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
 
         if (hasTimestamp && IsKnownInternalEvent(trimmed, tokenRanges, tokenCount))
         {
+            _knownTimedEvent = true;
             _accumulator.CountIgnoredLine();
             return IncrementalLogLineParseResult.IgnoredLine;
         }
@@ -259,7 +308,7 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
             LastParsedDataTimestampSeconds = resolvedEventTimestamp;
             var outputTimestamp = _accumulator.AddDataFrame(
                 resolvedEventTimestamp,
-                preserveAbsolute: _timestampResolver is not null);
+                preserveAbsolute: _timestampResolver is not null || _captureEvidence);
             if (data is null)
             {
                 return IncrementalLogLineParseResult.DataFrameWithoutPayload;
@@ -398,7 +447,7 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
             LastParsedDataTimestampSeconds = resolvedEventTimestamp;
             var outputTimestamp = _accumulator.AddDataFrame(
                 resolvedEventTimestamp,
-                preserveAbsolute: _timestampResolver is not null,
+                preserveAbsolute: _timestampResolver is not null || _captureEvidence,
                 protocol: CanProtocolType.CanFd,
                 bitRateSwitch,
                 errorStateIndicator);

@@ -1,0 +1,147 @@
+{
+  "FormatVersion": 1,
+  "Id": "d6c68bdc-ee98-e1d1-eddc-7159c6d98898",
+  "Name": "P01 \u4E24\u4E2AAND\u524D\u7F6E\u5747\u6210\u7ACB",
+  "Description": "SYNTHETIC offline boundary: Both enum and numeric preconditions must hold",
+  "UserVersion": "1.0",
+  "Dbc": {
+    "FileName": "Greenway_Matrix_Protocol.dbc",
+    "Sha256": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+    "RelativePath": "../../Greenway_Matrix_Protocol.dbc"
+  },
+  "EvidenceBeforeMilliseconds": 10,
+  "EvidenceAfterMilliseconds": 10,
+  "Parameters": [],
+  "Rules": [
+    {
+      "Id": "44219b34-2a84-4a73-37bc-31f7e775922c",
+      "Name": "P01 \u4E24\u4E2AAND\u524D\u7F6E\u5747\u6210\u7ACB",
+      "Description": "",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "Charging"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [
+        {
+          "Signal": {
+            "MessageId": 514,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "ECM_GeneralInformation1",
+            "SignalName": "ECM_ElectricLockStatus",
+            "Unit": ""
+          },
+          "Comparison": "Equal",
+          "Value": {
+            "Number": null,
+            "Enumeration": {
+              "RawValue": 1,
+              "Name": "Locked"
+            },
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        },
+        {
+          "Signal": {
+            "MessageId": 1025,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "BMS_BasicInformation3_BMS_A",
+            "SignalName": "BMS_SOC",
+            "Unit": ""
+          },
+          "Comparison": "GreaterOrEqual",
+          "Value": {
+            "Number": 20,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        }
+      ],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    }
+  ]
+}

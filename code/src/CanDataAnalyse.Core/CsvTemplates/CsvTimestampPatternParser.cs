@@ -10,7 +10,9 @@ internal readonly record struct CsvTimestampPatternParts(
     int? Minute,
     int? Second,
     double FractionalSeconds,
-    double? TotalSeconds);
+    double? TotalSeconds,
+    decimal? ExactFractionalSeconds = null,
+    decimal? ExactTotalSeconds = null);
 
 internal static class CsvTimestampPatternParser
 {
@@ -70,6 +72,8 @@ internal static class CsvTimestampPatternParser
         int? second = null;
         double fractionalSeconds = 0;
         double? totalSeconds = null;
+        decimal? exactFraction = 0;
+        decimal? exactTotal = null;
 
         while (patternIndex < pattern.Length)
         {
@@ -211,14 +215,23 @@ internal static class CsvTimestampPatternParser
                     }
 
                     totalSeconds = parsed;
+                    exactTotal = parsed;
                 }
                 else if (token == 'f')
                 {
                     fractionalSeconds += parsed / Math.Pow(10, tokenLength);
+                    if (tokenLength > 28) exactFraction = null;
+                    else
+                    {
+                        var divisor = 1m;
+                        for (var i = 0; i < tokenLength; i++) divisor *= 10;
+                        exactFraction += parsed / divisor;
+                    }
                 }
                 else
                 {
                     fractionalSeconds += parsed / 1_000_000d;
+                    exactFraction += parsed / 1000000m;
                 }
 
                 patternIndex = tokenEnd;
@@ -242,7 +255,9 @@ internal static class CsvTimestampPatternParser
             minute,
             second,
             fractionalSeconds,
-            totalSeconds);
+            totalSeconds,
+            exactFraction,
+            exactTotal);
         return textIndex == text.Length;
     }
 

@@ -12,9 +12,9 @@ internal readonly record struct CsvRowParseFailure(
 
 internal static class CsvFrameRowParser
 {
-    public static CsvParsedRow Parse(string line, CsvTemplate template)
+    public static CsvParsedRow Parse(string line, CsvTemplate template, bool captureExactTime = false)
     {
-        if (TryParse(line, template, out var parsed, out var failure))
+        if (TryParse(line, template, out var parsed, out var failure, captureExactTime))
         {
             return parsed!;
         }
@@ -29,7 +29,8 @@ internal static class CsvFrameRowParser
         string line,
         CsvTemplate template,
         out CsvParsedRow? parsed,
-        out CsvRowParseFailure failure)
+        out CsvRowParseFailure failure,
+        bool captureExactTime = false)
     {
         parsed = null;
         if (!CsvRecordReader.TryParse(
@@ -46,7 +47,7 @@ internal static class CsvFrameRowParser
         }
 
         if (!TryGetField(fields, template.Columns.Timestamp, "时间戳", out var timestampText, out failure) ||
-            !TryParseTimestamp(timestampText, template.TimestampFormat, template.TimeUnit, template.TimestampPattern, out var timestamp, out failure) ||
+            !TryParseTimestamp(timestampText, template.TimestampFormat, template.TimeUnit, template.TimestampPattern, out var timestamp, out failure, captureExactTime) ||
             !TryGetField(fields, template.Columns.CanId, "CAN ID", out var idText, out failure) ||
             !TryParseCanId(idText, template.CanIdFormat, out var id, out failure) ||
             !TryGetOptionalField(fields, template.Columns.FrameFormat, "可选字段", out var formatText, out failure) ||
@@ -73,14 +74,16 @@ internal static class CsvFrameRowParser
         }
 
         parsed = new CsvParsedRow(
-            timestamp,
+            timestamp.Seconds,
             id,
             format,
             string.IsNullOrWhiteSpace(formatText),
             kind,
             data,
             channel,
-            direction);
+            direction,
+            timestamp.ExactSeconds,
+            timestampText);
         failure = default;
         return true;
     }
@@ -113,7 +116,7 @@ internal static class CsvFrameRowParser
                 out var timestamp,
                 out var failure))
         {
-            return timestamp;
+            return timestamp.Seconds;
         }
 
         throw new CsvRowParseException(
@@ -173,15 +176,16 @@ internal static class CsvFrameRowParser
         CsvTimestampFormat format,
         CsvTimeUnit timeUnit,
         string? pattern,
-        out double timestamp,
-        out CsvRowParseFailure failure)
+        out CsvParsedTimestamp timestamp,
+        out CsvRowParseFailure failure,
+        bool captureExactTime = false)
     {
         switch (format)
         {
             case CsvTimestampFormat.RelativeNumber:
-                return TryParseRelativeTimestamp(value, timeUnit, pattern, out timestamp, out failure);
+                return TryParseRelativeTimestamp(value, timeUnit, pattern, out timestamp, out failure, captureExactTime);
             case CsvTimestampFormat.UnixTimestamp:
-                return TryParseNumericTimestamp(value, timeUnit, out timestamp, out failure);
+                return TryParseNumericTimestamp(value, timeUnit, out timestamp, out failure, captureExactTime);
             case CsvTimestampFormat.DateTimeText:
                 return TryParseDateTimeTimestamp(value, pattern, out timestamp, out failure);
             case CsvTimestampFormat.TimeOfDayText:
@@ -202,19 +206,21 @@ internal static class CsvFrameRowParser
         string value,
         CsvTimeUnit timeUnit,
         string? pattern,
-        out double timestamp,
-        out CsvRowParseFailure failure)
+        out CsvParsedTimestamp timestamp,
+        out CsvRowParseFailure failure,
+        bool captureExactTime = false)
     {
         return string.IsNullOrWhiteSpace(pattern)
-            ? TryParseNumericTimestamp(value, timeUnit, out timestamp, out failure)
+            ? TryParseNumericTimestamp(value, timeUnit, out timestamp, out failure, captureExactTime)
             : TryParseRelativeTimestampPattern(value, pattern, out timestamp, out failure);
     }
 
     private static bool TryParseNumericTimestamp(
         string value,
         CsvTimeUnit unit,
-        out double timestamp,
-        out CsvRowParseFailure failure)
+        out CsvParsedTimestamp timestamp,
+        out CsvRowParseFailure failure,
+        bool captureExactTime = false)
     {
         if (!double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ||
             !double.IsFinite(parsed))
@@ -227,16 +233,21 @@ internal static class CsvFrameRowParser
             return false;
         }
 
+        var exact = captureExactTime && ExactLogTime.TryNumber(value, out var source) ? source : (decimal?)null;
+        decimal divisor;
         switch (unit)
         {
             case CsvTimeUnit.Seconds:
                 timestamp = parsed;
+                divisor = 1;
                 break;
             case CsvTimeUnit.Milliseconds:
                 timestamp = parsed / 1_000d;
+                divisor = 1000;
                 break;
             case CsvTimeUnit.Microseconds:
                 timestamp = parsed / 1_000_000d;
+                divisor = 1000000;
                 break;
             default:
                 timestamp = default;
@@ -247,6 +258,9 @@ internal static class CsvFrameRowParser
                 return false;
         }
 
+        var normalized = exact / divisor;
+        timestamp = new(timestamp.Seconds, normalized * divisor == exact ? normalized : null);
+
         failure = default;
         return true;
     }
@@ -254,7 +268,7 @@ internal static class CsvFrameRowParser
     private static bool TryParseDateTimeTimestamp(
         string value,
         string? pattern,
-        out double timestamp,
+        out CsvParsedTimestamp timestamp,
         out CsvRowParseFailure failure)
     {
         var normalized = value.Trim();
@@ -270,7 +284,7 @@ internal static class CsvFrameRowParser
 
         if (TryParseExplicitOffset(normalized, pattern, out var offsetTimestamp))
         {
-            timestamp = LogTimestampResolver.ToUnixSeconds(offsetTimestamp.ToLocalTime());
+            timestamp = CsvParsedTimestamp.FromDate(offsetTimestamp.ToLocalTime());
             failure = default;
             return true;
         }
@@ -298,8 +312,7 @@ internal static class CsvFrameRowParser
             return false;
         }
 
-        timestamp = LogTimestampResolver.ToUnixSeconds(
-            LogTimestampResolver.ToLocalOffset(localTimestamp));
+        timestamp = CsvParsedTimestamp.FromDate(LogTimestampResolver.ToLocalOffset(localTimestamp));
         failure = default;
         return true;
     }
@@ -335,7 +348,7 @@ internal static class CsvFrameRowParser
     private static bool TryParseTimeOfDayTimestamp(
         string value,
         string? pattern,
-        out double timestamp,
+        out CsvParsedTimestamp timestamp,
         out CsvRowParseFailure failure)
     {
         if (!string.IsNullOrWhiteSpace(pattern) &&
@@ -364,7 +377,7 @@ internal static class CsvFrameRowParser
             return false;
         }
 
-        timestamp = parsed.TotalSeconds;
+        timestamp = CsvParsedTimestamp.FromSpan(parsed);
         failure = default;
         return true;
     }
@@ -372,7 +385,7 @@ internal static class CsvFrameRowParser
     private static bool TryParseExtendedDateTimeTimestamp(
         string value,
         string pattern,
-        out double timestamp,
+        out CsvParsedTimestamp timestamp,
         out CsvRowParseFailure failure)
     {
         if (!CsvTimestampPatternParser.TryParse(value, pattern, out var parts) ||
@@ -401,8 +414,9 @@ internal static class CsvFrameRowParser
                 DateTimeKind.Unspecified).AddTicks(
                     checked((long)Math.Round(
                         parts.FractionalSeconds * TimeSpan.TicksPerSecond)));
-            timestamp = LogTimestampResolver.ToUnixSeconds(
-                LogTimestampResolver.ToLocalOffset(parsed));
+            timestamp = CsvParsedTimestamp.FromDate(LogTimestampResolver.ToLocalOffset(parsed));
+            if (parts.ExactFractionalSeconds is not { } fraction || fraction * TimeSpan.TicksPerSecond != decimal.Truncate(fraction * TimeSpan.TicksPerSecond))
+                timestamp = timestamp with { ExactSeconds = null };
             failure = default;
             return true;
         }
@@ -421,7 +435,7 @@ internal static class CsvFrameRowParser
     private static bool TryParseExtendedTimeOfDayTimestamp(
         string value,
         string pattern,
-        out double timestamp,
+        out CsvParsedTimestamp timestamp,
         out CsvRowParseFailure failure)
     {
         if (!CsvTimestampPatternParser.TryParse(value, pattern, out var parts) ||
@@ -455,7 +469,9 @@ internal static class CsvFrameRowParser
                 throw new ArgumentOutOfRangeException(nameof(value));
             }
 
-            timestamp = parsed.TotalSeconds;
+            timestamp = CsvParsedTimestamp.FromSpan(parsed);
+            if (parts.ExactFractionalSeconds is not { } fraction || fraction * TimeSpan.TicksPerSecond != decimal.Truncate(fraction * TimeSpan.TicksPerSecond))
+                timestamp = timestamp with { ExactSeconds = null };
             failure = default;
             return true;
         }
@@ -475,7 +491,7 @@ internal static class CsvFrameRowParser
         string value,
         string kind,
         string pattern,
-        out double timestamp,
+        out CsvParsedTimestamp timestamp,
         out CsvRowParseFailure failure)
     {
         timestamp = default;
@@ -488,7 +504,7 @@ internal static class CsvFrameRowParser
 
     private static bool TryParseTimeOfDayWithTrailingSegment(
         string value,
-        out double timestamp,
+        out CsvParsedTimestamp timestamp,
         out CsvRowParseFailure failure)
     {
         var normalized = value.Trim();
@@ -508,7 +524,7 @@ internal static class CsvFrameRowParser
             return false;
         }
 
-        timestamp = parsed.TotalSeconds;
+        timestamp = CsvParsedTimestamp.FromSpan(parsed);
         failure = default;
         return true;
     }
@@ -516,7 +532,7 @@ internal static class CsvFrameRowParser
     private static bool TryParseRelativeTimestampPattern(
         string value,
         string pattern,
-        out double timestamp,
+        out CsvParsedTimestamp timestamp,
         out CsvRowParseFailure failure)
     {
         if (!CsvTimestampPatternParser.TryParse(value, pattern, out var parts) ||
@@ -532,6 +548,8 @@ internal static class CsvFrameRowParser
         }
 
         timestamp = parts.TotalSeconds.Value + parts.FractionalSeconds;
+        timestamp = new(timestamp.Seconds, parts.ExactTotalSeconds is { } total && parts.ExactFractionalSeconds is { } fraction &&
+            ExactLogTime.TryAdd(total, fraction, out var sum) ? sum : null);
         if (!double.IsFinite(timestamp))
         {
             return RelativePatternFailure(value, pattern, out timestamp, out failure);
@@ -544,7 +562,7 @@ internal static class CsvFrameRowParser
     private static bool RelativePatternFailure(
         string value,
         string pattern,
-        out double timestamp,
+        out CsvParsedTimestamp timestamp,
         out CsvRowParseFailure failure)
     {
         timestamp = default;

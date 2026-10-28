@@ -1,0 +1,3158 @@
+{
+  "FormatVersion": 1,
+  "Id": "0c308381-16c7-988a-2cb7-c6c3793c1cb1",
+  "Name": "Greenway \u534F\u8BAE\u6D4B\u8BD5 - \u7EFC\u5408\u793A\u4F8B",
+  "Description": "\u5168\u90E8\u4E3A\u865A\u6784\u6559\u5B66\u6570\u636E\uFF0C\u6545\u610F\u5305\u542B\u8FDD\u4F8B\u3001\u672A\u77E5\u548C\u4E0D\u9002\u7528\u3002SNFrameIndex\u7528\u4F5C\u6559\u5B66\u9636\u6BB5\u7F16\u53F7\uFF0C\u4E0D\u4EE3\u8868\u5BA2\u6237\u65B0\u589E\u534F\u8BAE\u8981\u6C42\u3002\u8BE6\u89C1README\u548CExpected.json\u3002",
+  "UserVersion": "1.0",
+  "Dbc": {
+    "FileName": "Greenway_Matrix_Protocol.dbc",
+    "Sha256": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+    "RelativePath": "Greenway_Matrix_Protocol.dbc"
+  },
+  "EvidenceBeforeMilliseconds": 10,
+  "EvidenceAfterMilliseconds": 20,
+  "Parameters": [
+    {
+      "Name": "MinimumVoltage",
+      "Type": "Number",
+      "DefaultValue": {
+        "Number": 60,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Unit": "V",
+      "Minimum": 0,
+      "Maximum": 100,
+      "EnumSignal": null,
+      "Description": "\u8986\u76D6\u621059.9V\uFF0C\u89C2\u5BDF\u7B2C32\u9879\u7531\u8FDD\u4F8B\u53D8\u901A\u8FC7"
+    },
+    {
+      "Name": "VoltageTolerance",
+      "Type": "Number",
+      "DefaultValue": {
+        "Number": 0.1,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Unit": "V",
+      "Minimum": 0,
+      "Maximum": 1,
+      "EnumSignal": null,
+      "Description": "\u7B2C08/09\u9879\u5171\u7528\u7684\u7269\u7406\u7535\u538B\u5BB9\u5DEE"
+    },
+    {
+      "Name": "ResponseMs",
+      "Type": "Duration",
+      "DefaultValue": {
+        "Number": 50,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Unit": "ms",
+      "Minimum": 0,
+      "Maximum": 500,
+      "EnumSignal": null,
+      "Description": "\u7B2C13/22\u9879\u54CD\u5E94\u671F\u9650\uFF0C\u5355\u4F4Dms"
+    },
+    {
+      "Name": "Window20Ms",
+      "Type": "Duration",
+      "DefaultValue": {
+        "Number": 20,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Unit": "ms",
+      "Minimum": 1,
+      "Maximum": 100,
+      "EnumSignal": null,
+      "Description": "\u6F14\u793A\u65F6\u957F\u590D\u7528\uFF1B\u6D88\u9664\u6296\u52A8\u548C\u76EE\u6807\u8FDE\u7EED\u4FDD\u6301\u7684\u8BED\u4E49\u4ECD\u4E0D\u540C"
+    },
+    {
+      "Name": "ExpectedMos",
+      "Type": "DbcEnum",
+      "DefaultValue": {
+        "Number": null,
+        "Enumeration": {
+          "RawValue": 1,
+          "Name": "ON"
+        },
+        "Parameter": null
+      },
+      "Unit": "",
+      "Minimum": null,
+      "Maximum": null,
+      "EnumSignal": {
+        "MessageId": 513,
+        "Format": "Standard",
+        "RequiredProtocol": null,
+        "MessageName": "BMS_BasicInformation2_BMS_A",
+        "SignalName": "BMS_ChargeMosStatus",
+        "Unit": ""
+      },
+      "Description": "\u7B2C12\u9879\u76EE\u6807\u679A\u4E3E\uFF0C\u7ED1\u5B9A0x201\u7684BMS_ChargeMosStatus"
+    },
+    {
+      "Name": "TriggerStage",
+      "Type": "Number",
+      "DefaultValue": {
+        "Number": 35,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Unit": "",
+      "Minimum": 0,
+      "Maximum": 255,
+      "EnumSignal": null,
+      "Description": "\u7B2C35\u9879\u4E3B\u89E6\u53D1\u9636\u6BB5\u7F16\u53F7\uFF0C\u6F14\u793A\u89E6\u53D1\u503C\u53C2\u6570\u5F15\u7528"
+    }
+  ],
+  "Rules": [
+    {
+      "Id": "e1fbfd9d-17a7-0462-88ec-ac6fa50ae41f",
+      "Name": "01A / \u8D77\u70B9\u5DF2\u6210\u7ACB\u7ACB\u5373\u89E6\u53D1",
+      "Description": "\u521D\u59CB\u771F\u4E5F\u68C0\u67E5\uFF1B33\u79D2\u91CD\u5165\u518D\u68C0\u67E5\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 1,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "TriggerIfAlreadyTrue",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "MinimumVoltage"
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "9c26c52a-5af4-3221-d1c0-1d32c372d0da",
+      "Name": "01B / \u8D77\u70B9\u5148\u9000\u51FA\u518D\u8FDB\u5165",
+      "Description": "\u521D\u59CB\u771F\u4E0D\u89E6\u53D1\uFF0C33\u79D2\u91CD\u5165\u624D\u89E6\u53D1\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 1,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "MinimumVoltage"
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "d798ecc9-6a8f-351c-17aa-6326b97ecb82",
+      "Name": "02 / \u6570\u503C\u6BD4\u8F83 Equal",
+      "Description": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 2,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "91bdaa44-0f50-15f2-a86b-6be7bab06987",
+      "Name": "03 / \u6570\u503C\u6BD4\u8F83 NotEqual",
+      "Description": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 3,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "NotEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "a5c42c6b-7103-519a-9ed6-ea596a08dac4",
+      "Name": "04 / \u6570\u503C\u6BD4\u8F83 Greater",
+      "Description": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 4,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "Greater",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "81ec79ba-6709-9751-be87-8cfdf6273fff",
+      "Name": "05 / \u6570\u503C\u6BD4\u8F83 GreaterOrEqual",
+      "Description": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 5,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "721a925f-038e-7ed4-d7b3-4d2d80565e75",
+      "Name": "06 / \u6570\u503C\u6BD4\u8F83 Less",
+      "Description": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 6,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "Less",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "89cb1621-c9b2-5ffd-bbba-6c8528897977",
+      "Name": "07 / \u6570\u503C\u6BD4\u8F83 LessOrEqual",
+      "Description": "\u516D\u79CD\u6570\u503C\u6BD4\u8F83\uFF0C\u8F93\u5165\u4E3A0.1V\u7F29\u653E\u540E\u7684\u7269\u7406\u503C\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 7,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "LessOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "0b62751d-d15a-3842-61ef-2307020616ab",
+      "Name": "08 / \u7B49\u4E8E\u7684\u5BB9\u5DEE\u7AEF\u70B9",
+      "Description": "\u5BB9\u5DEE\u53C2\u65700.1V\uFF1B\u95ED\u533A\u95F4\u7AEF\u70B9\u548C\u533A\u95F4\u5916\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 8,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "VoltageTolerance"
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "5c73fa7d-7d0c-8abe-3752-9f0c6e971a2d",
+      "Name": "09 / \u4E0D\u7B49\u4E8E\u8D85\u8FC7\u5BB9\u5DEE",
+      "Description": "\u5BB9\u5DEE\u53C2\u65700.1V\uFF1B\u95ED\u533A\u95F4\u7AEF\u70B9\u548C\u533A\u95F4\u5916\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 9,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "NotEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "VoltageTolerance"
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "ed498366-7f1f-d328-7290-887f0fd7c31b",
+      "Name": "10 / \u5E26\u7B26\u53F7\u7535\u6D41",
+      "Description": "16bit\u8865\u7801\u548C0.1A\u7F29\u653E\uFF1A-5.1A\u5C0F\u4E8E\u7B49\u4E8E-5A\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 10,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_Current",
+          "Unit": "A"
+        },
+        "Comparison": "LessOrEqual",
+        "Value": {
+          "Number": -5,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "5564d7fb-00f2-0928-5e5a-3247435df1b6",
+      "Name": "11 / \u6E29\u5EA6\u504F\u79FB",
+      "Description": "\u539F\u59CB65\u7ECFoffset=-40\u5F97\u523025degC\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 11,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 1025,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation3_BMS_A",
+          "SignalName": "BMS_MaxCellTemperature",
+          "Unit": "degC"
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 25,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "5bdcb9f2-75ac-3088-d9f9-e4eae7456ffe",
+      "Name": "12 / DBC\u679A\u4E3E\u53C2\u6570",
+      "Description": "ExpectedMos\u7ED1\u5B9A0x201\u7684ChargeMosStatus\uFF0C\u9ED8\u8BA4ON\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 12,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "ExpectedMos"
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "7f7c59d7-4903-8b78-9e6e-6c64f37b7aef",
+      "Name": "13 / \u9650\u65F6\u6536\u5230\u671F\u671B\u503C",
+      "Description": "\u671F\u9650\u53C2\u657050ms\uFF0C\u6070\u597D\u622A\u6B62\u6536\u5230\u4E5F\u901A\u8FC7\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 13,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "ResponseMs"
+      },
+      "ResponseSatisfaction": "ReceiveExpectedValue",
+      "RetriggerPolicy": "Independent"
+    },
+    {
+      "Id": "c5c6b17e-ca04-cc28-bdc5-03c4b0b4a833",
+      "Name": "14 / \u9650\u65F6\u8FDB\u5165\u671F\u671B\u503C",
+      "Description": "\u6709\u6548OFF\u57FA\u7EBF\u5230\u65B0\u7684ON\u771F\u5B9E\u91C7\u6837\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 14,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": 50,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "ResponseSatisfaction": "EnterExpectedValue",
+      "RetriggerPolicy": "Independent"
+    },
+    {
+      "Id": "545e8c57-1cd1-d72c-f2ad-bc2ca8a226b7",
+      "Name": "15 / \u96F6\u671F\u9650\u4E0E\u540C\u65F6\u95F4\u6E90\u987A\u5E8F",
+      "Description": "\u540C\u65F6\u95F4\u4F46\u5728\u89E6\u53D1\u4E4B\u540E\u7684\u65B0\u54CD\u5E94\u53EF\u7528\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 15,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "ResponseSatisfaction": "ReceiveExpectedValue",
+      "RetriggerPolicy": "Independent"
+    },
+    {
+      "Id": "65bd642a-ee80-fa09-190d-426d95e76c47",
+      "Name": "16 / \u6D88\u9664\u6296\u52A8\u77ED\u8109\u51B2",
+      "Description": "Window20Ms\u65F6\u957F\u53C2\u6570\uFF1Bt0\u4E0E\u786E\u8BA4\u65F6\u523B\u5206\u79BB\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 16,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "Window20Ms"
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "f2eac94f-80ba-db2a-7282-01151e4c465d",
+      "Name": "17 / \u6D88\u9664\u6296\u52A8\u6070\u597D20ms",
+      "Description": "Window20Ms\u65F6\u957F\u53C2\u6570\uFF1Bt0\u4E0E\u786E\u8BA4\u65F6\u523B\u5206\u79BB\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 17,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "Window20Ms"
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "13be6851-6347-55be-261a-20586a2f2e2b",
+      "Name": "18 / \u8FDE\u7EED\u4FDD\u6301\u7ED3\u675F\u70B9\u574F\u503C",
+      "Description": "B\u8FDE\u7EED20ms\uFF0C\u7ED3\u675F\u70B9\u4E5F\u68C0\u67E5\uFF1B\u4E0D\u4E0EA\u7684\u6D88\u9664\u6296\u52A8\u6DF7\u6DC6\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 18,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ContinuousHold",
+      "ContinuousMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "Window20Ms"
+      },
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "de0fc3e9-71d4-3275-7fad-766f8d271186",
+      "Name": "19 / \u8FDE\u7EED\u4FDD\u6301\u6210\u529F",
+      "Description": "B\u8FDE\u7EED20ms\uFF0C\u7ED3\u675F\u70B9\u4E5F\u68C0\u67E5\uFF1B\u4E0D\u4E0EA\u7684\u6D88\u9664\u6296\u52A8\u6DF7\u6DC6\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 19,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ContinuousHold",
+      "ContinuousMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "Window20Ms"
+      },
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "e5a24d88-87a7-de28-6a32-80da1926bfc2",
+      "Name": "20 / \u6301\u7EED\u7EA6\u675F\u540C\u5E27\u9000\u51FA\u4F18\u5148",
+      "Description": "\u540C\u62A5\u6587SNFrameIndex\u4F5C\u4E3AA\u3001SNCode\u4F5C\u4E3AB\uFF0C\u793A\u4F8B\u9636\u6BB5\u4FE1\u53F7\u5E76\u975E\u771F\u5B9E\u4E1A\u52A1\u7EA6\u675F\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 20,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNCode",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 1,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ContinuousConstraint",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "7acdc6b5-328d-c2e7-2f86-a7591ed4f79f",
+      "Name": "21 / \u6301\u7EED\u7EA6\u675F\u5148\u8FDD\u4F8B\u540E\u9000\u51FA",
+      "Description": "\u540C\u62A5\u6587SNFrameIndex\u4F5C\u4E3AA\u3001SNCode\u4F5C\u4E3AB\uFF0C\u793A\u4F8B\u9636\u6BB5\u4FE1\u53F7\u5E76\u975E\u771F\u5B9E\u4E1A\u52A1\u7EA6\u675F\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 21,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNCode",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 1,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ContinuousConstraint",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "36bd1fbd-3c46-bcb7-a0ad-6793505e9051",
+      "Name": "22A / \u91CD\u89E6\u53D1 Independent",
+      "Description": "\u7B2C\u4E00\u4E2A\u622A\u6B6222.05s\uFF0C\u7B2C\u4E8C\u4E2A22.07s\uFF0C\u54CD\u5E9422.06s\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 22,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "ResponseMs"
+      },
+      "ResponseSatisfaction": "ReceiveExpectedValue",
+      "RetriggerPolicy": "Independent"
+    },
+    {
+      "Id": "42f2c6c5-cb22-faba-817c-8f4e28ec6b7f",
+      "Name": "22B / \u91CD\u89E6\u53D1 IgnoreOverlap",
+      "Description": "\u7B2C\u4E00\u4E2A\u622A\u6B6222.05s\uFF0C\u7B2C\u4E8C\u4E2A22.07s\uFF0C\u54CD\u5E9422.06s\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 22,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "ResponseMs"
+      },
+      "ResponseSatisfaction": "ReceiveExpectedValue",
+      "RetriggerPolicy": "IgnoreOverlap"
+    },
+    {
+      "Id": "5db2984f-b1cc-cb3e-d61b-6c2a5bb56f52",
+      "Name": "22C / \u91CD\u89E6\u53D1 Restart",
+      "Description": "\u7B2C\u4E00\u4E2A\u622A\u6B6222.05s\uFF0C\u7B2C\u4E8C\u4E2A22.07s\uFF0C\u54CD\u5E9422.06s\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 22,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "ResponseMs"
+      },
+      "ResponseSatisfaction": "ReceiveExpectedValue",
+      "RetriggerPolicy": "Restart"
+    },
+    {
+      "Id": "7ef7363a-7048-7c3a-8458-6943bf0d70af",
+      "Name": "23 / AND\u524D\u7F6E\u5168\u90E8\u6210\u7ACB",
+      "Description": "Locked\u4E14SOC\u81F3\u5C1120\uFF1B\u4E0D\u9002\u7528\u4E0E\u65E0\u6CD5\u5224\u5B9A\u5206\u5F00\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 23,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [
+        {
+          "Signal": {
+            "MessageId": 514,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "ECM_GeneralInformation1",
+            "SignalName": "ECM_ElectricLockStatus",
+            "Unit": ""
+          },
+          "Comparison": "Equal",
+          "Value": {
+            "Number": null,
+            "Enumeration": {
+              "RawValue": 1,
+              "Name": "Locked"
+            },
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        },
+        {
+          "Signal": {
+            "MessageId": 1025,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "BMS_BasicInformation3_BMS_A",
+            "SignalName": "BMS_SOC",
+            "Unit": ""
+          },
+          "Comparison": "GreaterOrEqual",
+          "Value": {
+            "Number": 20,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        }
+      ],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "ccc4dd2e-2b90-545c-28e1-e0aade5016fa",
+      "Name": "24 / \u524D\u7F6E\u4E0D\u9002\u7528",
+      "Description": "Locked\u4E14SOC\u81F3\u5C1120\uFF1B\u4E0D\u9002\u7528\u4E0E\u65E0\u6CD5\u5224\u5B9A\u5206\u5F00\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 24,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [
+        {
+          "Signal": {
+            "MessageId": 514,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "ECM_GeneralInformation1",
+            "SignalName": "ECM_ElectricLockStatus",
+            "Unit": ""
+          },
+          "Comparison": "Equal",
+          "Value": {
+            "Number": null,
+            "Enumeration": {
+              "RawValue": 1,
+              "Name": "Locked"
+            },
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        },
+        {
+          "Signal": {
+            "MessageId": 1025,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "BMS_BasicInformation3_BMS_A",
+            "SignalName": "BMS_SOC",
+            "Unit": ""
+          },
+          "Comparison": "GreaterOrEqual",
+          "Value": {
+            "Number": 20,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        }
+      ],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "02ade6b1-5fb8-dd3c-b85c-20df5ca65f92",
+      "Name": "25 / \u524D\u7F6E\u8FC7\u671F\u65E0\u6CD5\u5224\u5B9A",
+      "Description": "Locked\u4E14SOC\u81F3\u5C1120\uFF1B\u4E0D\u9002\u7528\u4E0E\u65E0\u6CD5\u5224\u5B9A\u5206\u5F00\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 25,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [
+        {
+          "Signal": {
+            "MessageId": 514,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "ECM_GeneralInformation1",
+            "SignalName": "ECM_ElectricLockStatus",
+            "Unit": ""
+          },
+          "Comparison": "Equal",
+          "Value": {
+            "Number": null,
+            "Enumeration": {
+              "RawValue": 1,
+              "Name": "Locked"
+            },
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        },
+        {
+          "Signal": {
+            "MessageId": 1025,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "BMS_BasicInformation3_BMS_A",
+            "SignalName": "BMS_SOC",
+            "Unit": ""
+          },
+          "Comparison": "GreaterOrEqual",
+          "Value": {
+            "Number": 20,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        }
+      ],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "ee2c0552-1448-5637-1fcb-05e11897775e",
+      "Name": "26 / \u624B\u52A8\u6709\u6548\u671F20ms",
+      "Description": "\u76EE\u6807\u91C7\u6837\u6070\u597D20ms\u4ECD\u6709\u6548\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 26,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Manual",
+          "ManualMilliseconds": 20
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "c472facc-f32a-6492-07a1-9077c999368b",
+      "Name": "27 / \u81EA\u52A850ms\u8D85\u9F84",
+      "Description": "0x101\u5468\u671F50ms\uFF0C\u8D85\u51FA1us\u4E0D\u53EF\u6CBF\u7528\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 27,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "837b57db-53ad-47c2-d252-5c5dcb944e43",
+      "Name": "28 / \u53CC\u7535\u6C60\u540C\u540D\u4FE1\u53F7\u9694\u79BB",
+      "Description": "0x111\u662F45V\uFF0C\u4E0D\u80FD\u4E32\u75280x101\u768460V\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 28,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 273,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_B",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "2c0fecda-bc8d-6f49-5050-276aaf0bd478",
+      "Name": "29 / \u672A\u89E6\u53D1\u793A\u4F8B",
+      "Description": "\u6761\u4EF6\u4E3ASNFrameIndex=99\uFF0C\u65E5\u5FD7\u4ECE\u672A\u8FDB\u516599\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 99,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "95af05d0-e0ce-8306-bc06-326c4fdb2a71",
+      "Name": "30 / \u96F6\u5BB9\u5DEE\u8FDD\u4F8B",
+      "Description": "59.9V\u4E0D\u7B49\u4E8E60V\uFF0C\u4E0D\u9760\u663E\u793A\u820D\u5165\u901A\u8FC7\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 30,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "5eebdb5b-e22c-342b-8cc1-59dcc34299f5",
+      "Name": "31 / \u771F\u5B9E\u5145\u7535\u679A\u4E3E\u5173\u8054\u793A\u4F8B",
+      "Description": "0x501\u5141\u8BB8\u5145\u7535\u540E50ms\u51850x201\u5145\u7535MOS\u51FA\u73B0ON\uFF0C\u9644\u9636\u6BB5\u524D\u7F6E\u4EE5\u9694\u79BB\u6559\u5B66\u7247\u6BB5\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1281,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_ChargeRequest_BMS_A",
+          "SignalName": "BMS_ControlChargerOutputState",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 0,
+            "Name": "Charger is permitted to charge"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [
+        {
+          "Signal": {
+            "MessageId": 1537,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "BMS_SN_INFORMATION_BMS_A",
+            "SignalName": "BMS_SNFrameIndex",
+            "Unit": ""
+          },
+          "Comparison": "Equal",
+          "Value": {
+            "Number": 31,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        }
+      ],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": 50,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "ResponseSatisfaction": "ReceiveExpectedValue",
+      "RetriggerPolicy": "Independent"
+    },
+    {
+      "Id": "b98d1fba-796a-13d4-f7ef-b38415fabb91",
+      "Name": "32 / \u6570\u503C\u53C2\u6570\u4E0E\u672C\u6B21\u8986\u76D6",
+      "Description": "MinimumVoltage\u9ED8\u8BA460V\u65F659.9V\u8FDD\u4F8B\uFF1B\u672C\u6B21\u8986\u76D659.9V\u540E\u6B64\u9879\u901A\u8FC7\uFF0C\u5B9A\u4E49\u4E0D\u6539\u53D8\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1281,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_ChargeRequest_BMS_A",
+          "SignalName": "BMS_ControlChargerOutputState",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 0,
+            "Name": "Charger is permitted to charge"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [
+        {
+          "Signal": {
+            "MessageId": 1537,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "BMS_SN_INFORMATION_BMS_A",
+            "SignalName": "BMS_SNFrameIndex",
+            "Unit": ""
+          },
+          "Comparison": "Equal",
+          "Value": {
+            "Number": 32,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        }
+      ],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "MinimumVoltage"
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "5f6b1b11-1c62-88a0-e619-8a6dcdf5e19e",
+      "Name": "34 / \u6D88\u9664\u6296\u52A8\u4E0E\u9650\u65F6\u54CD\u5E94\u8854\u63A5",
+      "Description": "20ms\u6D88\u6296\u786E\u8BA4\u524D10ms\u5DF2\u54CD\u5E94\uFF1B\u539F\u59CBt0\u5F00\u7A97\uFF0C\u524D\u7F6E\u4ECD\u51BB\u7ED3\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 34,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": null,
+        "Enumeration": null,
+        "Parameter": "Window20Ms"
+      },
+      "Preconditions": [
+        {
+          "Signal": {
+            "MessageId": 514,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "ECM_GeneralInformation1",
+            "SignalName": "ECM_ElectricLockStatus",
+            "Unit": ""
+          },
+          "Comparison": "Equal",
+          "Value": {
+            "Number": null,
+            "Enumeration": {
+              "RawValue": 1,
+              "Name": "Locked"
+            },
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        },
+        {
+          "Signal": {
+            "MessageId": 1025,
+            "Format": "Standard",
+            "RequiredProtocol": null,
+            "MessageName": "BMS_BasicInformation3_BMS_A",
+            "SignalName": "BMS_SOC",
+            "Unit": ""
+          },
+          "Comparison": "GreaterOrEqual",
+          "Value": {
+            "Number": 20,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "UpperValue": null,
+          "Tolerance": {
+            "Number": 0,
+            "Enumeration": null,
+            "Parameter": null
+          },
+          "DataValidity": {
+            "Mode": "Automatic",
+            "ManualMilliseconds": null
+          }
+        }
+      ],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": 50,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "ResponseSatisfaction": "ReceiveExpectedValue",
+      "RetriggerPolicy": "Independent"
+    },
+    {
+      "Id": "0aeb3599-5912-3d73-b182-e3bc32faecef",
+      "Name": "35 / \u4E3B\u89E6\u53D1\u5F15\u7528\u6570\u503C\u53C2\u6570",
+      "Description": "TriggerStage\u9ED8\u8BA435\uFF0C\u6F14\u793A\u4E3B\u89E6\u53D1\u503C\u5F15\u7528\u53C2\u6570\u800C\u975E\u5B57\u9762\u503C\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "TriggerStage"
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    },
+    {
+      "Id": "8dc66a34-8a16-50c6-d250-41d37f204a60",
+      "Name": "98 / \u7981\u7528\u89C4\u5219",
+      "Description": "\u4E0D\u4F1A\u53C2\u4E0E\u6267\u884C\u6216\u6C47\u603B\u3002\u9884\u671F\u6545\u610F\u5305\u542B\u5931\u8D25/\u672A\u77E5\uFF0C\u4E0D\u662F\u771F\u5B9E\u8F66\u8F86\u7ED3\u8BBA\u3002",
+      "Enabled": false,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1537,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_SN_INFORMATION_BMS_A",
+          "SignalName": "BMS_SNFrameIndex",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": 98,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 257,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation1_BMS_A",
+          "SignalName": "BMS_PackVoltage",
+          "Unit": "V"
+        },
+        "Comparison": "GreaterOrEqual",
+        "Value": {
+          "Number": 60,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "Code": "F02",
+  "Title": "\u5373\u65F6\u540C\u65F6\u95F4\u540E\u5230\u76EE\u6807\u4E0D\u56DE\u586B",
+  "Feature": "No future source-order sample can repair the immediate verdict",
+  "Expected": [
+    {
+      "Verdict": "Violation",
+      "Reason": "IMMEDIATE_TARGET_MISMATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1,
+      "TargetKey": "old",
+      "Numeric": 0,
+      "Raw": null,
+      "Age": 5,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x501",
+      "Hex": "A3 02 C8 00 64 00 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "old",
+      "Time": 0.995,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x501",
+      "Hex": "A3 02 C8 00 64 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "future",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 01",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    }
+  ]
+}

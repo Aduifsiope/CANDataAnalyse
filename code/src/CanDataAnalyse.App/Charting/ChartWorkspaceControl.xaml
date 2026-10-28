@@ -78,19 +78,19 @@
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
                     <Button x:Name="FitXAxisButton"
-                            ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.FitPage}"
+                            ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.FitX}"
                         Content="{DynamicResource Chart.FitX}"
                             Padding="10,3"
                             Margin="0,0,6,0"
                             Click="FitXAxis_Click" />
                     <Button x:Name="FitYAxisButton"
-                            ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.FitPage}"
+                            ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.FitY}"
                         Content="{DynamicResource Chart.FitY}"
                             Padding="10,3"
                             Margin="0,0,6,0"
                             Click="FitYAxis_Click" />
                     <Button x:Name="ResetViewButton"
-                            ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Refresh}"
+                            ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.FitPage}"
                         Content="{DynamicResource Chart.Reset}"
                             Padding="10,3"
                             Click="ResetView_Click" />

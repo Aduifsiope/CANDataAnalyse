@@ -133,7 +133,7 @@
                         IsEnabled="False"
                         Click="DeviceInfo_Click" />
                 <Button x:Name="StopAllSendingButton"
-                        ContentTemplate="{StaticResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Stop}"
+                        ContentTemplate="{StaticResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.StopAll}"
                         Margin="12,2,0,2"
                         Content="{DynamicResource OnlineConsole.Action.StopAllSending}"
                         Background="#FEE2E2"
@@ -441,14 +441,15 @@
             </Border>
 
             <Button x:Name="SendPanelRailButton"
-                    FontFamily="Segoe MDL2 Assets" FontSize="14"
+                    AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                    ContentTemplate="{StaticResource IconOnlyButtonContent}"
+                    icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ChevronRight}"
                     Grid.Column="2"
                     Width="30"
                     Height="44"
                     Margin="3,0"
                     Padding="0"
                     VerticalAlignment="Top"
-                    Content="&#xE76C;"
                     ToolTip="{DynamicResource OnlineConsole.Action.CollapseSendPanel}"
                     Click="ToggleSendPanel_Click" />
 
@@ -552,7 +553,7 @@
                                 <TextBox x:Name="PeriodicDelayTextBox" Grid.Row="3" Grid.Column="1" Text="0" />
                             </Grid>
                             <Button x:Name="StartPeriodicButton" Margin="0,8,0,0" Content="{DynamicResource OnlineConsole.Action.StartPeriodic}" Click="StartPeriodic_Click"
-                                    ContentTemplate="{StaticResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Play}"/>
+                                    ContentTemplate="{StaticResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.PeriodicSend}"/>
 
                             <TextBlock Text="{DynamicResource OnlineConsole.Section.TransmitRuns}" FontWeight="SemiBold" Margin="0,12,0,6" />
                             <DataGrid x:Name="TransmitRunsGrid"
@@ -585,7 +586,7 @@
                                         Content="{DynamicResource OnlineConsole.Action.StopSelectedPeriodic}"
                                         Click="StopSelectedPeriodic_Click" />
                                 <Button x:Name="ClearCompletedTransmitRunsButton"
-                                        ContentTemplate="{StaticResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Delete}"
+                                        ContentTemplate="{StaticResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ClearSelection}"
                                         Margin="0,0,6,6"
                                         Content="{DynamicResource OnlineConsole.Action.ClearCompletedTransmitRuns}"
                                         Click="ClearCompletedTransmitRuns_Click" />

@@ -172,6 +172,7 @@ public sealed class IncrementalLogLineParserTests
             Assert.That(first.Frame!.TimestampSeconds, Is.EqualTo(0).Within(0.000001));
             Assert.That(first.Frame.Id, Is.EqualTo(0x241));
             Assert.That(first.Frame.Data, Is.EqualTo(new byte[] { 0x11, 0x22 }));
+            Assert.That(first.Frame.Direction, Is.EqualTo(CanFrameDirection.Receive));
             Assert.That(second.Frame!.TimestampSeconds, Is.EqualTo(0.1).Within(0.000001));
             Assert.That(invalid.Kind, Is.EqualTo(IncrementalLogLineParseKind.ErrorLine));
             Assert.That(remote.Kind, Is.EqualTo(IncrementalLogLineParseKind.RemoteFrame));

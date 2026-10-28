@@ -748,4 +748,868 @@
     <system:String x:Key="OnlineConsole.Channel.SendAvailable">Transmit ready</system:String>
     <system:String x:Key="OnlineConsole.Channel.ReceiveOnly">Receive only</system:String>
     <system:String x:Key="OnlineConsole.Channel.SendUnavailable">Transmission disabled</system:String>
+    <system:String x:Key="Test.Title">Protocol Testing</system:String>
+    <system:String x:Key="Test.Help">Help</system:String>
+    <system:String x:Key="Test.Help.Title">Protocol Testing and Case Authoring Guide</system:String>
+    <system:String x:Key="Test.Help.Search">Search fields or examples</system:String>
+    <system:String x:Key="Test.Help.Group.start">Getting started</system:String>
+    <system:String x:Key="Test.Help.Group.conditions">Triggers and conditions</system:String>
+    <system:String x:Key="Test.Help.Group.assertions">Assertion modes</system:String>
+    <system:String x:Key="Test.Help.Group.execution">Parameters and results</system:String>
+    <system:String x:Key="Test.Help.Group.review">Examples and limits</system:String>
+    <system:String x:Key="Test.Help.Group.authoring">AI case authoring</system:String>
+    <system:String x:Key="Test.Help.CopyGuide">Copy AI authoring guide</system:String>
+    <system:String x:Key="Test.Help.GuideCopied">Complete Markdown guide copied, including field rules and a validated example.</system:String>
+    <system:String x:Key="Test.Help.CopyRetry">The clipboard is busy. Please try again.</system:String>
+    <system:String x:Key="Test.Help.preconditions.Title">Preconditions: applicability and frozen evidence</system:String>
+    <system:String x:Key="Test.Help.preconditions.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Purpose and defaults</Bold></Paragraph>
+<Paragraph>Preconditions decide whether this trigger applies. They are neither extra triggers nor target assertions. The default empty list adds no restriction; multiple entries use AND (all must match).</Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Example: A is a charge request, preconditions are temperature inside the closed interval [0, 45] °C and normal mode, and B is contactor closure. Check B only when both preconditions hold at the trigger.</Paragraph></ListItem>
+<ListItem><Paragraph>Each entry has its own DBC signal, comparison, expected value, and validity, using the same condition rules as A and B.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Evaluation time</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Read and freeze the latest valid evidence at the original trigger time t0. Nonzero debounce does not move this evaluation to confirmation time.</Paragraph></ListItem>
+<ListItem><Paragraph>Later changes do not admit or cancel an existing instance. Express continuous requirements as a target or a separate rule.</Paragraph></ListItem>
+<ListItem><Paragraph>A whole source frame is decoded before evaluation. A later source frame, even with the same timestamp, cannot supply evidence retroactively.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Outcomes</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>All valid and matching:</Bold> start the target assertion.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>At least one valid mismatch:</Bold> not applicable, not a target violation. A definite mismatch takes priority even if another entry is unknown.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>No definite mismatch but missing, expired, or undecodable evidence:</Bold> indeterminate; never assume true.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>4. Debounce example</Bold></Paragraph>
+<Paragraph>Temperature is 20 °C at t0 = 1 s and becomes 50 °C at 1.01 s. A completes 20 ms debounce at 1.02 s. This instance still uses 20 °C from t0, not 50 °C. If A never confirms, retain only the candidate audit, without a target assertion.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.immediate.Title">Immediate state: check at the trigger</system:String>
+    <system:String x:Key="Test.Help.immediate.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. When to use</Bold></Paragraph>
+<Paragraph>Check whether B already meets the requirement when A triggers, such as supply voltage at a start request. Do not wait for a later response.</Paragraph>
+<Paragraph FontSize="16"><Bold>2. Fields</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Select ImmediateState; specify the target signal, comparison, expected value, applicable tolerance, and validity.</Paragraph></ListItem>
+<ListItem><Paragraph>Omit response deadline, response satisfaction, retrigger policy, and continuous duration. Trigger debounce defaults to 0 ms; setting it explicitly confirms A but does not move B's evaluation time.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Decision</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>At t0, use the most recent valid B, including B decoded from the current whole frame. Match means pass; a valid mismatch means violation; no valid evidence means indeterminate.</Paragraph></ListItem>
+<ListItem><Paragraph>Recovery after t0 cannot reverse a violation. Later frames sharing t0 cannot fill earlier evidence. With nonzero debounce, retain the t0 decision and submit it only after A confirms.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>4. Boundary example</Bold></Paragraph>
+<Paragraph>B reports 60 V at 0.995 s, validity is 50 ms, A triggers at 1 s, and B must be at least 60 V: evidence age is 5 ms, so pass. If the last report was at 0.949 s, its age is 51 ms: indeterminate, not a voltage violation.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.response.Title">Timed response: deadlines and state entry</system:String>
+    <system:String x:Key="Test.Help.response.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Purpose and fields</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Wait for a response after a request. TimedResponse requires ResponseMilliseconds, ResponseSatisfaction, and RetriggerPolicy.</Paragraph></ListItem>
+<ListItem><Paragraph>The deadline is in ms and may be 0. The closed window is [t0, t0 + deadline], measured from original t0, not debounce confirmation.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Two different satisfaction modes</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>ReceiveExpectedValue:</Bold> a real matching target sample in the window is sufficient; a preceding mismatch is unnecessary. A matching pre-trigger cache alone is not a received response.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>EnterExpectedValue:</Bold> requires a valid mismatch-to-match transition. A still-valid pre-trigger mismatch may be the baseline; absent or expired baselines and repeated matching samples do not establish entry.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Outcomes and boundaries</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>A qualifying response completes the instance. Complete observation through the deadline without one is a violation. EOF before the deadline or missing required evidence is indeterminate, not proof of no device response.</Paragraph></ListItem>
+<ListItem><Paragraph>Process all source frames at the deadline before deciding timeout. A 0 ms deadline checks responses at t0 only; it is not infinite waiting.</Paragraph></ListItem>
+<ListItem><Paragraph>Independent is the default policy: each valid trigger has its own instance. Nonzero debounce currently supports only this policy; see 3.6.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>4. A 100 ms example</Bold></Paragraph>
+<Paragraph>A triggers at 1 s. A matching B received at 1.100 s is inside the window; 1.1001 s is too late. If B matched at 0.99 s but no new sample arrives in the window, cached evidence is not a response. Examples assume valid input, continuous time, and valid required evidence.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.hold.Title">Continuous hold: entire interval and endpoint</system:String>
+    <system:String x:Key="Test.Help.hold.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Purpose and fields</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>After A triggers, B must remain valid and matching for a fixed duration. Select ContinuousHold; ContinuousMilliseconds must be positive and is in ms. Omit all three response fields.</Paragraph></ListItem>
+<ListItem><Paragraph>This is not A's debounce: debounce confirms A; continuous duration checks B. The interval [t0, t0 + duration] includes both endpoints.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Complete decision rule</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>The latest valid B at t0 must match; every real target sample in the interval must match. Between samples, carry a value only while it remains valid.</Paragraph></ListItem>
+<ListItem><Paragraph>Any valid mismatch ends this instance with a violation; later recovery cannot change it. Missing or expired evidence is indeterminate, not continuous success.</Paragraph></ListItem>
+<ListItem><Paragraph>A bad sample exactly at the endpoint also violates. Process all source frames at that timestamp before passing. EOF before the endpoint does not prove the full duration.</Paragraph></ListItem>
+<ListItem><Paragraph>A exiting after trigger confirmation does not end this fixed B check. A later valid entry starts another independent instance.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Nonzero debounce and a 20 ms example</Bold></Paragraph>
+<Paragraph>t0 = 18 s, B must be at least 60 V for 20 ms. B is 59.9 V at 18.02 s: endpoint violation, even if all earlier values were 60 V. With A debounce of 30 ms, B is still checked from 18 s; retain this violation and submit after confirmation at 18.03 s. If A lasts only 10 ms, retain only a short-pulse candidate audit and no target assertion.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.constraint.Title">Continuous constraint: while A holds</system:String>
+    <system:String x:Key="Test.Help.constraint.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Difference from a fixed hold</Bold></Paragraph>
+<Paragraph>This mode explicitly requires B throughout A's valid true interval. Select ContinuousConstraint and omit fixed duration and response fields. Only this mode uses subsequent A state to define the check interval.</Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Example: while charge permission A = 1, voltage B must remain inside closed interval [40, 60] V. A's definite exit ends the check normally.</Paragraph></ListItem>
+<ListItem><Paragraph>With explicit debounce, observe B from original t0; retain early mismatches or evidence gaps and submit only after A confirms. An unconfirmed A creates no target assertion.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Source-frame order</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>While A is valid and true, B must be valid and matching. A valid bad B violates; loss of required A or B evidence is indeterminate.</Paragraph></ListItem>
+<ListItem><Paragraph>If A definitely exits and B becomes bad in the same whole frame, end normally based on A's exit, without requiring B in that frame.</Paragraph></ListItem>
+<ListItem><Paragraph>A bad B in an earlier source frame remains a violation even if A exits in the next frame. Equal timestamps do not merge frames; preserve source order.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Meaning of EOF</Bold></Paragraph>
+<Paragraph>At normal EOF, valid and matching evidence throughout the observed interval may yield an observed-range pass. It says nothing about behavior after EOF. Cancellation, damaged input, or expired evidence is not a normal exit.</Paragraph>
+<Paragraph FontSize="16"><Bold>4. Failure example</Bold></Paragraph>
+<Paragraph>21 s: A = 1, B = 1. 21.01 s: A = 1, B = 0. 21.02 s: A = 0. If B must equal 1, the violation occurs at 21.01 s; the later exit cannot change it.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.authoring.Title">Authoring workflow and deliverables</system:String>
+    <system:String x:Key="Test.Help.authoring.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Supply complete inputs to AI</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>Provide the actual DBC and its SHA-256, not just a screenshot or shortened signal name. State the protocol clause, units, trigger, preconditions, target, time window, and expected outcomes.</Paragraph></ListItem>
+<ListItem><Paragraph>Use the Copy AI authoring guide button below to share the complete Markdown specification. The same guide ships in Help\ProtocolTesting under the application directory.</Paragraph></ListItem>
+<ListItem><Paragraph>First request a rule table with requirement source, A, preconditions, B, mode, timing, validity, boundaries, and expected outcomes. Clarify ambiguity instead of inventing customer requirements.</Paragraph></ListItem>
+<ListItem><Paragraph>After review, generate a FormatVersion = 1 .cantest.json using actual DBC bindings and unique IDs, without scripts, expressions, or unsupported fields.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Required deliverables</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>The case file, DBC filename and content hash, parameter table, and mapping between rules and protocol clauses.</Paragraph></ListItem>
+<ListItem><Paragraph>Independent synthetic ASC/CSV and expected outcomes covering normal, violation, missing evidence, exact boundaries, just-outside boundaries, and separate frames with equal timestamps. Test data must not redefine protocol requirements.</Paragraph></ListItem>
+<ListItem><Paragraph>Assumptions, omissions, and unsupported combinations. Examples are not customer protocol clauses; rule names or sample numbers must never select special execution behavior.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Review before execution</Bold></Paragraph>
+<Paragraph>Open the generated file in the production editor, select the actual DBC and log, validate configuration, then run and review instance evidence. JSON syntax alone proves neither binding nor business correctness. AI claims are not execution results.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.fields.Title">JSON fields, codes, and defaults</system:String>
+    <system:String x:Key="Test.Help.fields.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. File and identity</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Use UTF-8 JSON and .cantest.json. Keys and enum codes are case-sensitive. Comments, duplicate keys, unknown fields, and numeric enums are rejected. MessageId is a decimal JSON integer, not 0x101.</Paragraph></ListItem>
+<ListItem><Paragraph>FormatVersion is 1. Case Id and rule Ids are nonempty GUIDs; rule IDs must be unique. Name and UserVersion cannot be blank; Description may be empty.</Paragraph></ListItem>
+<ListItem><Paragraph>Dbc contains FileName, Sha256, and optional RelativePath. Sha256 is the 64-digit hexadecimal digest of original file bytes, not the filename. RelativePath is relative to the case directory, not absolute.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Signals and operands</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Signal references include MessageId, Format (Standard/Extended), RequiredProtocol (null/ClassicCan/CanFd), MessageName, SignalName, and Unit, matching the DBC exactly. Use null for a compatibility binding; do not guess ClassicCan.</Paragraph></ListItem>
+<ListItem><Paragraph>TestOperand selects exactly one form: &#123; "Number": 60 &#125;, &#123; "Parameter": "MinimumVoltage" &#125;, or &#123; "Enumeration": &#123; "RawValue": 1, "Name": "On" &#125; &#125;. Do not fill multiple forms or treat null as numeric zero.</Paragraph></ListItem>
+<ListItem><Paragraph>A condition has Signal, Comparison, Value, UpperValue, Tolerance, and DataValidity. Numeric values are physical values. Enums allow only Equal/NotEqual; both name and raw code must match the DBC.</Paragraph></ListItem>
+<ListItem><Paragraph>For Inside/Outside, Value is the lower bound and UpperValue is the upper bound; other comparisons do not use UpperValue. Validity is &#123; "Mode": "Automatic" &#125; or &#123; "Mode": "Manual", "ManualMilliseconds": 100 &#125;.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Rules and mode-specific requirements</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Common fields: Id, Name, Enabled, Trigger, TriggerMode, InitialCondition, HoldMilliseconds, Preconditions, Target, AssertionMode. TriggerMode currently allows only ConditionEntry. Defaults: RequireExitThenEntry and debounce Number = 0.</Paragraph></ListItem>
+<ListItem><Paragraph>ImmediateState: no response or continuous duration. TimedResponse: requires ResponseMilliseconds, ResponseSatisfaction, RetriggerPolicy. ContinuousHold: requires positive ContinuousMilliseconds. ContinuousConstraint: no response or fixed duration.</Paragraph></ListItem>
+<ListItem><Paragraph>Satisfaction codes: ReceiveExpectedValue/EnterExpectedValue. Retrigger codes: Independent/IgnoreOverlap/Restart. Prefer Independent; the other two cannot be combined with nonzero debounce.</Paragraph></ListItem>
+<ListItem><Paragraph>Parameters defaults empty; Enabled defaults true; EvidenceBeforeMilliseconds/EvidenceAfterMilliseconds default 0 ms and extend evidence context only, not the assertion interval.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>4. Complete reference</Bold></Paragraph>
+<Paragraph>The Copy AI authoring guide button includes all comparison codes, parameter types, applicable-field rules, a complete validated JSON example, DBC, and ASC. Do not invent missing fields from this summary.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.checklist.Title">Validation checklist and independent boundary data</system:String>
+    <system:String x:Key="Test.Help.checklist.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Before saving</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>Verify the original DBC hash and exact message ID, format, protocol, names, units, and enums. Do not select independent-signal containers or undecodable signals.</Paragraph></ListItem>
+<ListItem><Paragraph>Use physical values, not raw bits. Expected values, tolerance, and bounds use the signal unit. All durations use ms: do not enter 0.02 ms for 0.02 s.</Paragraph></ListItem>
+<ListItem><Paragraph>Parameter names are unique and case-sensitive. Reference types and units must match; defaults and overrides must each be valid. Enum parameters bind to the same signal.</Paragraph></ListItem>
+<ListItem><Paragraph>Numbers must be finite, durations exactly representable, validity nonnegative, continuous duration positive, and lower bound no greater than upper. Omit inapplicable mode fields or set them to null.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Independently verify each rule</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Cover pass, valid mismatch, missing/expired evidence, and absent trigger. Check instance count, verdict, reason, and original line references separately.</Paragraph></ListItem>
+<ListItem><Paragraph>Construct separate frames for exact deadline/hold endpoint, just beyond it, exact validity/just expired, both interval endpoints, and exact tolerance/just outside.</Paragraph></ListItem>
+<ListItem><Paragraph>Preserve source order for equal timestamps. With debounce, cover short pulses, exact confirmation, B violating before confirmation, and two independent triggers. For constraints, cover A exiting and B changing in one frame.</Paragraph></ListItem>
+<ListItem><Paragraph>Write expected outcomes before execution; never change them merely to agree with software. Use small independent samples before full customer logs.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Traceability</Bold></Paragraph>
+<Paragraph>Keep run ID, user version, source-file hash, execution-snapshot hash, DBC/log identities, and overrides. Raw source bytes and a reserialized snapshot can have different hashes; neither substitutes for the other. Review violations, indeterminate cases, untriggered rules, and run termination separately.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.basics.Title">Workflow and rule structure</system:String>
+    <system:String x:Key="Test.Help.basics.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Start here</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>Create or open a case, load the actual DBC, and select an ASC/CSV log. CSV also requires a matching template. You can drop one DBC and one log into the testing window.</Paragraph></ListItem>
+<ListItem><Paragraph>Add rules. Group 2 defines triggers and conditions; group 3 selects target assertion modes. Group 4 explains shared parameters.</Paragraph></ListItem>
+<ListItem><Paragraph>Validate and save first. Confirm the output directory and any run overrides. Review the overall verdict, then rules, trigger instances, and original evidence lines.</Paragraph></ListItem>
+<ListItem><Paragraph>For AI authoring, use group 6 and the copyable guide below. Current execution is offline and needs no CAN device; the Protocol Testing name leaves room for later capabilities.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Basic fields</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Case name:</Bold> identifies the whole set, such as charge-permission checks.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>User version:</Bold> your revision, such as 1.0. A new version keeps identity; an independent copy gets a new identity.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Rule name:</Bold> describe the purpose, such as closing a charge MOS within 100 ms of permission.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Enabled and description:</Bold> disabled rules do not run. Description records protocol clauses or context, not an expression.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Three roles in a rule</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph><Bold>Trigger A:</Bold> decides when a check starts. Its original trigger time is t0.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Optional AND preconditions:</Bold> all must hold to make this check applicable.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Target B and assertion mode:</Bold> define what to check at t0, within a deadline, or throughout an interval.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>4. Preconditions and saving</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Preconditions are evaluated and frozen at original t0. Later changes cannot revise applicability.</Paragraph></ListItem>
+<ListItem><Paragraph>A valid false precondition means <Bold>Not Applicable</Bold>. Missing, invalid or stale evidence may mean <Bold>Indeterminate</Bold>, not Pass.</Paragraph></ListItem>
+<ListItem><Paragraph>Validate after editing. Incomplete drafts may be saved but cannot run. Saving never starts a test or opens a CAN device.</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.conditions.Title">Signals, comparisons and validity</system:String>
+    <system:String x:Key="Test.Help.conditions.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph>These fields apply independently to the trigger, each precondition and the target.</Paragraph>
+<Paragraph FontSize="16"><Bold>1. Signal and value</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Signal:</Bold> select the DBC message and signal. Identity includes ID, standard/extended format and protocol, not just a name.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Number:</Bold> enter the physical value. With factor=2 and offset=3, raw 5 means physical 13: enter <Bold>13</Bold>.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Enum:</Bold> select its DBC name; comparison uses the raw code, not a scaled physical value.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Comparison and tolerance</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Equality / inequality:</Bold> tolerance is nonnegative. Equality means |actual-expected| is at most tolerance; inequality means greater than tolerance.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Zero tolerance:</Bold> exact comparison. Greater/less comparisons add no tolerance. Enums only support equality/inequality.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Inside/outside range:</Bold> numeric comparisons use the closed interval [minimum, maximum]. Inside includes both endpoints; outside means strictly below the minimum or strictly above the maximum. No tolerance is added. For [10, 20], 10 and 20 are inside; 9.9 and 20.1 are outside. Each bound accepts a fixed value or a numeric parameter with the same unit. The minimum cannot exceed the maximum; equal bounds match that single value inside.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Validity: how long an old sample may be used</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Automatic:</Bold> one valid DBC message cycle, otherwise <Bold>100 ms</Bold>.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Manual:</Bold> a nonnegative duration in ms. Zero prevents retaining historical values: a sample is usable at its own timestamp (age zero), and expires as soon as the evaluation time advances beyond it. Equal timestamps still follow original record order; later frames cannot supply earlier evidence. Zero never means infinite validity. Automatic DBC-cycle validity and its 100 ms fallback are unchanged.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Example:</Bold> a sample at 1.000 s with 100 ms validity is usable at 1.100 s, but not after it.</Paragraph></ListItem>
+<ListItem><Paragraph>This is not the response deadline. Trigger, preconditions and target have independent sample ages.</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>Important:</Bold> missing, undecodable, invalid or stale evidence is not automatically true or false. No interpolation or future frames may be used.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.trigger.Title">Trigger, initial state and debounce</system:String>
+    <system:String x:Key="Test.Help.trigger.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. The trigger decides when to start</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Condition entry normally means a valid false A followed by true A. Its original first-true time is <Bold>t0</Bold>.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>A trigger is not a continuing constraint:</Bold> an A transition from 0 to 1 starts a check. Without configured debounce, entry triggers immediately; no additional A hold is implied. After an Immediate State, Timed Response or Continuous Hold check starts, a later A exit does not cancel or end its target check. B follows the selected assertion mode. Only an explicitly selected Continuous Constraint uses the interval while A remains true to constrain B.</Paragraph></ListItem>
+<ListItem><Paragraph>Remaining true does not retrigger every frame. A definite exit rearms the condition; unknown/stale data is not an exit.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Already true on the first sample?</Bold> See the dedicated Initial True topic for both options, a 10/15/16-second example and selection advice.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Debounce time filters short A pulses</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Debounce Time (HoldMilliseconds), in ms:</Bold> zero disables debounce; 20 means A must remain true for 20 ms before confirmation.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Example:</Bold> A first holds at 1.000 s and confirms at 1.020 s. Original t0 remains 1.000 s, not the confirmation time.</Paragraph></ListItem>
+<ListItem><Paragraph>An earlier exit is a filtered short pulse, not a target violation. Response windows and preconditions still use original t0; valid responses during confirmation must not be lost.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Trigger debounce is not target Continuous Hold</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Debounce on A:</Bold> decides whether to establish a check.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Continuous Hold on B:</Bold> checks the target throughout an interval. A real mismatch immediately fails this instance, rather than restarting debounce.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Debounce can be combined with Hold/Constraint:</Bold> B is checked from the original t0. Violations and evidence gaps during debounce are retained, but results are committed only after A is confirmed. If A exits early, only a short-pulse audit is produced, without a target assertion. After confirmation, Continuous Hold does not require A to remain true; Continuous Constraint still ends when A exits.</Paragraph></ListItem>
+<ListItem><Paragraph>Nonzero debounce with Ignore Overlap or Restart remains unavailable. Ordinary repeated entries use the default Independent policy.</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.initial.Title">Initial true: choosing an option</system:String>
+    <system:String x:Key="Test.Help.initial.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Why this setting exists</Bold></Paragraph>
+<Paragraph>Sometimes <Bold>recording starts mid-condition</Bold>. A already true on the first sample does not prove it just became true. This field decides whether that first observed true state can start a check.</Paragraph>
+<Paragraph><Bold>Initial means:</Bold> the first valid sample of trigger A observed during replay, not necessarily the file's first timestamp or zero seconds.</Paragraph>
+<Paragraph FontSize="16"><Bold>2. The two choices</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Require exit then entry (default):</Bold> do not trigger for an initially true A. First observe valid false A, then true A.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Trigger if already true:</Bold> use the first valid true sample as original t0. Configured debounce and preconditions still apply; this does not bypass either.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Same log, different trigger times</Bold></Paragraph>
+<Paragraph>Rule: after charge request equals 1, check the contactor. <Bold>Only key state changes are shown:</Bold> A continues reporting within validity between rows, with zero trigger debounce. This compares trigger times, not automatic target passes.</Paragraph>
+<Table CellSpacing="0" BorderBrush="#D5DDE5" BorderThickness="1">
+<TableRowGroup>
+<TableRow Background="#EEF2F6"><TableCell><Paragraph><Bold>Time / A</Bold></Paragraph></TableCell><TableCell><Paragraph><Bold>Require exit then entry</Bold></Paragraph></TableCell><TableCell><Paragraph><Bold>Trigger if already true</Bold></Paragraph></TableCell></TableRow>
+<TableRow><TableCell><Paragraph>10 s / 1 (first)</Paragraph></TableCell><TableCell><Paragraph>No trigger</Paragraph></TableCell><TableCell><Paragraph>t0 = 10 s</Paragraph></TableCell></TableRow>
+<TableRow><TableCell><Paragraph>15 s / 0</Paragraph></TableCell><TableCell><Paragraph>Exit; wait for entry</Paragraph></TableCell><TableCell><Paragraph>Exit; rearm</Paragraph></TableCell></TableRow>
+<TableRow><TableCell><Paragraph>16 s / 1</Paragraph></TableCell><TableCell><Paragraph>t0 = 16 s</Paragraph></TableCell><TableCell><Paragraph>New t0 = 16 s</Paragraph></TableCell></TableRow>
+</TableRowGroup></Table>
+<Paragraph FontSize="16"><Bold>4. Which should you select?</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Check a response to a newly changing request:</Bold> usually require exit then entry, so a long-running condition is not mistaken for a new event.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Also check conditions already active when recording begins:</Bold> trigger if already true. Target data, validity and the assertion mode still determine the result.</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>It does not:</Bold> set the time-axis origin, set B's expected initial value, automatically pass, or retrigger every true frame. Later triggers still require a definite exit and reentry, with the selected retrigger policy.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.assertions.Title">Choosing an assertion mode</system:String>
+    <system:String x:Key="Test.Help.assertions.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph>Choose by timing semantics: existing state at the trigger uses 3.2; a new response after triggering uses 3.3; matching for a fixed duration uses 3.4; matching only while A holds uses 3.5. Each chapter specifies fields, outcomes, and boundaries.</Paragraph>
+<Paragraph FontSize="16"><Bold>1. Immediate State: already correct at t0</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Use the latest valid B at t0, including earlier observed samples or B in the same frame as A.</Paragraph></ListItem>
+<ListItem><Paragraph>A later separate frame with the same timestamp cannot retroactively fill the result.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Timed Response: wait for a new response</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Maximum response time:</Bold> ms, including zero. The window includes t0 and the deadline; consume all original records at that timestamp before declaring timeout.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Receive Expected Value:</Bold> a matching real sample in the window passes, even if B matched before. An old cache alone is not a new response.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Enter Expected Value:</Bold> a definite nonmatching baseline must precede a matching sample. A still-valid pretrigger false sample may be that baseline; stale/unknown or repeated matching data cannot invent a transition.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Continuous Hold: correct for a fixed interval</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Hold duration:</Bold> positive ms. B must match from t0 through the inclusive endpoint.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Any real mismatch:</Bold> immediately fails and ends this instance, without restarting. Lost validity makes continuity unprovable.</Paragraph></ListItem>
+<ListItem><Paragraph>For 20 ms, a mismatch exactly at 20 ms also fails. Passing/failing ends only this instance; later new triggers may check again.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>4. Continuous Constraint: while A remains true</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>No fixed hold duration. B must remain correct while A is true; a definite A exit ends the check.</Paragraph></ListItem>
+<ListItem><Paragraph>If A exits and B fails in the same frame, exit wins. A B failure in an earlier original frame remains a violation.</Paragraph></ListItem>
+<ListItem><Paragraph>Normal log end proves only the observed finite interval, not that B remains true forever.</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.retrigger.Title">Retriggering while waiting</system:String>
+    <system:String x:Key="Test.Help.retrigger.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. When this setting matters</Bold></Paragraph>
+<Paragraph>For <Bold>Timed Response</Bold>, A exits and reenters while an older check still awaits B. The policy handles this new trigger, not every frame that remains true.</Paragraph>
+<Paragraph FontSize="16"><Bold>2. The three policies</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Independent:</Bold> separate window, identity and result per trigger. A later response can satisfy multiple pending instances.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Ignore Overlap:</Bold> retain the old window/deadline; audit the ignored trigger without extending the wait.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Restart:</Bold> mark the old pending instance Replaced, then start at new t0. Final passes or timeouts are never overwritten.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Example with a 100 ms deadline</Bold></Paragraph>
+<Paragraph>Triggers at 1.000 s and 1.050 s:</Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Independent: deadlines at 1.100 s and 1.150 s.</Paragraph></ListItem>
+<ListItem><Paragraph>Ignore Overlap: keep 1.100 s.</Paragraph></ListItem>
+<ListItem><Paragraph>Restart: replace the old wait; new deadline is 1.150 s.</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>Requirements:</Bold> evaluate each new trigger's own preconditions first. Inapplicable/unknown triggers do not replace the old wait. Ignore/Restart currently require zero trigger debounce.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.parameters.Title">Parameters, units and run overrides</system:String>
+    <system:String x:Key="Test.Help.parameters.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. When to use named parameters</Bold></Paragraph>
+<Paragraph>Reuse expected values, tolerances or durations across rules. Names must be unique. They are not formulas, and defaults cannot reference another parameter. Each rule value is a literal or a compatible reference.</Paragraph>
+<Paragraph FontSize="16"><Bold>2. Types, units and bounds</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Number:</Bold> a physical value with the DBC signal's unit, such as V or A. Optional min/max bounds include their endpoints and must be ordered.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Duration:</Bold> always ms, for debounce, response or hold. The destination still checks whether zero is allowed and whether the value is exactly representable; tiny values cannot silently round to zero.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>DBC Enum:</Bold> bind a specific signal and select its name/raw code. Do not enter separate units or numeric bounds, or borrow another signal's similarly named enum.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Defaults versus run overrides</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Defaults:</Bold> saved in the case and independently valid.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Override:</Bold> check a parameter in Run Configuration to change it for this run only. Defaults and the case hash do not change. An unchecked parameter uses its default; a valid override cannot hide an invalid default.</Paragraph></ListItem>
+<ListItem><Paragraph>Example: response defaults to 100 ms; overriding to 200 ms changes this run only. Next time, unchecked still means 100 ms.</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>Confirm/cancel:</Bold> freeze values and output path before background validation; editing is disabled while waiting. Errors focus the relevant field. Cancel starts no test.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.settings.Title">Case settings and evidence windows</system:String>
+    <system:String x:Key="Test.Help.settings.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Case settings and DBC binding</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Case Settings:</Bold> edits the definition, not temporary run overrides. Cancel discards changes; saving the case writes the formal file.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>DBC relative path:</Bold> relative to the case directory. Filename, hash and signal references still need verification. Changed content requires confirmation, not silent rebinding by name.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Evidence before/after windows</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Nonnegative ms:</Bold> review context beyond the core interval. Before=200 and after=100 extend review by 200 ms before and 100 ms after.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>No verdict change:</Bold> these are not response deadlines, debounce or validity. They cannot delay timeout or admit future values.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. What is the core interval?</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Immediate: t0. Timed Response: trigger to response/deadline.</Paragraph></ListItem>
+<ListItem><Paragraph>Continuous Hold: trigger to end, first violation or lost evidence.</Paragraph></ListItem>
+<ListItem><Paragraph>Constraint: trigger to A exit, violation or observation end.</Paragraph></ListItem>
+</List>
+<Paragraph><Bold>Current scope:</Bold> frozen evidence summaries and original line locations are available. Complete reports and expanded evidence are later capabilities; screenshots cannot replace raw evidence.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.input.Title">Case directory, import and execution</system:String>
+    <system:String x:Key="Test.Help.input.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Save and open cases</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Default directory:</Bold> ProtocolTests\Cases beside this executable. First save, new versions and revision copies start here; existing files keep their path. Permission errors are reported, never silently redirected.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Open Case:</Bold> lists .cantest.json files recursively. Search names, versions or paths; refresh the list or use Other Location. Unreadable files remain marked.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Import DBC and logs</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>Drop one DBC and/or one ASC (or CSV), in any order. Duplicate kinds and unsupported types are rejected.</Paragraph></ListItem>
+<ListItem><Paragraph>Confirm changed DBC bindings. CSV also requires a correct column/encoding/time template before running; ASC does not use a CSV template.</Paragraph></ListItem>
+<ListItem><Paragraph>Validate, save and choose run configuration. <Bold>Opening/dropping never automatically runs a test.</Bold> Inputs cannot change during a run or result loading.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Run output and current scope</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Each run gets an independent output subdirectory. Freeze case, parameters and input identity, verify, then replay; do not overwrite prior results.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Offline execution only:</Bold> no devices are opened and no CAN is transmitted. The neutral name allows future online support, not already implemented online execution.</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.results.Title">Results, sources and stopping</system:String>
+    <system:String x:Key="Test.Help.results.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Result states</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph><Bold>Pass:</Bold> this assertion was satisfied. <Bold>Violation:</Bold> sufficient evidence contradicted the requirement.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Indeterminate:</Bold> missing, invalid, stale, incomplete or interrupted evidence; not directly a BMS violation.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Not Applicable:</Bold> valid precondition false. <Bold>Not Triggered:</Bold> no effective trigger.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Canceled:</Bold> unfinished at user stop. <Bold>Replaced:</Bold> old pending instance closed by Restart.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Reviewing evidence</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>Read the rule summary, then filter instances by rule, kind and state and page through their individual evidence.</Paragraph></ListItem>
+<ListItem><Paragraph>Numbers show physical values; enums show names/raw codes. Original file/line references locate real frames.</Paragraph></ListItem>
+<ListItem><Paragraph>Distinguish original t0, confirmation, deadline, observation, sample time and age. Equal timestamps retain original order; no merging or channel/direction filtering.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Stopping does not rewrite final results</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Run end reason differs from verdict: completion is not necessarily Pass; cancellation cannot erase violations, and no effective assertion is not Pass.</Paragraph></ListItem>
+<ListItem><Paragraph>Stop preserves finalized instances and cancels pending ones. After saving, canceling result loading only stops reading. Saved outcomes remain unchanged and can be reopened.</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.examples.Title">Examples and timelines</system:String>
+    <system:String x:Key="Test.Help.examples.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>Example 1: close charge MOS within 100 ms</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph><Bold>A:</Bold> permission equals allowed; require exit then entry, zero debounce.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>B:</Bold> MOS equals closed. Choose Timed Response, 100 ms, Receive Expected Value, Independent retrigger and automatic validity.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Timeline:</Bold> t0=1.000 s; a matching sample at 1.100 s passes. A later sample cannot undo timeout. Old pretrigger cache is not a new response.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>Example 2: at least 13 V throughout 20 ms</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph><Bold>A:</Bold> test entry, zero trigger debounce. <Bold>B:</Bold> voltage at least 13 V; Continuous Hold, 20 ms.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Jitter:</Bold> t0=1.000 s; 12.9 V at 1.010 s immediately fails without restart. A bad sample exactly at 1.020 s also fails.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Pass:</Bold> enough valid matching evidence throughout, and all records at 1.020 s checked. This instance ends; a later new trigger may check again.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>Example 3: physical scaling</Bold></Paragraph>
+<Paragraph>DBC factor=2, offset=3 and raw byte 05 mean physical <Bold>13</Bold>. Enter numeric 13, not 5. Enums use DBC names/raw codes, not physical scaling.</Paragraph>
+</FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Help.limits.Title">Current limits and common mistakes</system:String>
+    <system:String x:Key="Test.Help.limits.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+<Paragraph FontSize="16"><Bold>1. Capacity guards</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>512 enabled rules, 4096 condition references, 1024 distinct signals and 1024 pending instances.</Paragraph></ListItem>
+<ListItem><Paragraph>Exceeding capacity ends explicitly; never silently omit rules or claim Pass.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>2. Not currently enabled</Bold></Paragraph>
+<List MarkerStyle="Disc">
+<ListItem><Paragraph>Extra trigger modes and zero Continuous Hold duration.</Paragraph></ListItem>
+<ListItem><Paragraph>Nonzero trigger debounce with Ignore Overlap/Restart. Independent checks and Hold/Constraint can use debounce.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>A saved draft is not necessarily executable.</Bold> All enabled rules must validate before running.</Paragraph></ListItem>
+</List>
+<Paragraph FontSize="16"><Bold>3. Common review mistakes</Bold></Paragraph>
+<List MarkerStyle="Decimal">
+<ListItem><Paragraph>Validity is not a response deadline. Trigger debounce is not target Continuous Hold.</Paragraph></ListItem>
+<ListItem><Paragraph>Not Applicable, Not Triggered, Indeterminate and Canceled are not passes.</Paragraph></ListItem>
+<ListItem><Paragraph>Do not use future frames, interpolated points or current chart values as proof. A few matching points cannot prove an uncovered continuous interval.</Paragraph></ListItem>
+<ListItem><Paragraph>Equal-timestamp ordering matters. Do not deduplicate, filter channels or reorder to improve results. Review file, line, t0, observation and sample age.</Paragraph></ListItem>
+</List></FlowDocument>]]></system:String>
+    <system:String x:Key="Test.Drop.Invalid">Drop one DBC and/or one ASC or CSV. Other types and multiple files of the same kind are not supported.</system:String>
+    <system:String x:Key="Test.Drop.Imported">Files imported; no test was started.</system:String>
+    <system:String x:Key="Test.Library.Title">Open Case</system:String>
+    <system:String x:Key="Test.Library.Directory">Case directory</system:String>
+    <system:String x:Key="Test.Library.Search">Search cases</system:String>
+    <system:String x:Key="Test.Library.Refresh">Refresh</system:String>
+    <system:String x:Key="Test.Library.Other">Other location...</system:String>
+    <system:String x:Key="Test.Library.Modified">Modified</system:String>
+    <system:String x:Key="Test.Library.File">File</system:String>
+    <system:String x:Key="Test.Library.Status">Status</system:String>
+    <system:String x:Key="Test.Library.Readable">Readable</system:String>
+    <system:String x:Key="Test.Library.Unreadable">Unreadable</system:String>
+    <system:String x:Key="Test.Library.Loading">Reading case directory...</system:String>
+    <system:String x:Key="Test.Library.Count">Showing {0} / {1} cases; {2} unreadable</system:String>
+    <system:String x:Key="Test.New">New Case</system:String>
+    <system:String x:Key="Test.Open">Open Case</system:String>
+    <system:String x:Key="Test.Save">Save Case</system:String>
+    <system:String x:Key="Test.CopyCase">Copy as Independent Case</system:String>
+    <system:String x:Key="Test.Validate">Validate</system:String>
+    <system:String x:Key="Test.Run">Run</system:String>
+    <system:String x:Key="Test.Stop">Stop</system:String>
+    <system:String x:Key="Test.OpenResults">Open Run Results</system:String>
+    <system:String x:Key="Test.CaseName">Case Name</system:String>
+    <system:String x:Key="Test.Version">User Version</system:String>
+    <system:String x:Key="Test.SelectDbc">Select DBC</system:String>
+    <system:String x:Key="Test.SelectLog">Select Log</system:String>
+    <system:String x:Key="Test.SelectTemplate">Select CSV Template</system:String>
+    <system:String x:Key="Test.NotSelected">Not Selected</system:String>
+    <system:String x:Key="Test.Unresolved">Unresolved Reference</system:String>
+    <system:String x:Key="Test.Rules">Rules</system:String>
+    <system:String x:Key="Test.Parameters">Parameters</system:String>
+    <system:String x:Key="Test.Results">Run Results</system:String>
+    <system:String x:Key="Test.AddRule">Add Rule</system:String>
+    <system:String x:Key="Test.CopyRule">Copy Rule</system:String>
+    <system:String x:Key="Test.Delete">Delete</system:String>
+    <system:String x:Key="Test.MoveUp">Move Up</system:String>
+    <system:String x:Key="Test.MoveDown">Move Down</system:String>
+    <system:String x:Key="Test.Enabled">Enabled</system:String>
+    <system:String x:Key="Test.RuleName">Rule Name</system:String>
+    <system:String x:Key="Test.Description">Description</system:String>
+    <system:String x:Key="Test.Trigger">Main Trigger</system:String>
+    <system:String x:Key="Test.Target">Target Signal</system:String>
+    <system:String x:Key="Test.Preconditions">Preconditions (AND)</system:String>
+    <system:String x:Key="Test.AddPrecondition">Add Precondition</system:String>
+    <system:String x:Key="Test.RemovePrecondition">Remove Precondition</system:String>
+    <system:String x:Key="Test.Signal">DBC Signal</system:String>
+    <system:String x:Key="Test.Comparison">Comparison</system:String>
+    <system:String x:Key="Test.Value">Expected Value</system:String>
+    <system:String x:Key="Test.Tolerance">Tolerance</system:String>
+    <system:String x:Key="Test.Validity">Data Validity</system:String>
+    <system:String x:Key="Test.ValidityMilliseconds">Validity (ms)</system:String>
+    <system:String x:Key="Test.ValidityResolved">{0} ms, source: {1}</system:String>
+    <system:String x:Key="Test.InitialCondition">Initially True</system:String>
+    <system:String x:Key="Test.TriggerHold">Debounce Time (ms)</system:String>
+    <system:String x:Key="Test.AssertionMode">Assertion Mode</system:String>
+    <system:String x:Key="Test.ResponseLimit">Response Limit (ms)</system:String>
+    <system:String x:Key="Test.ResponseSatisfaction">Response Satisfied By</system:String>
+    <system:String x:Key="Test.RetriggerPolicy">Retrigger Policy</system:String>
+    <system:String x:Key="Test.ContinuousDuration">Continuous Check (ms)</system:String>
+    <system:String x:Key="Test.Timing">Timing</system:String>
+    <system:String x:Key="Test.AddParameter">Add Parameter</system:String>
+    <system:String x:Key="Test.ParameterName">Parameter Name</system:String>
+    <system:String x:Key="Test.ParameterType">Parameter Type</system:String>
+    <system:String x:Key="Test.DefaultValue">Default Value</system:String>
+    <system:String x:Key="Test.EnumSignal">Enum Signal Binding</system:String>
+    <system:String x:Key="Test.Unit">Unit</system:String>
+    <system:String x:Key="Test.Minimum">Minimum (Optional)</system:String>
+    <system:String x:Key="Test.Maximum">Maximum (Optional)</system:String>
+    <system:String x:Key="Test.Operand.Fixed">Literal</system:String>
+    <system:String x:Key="Test.Operand.Parameter">Parameter</system:String>
+    <system:String x:Key="Test.ParameterType.Number">Number</system:String>
+    <system:String x:Key="Test.ParameterType.DbcEnum">DBC Enum</system:String>
+    <system:String x:Key="Test.ParameterType.Duration">Duration</system:String>
+    <system:String x:Key="Test.Compare.Equal">Equal</system:String>
+    <system:String x:Key="Test.Compare.NotEqual">Not Equal</system:String>
+    <system:String x:Key="Test.Compare.Greater">Greater Than</system:String>
+    <system:String x:Key="Test.Compare.GreaterOrEqual">Greater or Equal</system:String>
+    <system:String x:Key="Test.Compare.Less">Less Than</system:String>
+    <system:String x:Key="Test.Compare.LessOrEqual">Less or Equal</system:String>
+    <system:String x:Key="Test.Compare.Inside">Inside Range (Inclusive)</system:String>
+    <system:String x:Key="Test.Compare.Outside">Outside Range (Exclusive)</system:String>
+    <system:String x:Key="Test.LowerValue">Range Minimum</system:String>
+    <system:String x:Key="Test.UpperValue">Range Maximum</system:String>
+    <system:String x:Key="Test.Validity.Automatic">Automatic</system:String>
+    <system:String x:Key="Test.Validity.Manual">Manual</system:String>
+    <system:String x:Key="Test.ValiditySource.DbcMessageCycle">DBC Message Cycle</system:String>
+    <system:String x:Key="Test.ValiditySource.DbcAttributeDefault">DBC Default Cycle</system:String>
+    <system:String x:Key="Test.ValiditySource.Fallback100Milliseconds">No Cycle Set, Default 100 ms</system:String>
+    <system:String x:Key="Test.ValiditySource.ManualOverride">Manual Override</system:String>
+    <system:String x:Key="Test.Initial.RequireExitThenEntry">Exit Then Enter</system:String>
+    <system:String x:Key="Test.Initial.TriggerIfAlreadyTrue">Trigger If Initially True</system:String>
+    <system:String x:Key="Test.Assertion.ImmediateState">Immediate State</system:String>
+    <system:String x:Key="Test.Assertion.TimedResponse">Timed Response</system:String>
+    <system:String x:Key="Test.Assertion.ContinuousConstraint">Continuous Constraint</system:String>
+    <system:String x:Key="Test.Assertion.ContinuousHold">Fixed Continuous Hold</system:String>
+    <system:String x:Key="Test.Response.ReceiveExpectedValue">Receive Expected Value</system:String>
+    <system:String x:Key="Test.Response.EnterExpectedValue">Enter Expected Value</system:String>
+    <system:String x:Key="Test.Retrigger.Independent">Independent Instances</system:String>
+    <system:String x:Key="Test.Retrigger.IgnoreOverlap">Ignore Overlap</system:String>
+    <system:String x:Key="Test.Retrigger.Restart">Replace and Restart</system:String>
+    <system:String x:Key="Test.NewRuleName">Rule {0}</system:String>
+    <system:String x:Key="Test.RunConfiguration">Offline Run Configuration</system:String>
+    <system:String x:Key="Test.OutputFolder">Result Folder</system:String>
+    <system:String x:Key="Test.RunOverrides">Parameters for This Run</system:String>
+    <system:String x:Key="Test.InvalidNumber">Enter a finite number, not a formula.</system:String>
+    <system:String x:Key="Test.ParameterDuplicate">Parameter names must be unique.</system:String>
+    <system:String x:Key="Test.OutputRequired">Select a valid result folder.</system:String>
+    <system:String x:Key="Test.CaseFilter">Protocol Test Cases|*.cantest.json</system:String>
+    <system:String x:Key="Test.DbcFilter">DBC Files|*.dbc</system:String>
+    <system:String x:Key="Test.LogFilter">CAN Logs|*.asc;*.csv</system:String>
+    <system:String x:Key="Test.TemplateFilter">CSV Templates|*.cantemplate</system:String>
+    <system:String x:Key="Test.ConfirmDbc">The DBC differs from the saved binding. Rebind? Invalid signal references must still be corrected individually.</system:String>
+    <system:String x:Key="Test.SaveBeforeRun">Save the current case before running?</system:String>
+    <system:String x:Key="Test.UnsavedPrompt">This case has unsaved changes. Save them? No discards the changes.</system:String>
+    <system:String x:Key="Test.StopBeforeClose">A test is running. Stop it and wait for result finalization before closing?</system:String>
+    <system:String x:Key="Test.OperationPending">A file operation is still pending. Close after it completes.</system:String>
+    <system:String x:Key="Test.CommandFailed">Operation did not complete: {0}</system:String>
+    <system:String x:Key="Test.ValidationCount">Definition validation: {0} issues</system:String>
+    <system:String x:Key="Test.Validation">Validation</system:String>
+    <system:String x:Key="Test.NotValidated">Not Validated</system:String>
+    <system:String x:Key="Test.IssueCount">{0} Issues</system:String>
+    <system:String x:Key="Test.DefinitionValid">Valid Definition</system:String>
+    <system:String x:Key="Test.HoldSummary">Hold {0} ms</system:String>
+    <system:String x:Key="Test.ResponseSummary">Response {0} ms</system:String>
+    <system:String x:Key="Test.ContinuousSummary">Continuous {0} ms</system:String>
+    <system:String x:Key="Test.ConfigurationProblem">Configuration needs correction</system:String>
+    <system:String x:Key="Test.Unsaved">Unsaved</system:String>
+    <system:String x:Key="Test.Saved">Saved</system:String>
+    <system:String x:Key="Test.FileState">{0} | {1}</system:String>
+    <system:String x:Key="Test.Progress">{0} | Processed {1} | Instances {2} | Audits {3}</system:String>
+    <system:String x:Key="Test.Stage.PreparingInput">Preparing Input</system:String>
+    <system:String x:Key="Test.Stage.VerifyingInput">Verifying Input</system:String>
+    <system:String x:Key="Test.Stage.Replaying">Replaying</system:String>
+    <system:String x:Key="Test.Stage.Finalizing">Finalizing Results</system:String>
+    <system:String x:Key="Test.Stage.Finished">Finished</system:String>
+    <system:String x:Key="Test.End.Completed">Completed</system:String>
+    <system:String x:Key="Test.End.Canceled">User Stopped</system:String>
+    <system:String x:Key="Test.End.InputRejected">Input Rejected</system:String>
+    <system:String x:Key="Test.End.InputChanged">Input Changed</system:String>
+    <system:String x:Key="Test.End.OutputFailed">Result Write Failed</system:String>
+    <system:String x:Key="Test.End.ResourceLimit">Resource Limit</system:String>
+    <system:String x:Key="Test.RunVerdict.Pass">Pass</system:String>
+    <system:String x:Key="Test.RunVerdict.Fail">Fail</system:String>
+    <system:String x:Key="Test.RunVerdict.Indeterminate">Indeterminate</system:String>
+    <system:String x:Key="Test.RunVerdict.Partial">Partial Coverage</system:String>
+    <system:String x:Key="Test.RunVerdict.NoEffectiveVerdict">No Effective Verdict</system:String>
+    <system:String x:Key="Test.RuleVerdict.Pass">Pass</system:String>
+    <system:String x:Key="Test.RuleVerdict.Fail">Fail</system:String>
+    <system:String x:Key="Test.RuleVerdict.Indeterminate">Indeterminate</system:String>
+    <system:String x:Key="Test.RuleVerdict.Partial">Partial Coverage</system:String>
+    <system:String x:Key="Test.RuleVerdict.NotTriggered">Not Triggered</system:String>
+    <system:String x:Key="Test.RuleVerdict.NotApplicable">Not Applicable</system:String>
+    <system:String x:Key="Test.RuleVerdict.Canceled">Canceled</system:String>
+    <system:String x:Key="Test.RuleVerdict.NoEffectiveVerdict">No Effective Verdict</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Pass">Pass</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Violation">Violation</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Indeterminate">Indeterminate</system:String>
+    <system:String x:Key="Test.InstanceVerdict.NotApplicable">Not Applicable</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Canceled">Canceled</system:String>
+    <system:String x:Key="Test.InstanceVerdict.Replaced">Replaced</system:String>
+    <system:String x:Key="Test.AuditKind.ShortPulse">Short Pulse</system:String>
+    <system:String x:Key="Test.AuditKind.HoldIndeterminate">Hold Indeterminate</system:String>
+    <system:String x:Key="Test.AuditKind.HoldCanceled">Hold Canceled</system:String>
+    <system:String x:Key="Test.AuditKind.OverlapIgnored">Overlap Ignored</system:String>
+    <system:String x:Key="Test.Verdict">Verdict</system:String>
+    <system:String x:Key="Test.Reason">Reason Code</system:String>
+    <system:String x:Key="Test.Count.Triggers">Triggers</system:String>
+    <system:String x:Key="Test.Count.Passed">Passed</system:String>
+    <system:String x:Key="Test.Count.Violations">Violations</system:String>
+    <system:String x:Key="Test.Count.Indeterminate">Indeterminate</system:String>
+    <system:String x:Key="Test.Count.NotApplicable">Not Applicable</system:String>
+    <system:String x:Key="Test.Count.Canceled">Canceled</system:String>
+    <system:String x:Key="Test.Count.Ignored">Ignored</system:String>
+    <system:String x:Key="Test.Count.Replaced">Replaced</system:String>
+    <system:String x:Key="Test.AllRules">All Rules</system:String>
+    <system:String x:Key="Test.AllStates">All States</system:String>
+    <system:String x:Key="Test.Running">Running; generating results.</system:String>
+    <system:String x:Key="Test.StartupCanceled">Stopped during preparation; no finalized result was produced.</system:String>
+    <system:String x:Key="Test.Instances">Assertion Instances</system:String>
+    <system:String x:Key="Test.TriggerAudits">Trigger Audits</system:String>
+    <system:String x:Key="Test.Previous">Previous Batch</system:String>
+    <system:String x:Key="Test.Next">Next Batch</system:String>
+    <system:String x:Key="Test.PageRange">Records {0}-{1} / {2}</system:String>
+    <system:String x:Key="Test.Instance">Instance</system:String>
+    <system:String x:Key="Test.TriggerSeconds">Trigger Time (s)</system:String>
+    <system:String x:Key="Test.ObservationSeconds">Observation Time (s)</system:String>
+    <system:String x:Key="Test.ViewSource">View Source Records</system:String>
+    <system:String x:Key="Test.MetadataSource">{0}: Sidecar Record</system:String>
+    <system:String x:Key="Test.ObservationLimitedPass">Observation-Limited Pass</system:String>
+    <system:String x:Key="Test.NoResults">No Run Results</system:String>
+    <system:String x:Key="Test.LoadingResults">Verifying and Loading Results</system:String>
+    <system:String x:Key="Test.CancelResultLoading">Cancel Loading</system:String>
+    <system:String x:Key="Test.ResultLoadingCanceled">Run saved; result loading canceled.</system:String>
+    <system:String x:Key="Test.ManualResultLoadingCanceled">Loading canceled; previous results unchanged.</system:String>
+    <system:String x:Key="Test.ResultsOpened">Results loaded.</system:String>
+    <system:String x:Key="Test.Unfinalized">Results are not finalized. Only verified records are available; this is not an overall pass.</system:String>
+    <system:String x:Key="Test.ResultSummary">Overall: {0} | End: {1} | Run ID: {2}</system:String>
+    <system:String x:Key="Test.OverallVerdict">Overall Verdict: {0}</system:String>
+    <system:String x:Key="Test.ResultDetails">End: {0} | Run ID: {1}</system:String>
+    <system:String x:Key="Test.Input.DbcRequired">No DBC loaded. Select or drop a DBC file.</system:String>
+    <system:String x:Key="Test.Input.LogRequired">No ASC/CSV log loaded. Select or drop a log file.</system:String>
+    <system:String x:Key="Test.Input.TemplateRequired">Select a CSV parsing template before running this CSV log.</system:String>
+    <system:String x:Key="Test.Input.DbcMismatch">The loaded DBC does not match the case binding. Run is blocked. Select the matching DBC or explicitly confirm rebinding.</system:String>
+    <system:String x:Key="Test.Input.UnloadedDbc">Not loaded (case reference: {0})</system:String>
+    <system:String x:Key="Test.Evidence.Instance">Trigger #{0} · Trigger time {1} s</system:String>
+    <system:String x:Key="Test.Evidence.Candidate">Candidate #{0} · Start time {1} s</system:String>
+    <system:String x:Key="Test.Evidence.Conclusion">Verdict and Expectation</system:String>
+    <system:String x:Key="Test.Evidence.Timing">Instance Timeline</system:String>
+    <system:String x:Key="Test.Evidence.Signal">DBC Signal</system:String>
+    <system:String x:Key="Test.Evidence.Source">Source File / Lines</system:String>
+    <system:String x:Key="Test.Evidence.OtherSources">Other Evidence Sources</system:String>
+    <system:String x:Key="Test.Evidence.Traceability">Run Traceability</system:String>
+    <system:String x:Key="Test.Evidence.RelatedInstance">Related Trigger</system:String>
+    <system:String x:Key="Test.Evidence.InvalidSample">Sample Validity Issue</system:String>
+    <system:String x:Key="Test.Evidence.DeviceTime">Device Time Domain / Sample</system:String>
+    <system:String x:Key="Test.Evidence.Transport">Channel / Direction</system:String>
+    <system:String x:Key="Test.Evidence.TimestampCounter">Device Counter</system:String>
+    <system:String x:Key="Test.Evidence.Metadata">Metadata File / Lines</system:String>
+    <system:String x:Key="Test.Evidence.PreconditionPage">Precondition Details {0}–{1} / {2}</system:String>
+    <system:String x:Key="Test.Evidence.SourceCase">Original Case File</system:String>
+    <system:String x:Key="Test.Evidence.SourceCaseHash">Original File SHA-256</system:String>
+    <system:String x:Key="Test.Explanation.RequirementTitle">Rule Requirement</system:String>
+    <system:String x:Key="Test.Explanation.ConclusionTitle">Decision Summary</system:String>
+    <system:String x:Key="Test.Explanation.CheckInterval">Check Interval</system:String>
+    <system:String x:Key="Test.Explanation.ClosedInterval">[{0} s, {1} s] (inclusive endpoint)</system:String>
+    <system:String x:Key="Test.Explanation.ViolationTime">Violation Time (s)</system:String>
+    <system:String x:Key="Test.Explanation.TimePosition">Time Position</system:String>
+    <system:String x:Key="Test.Explanation.Endpoint">Interval Endpoint</system:String>
+    <system:String x:Key="Test.Explanation.ElapsedLabel">Trigger to Decision (ms)</system:String>
+    <system:String x:Key="Test.Explanation.TargetCondition">Target Condition</system:String>
+    <system:String x:Key="Test.Explanation.Basis">Decision Basis</system:String>
+    <system:String x:Key="Test.Explanation.SampleAssessment">Sample Condition Check</system:String>
+    <system:String x:Key="Test.Explanation.SampleMatched">Satisfied</system:String>
+    <system:String x:Key="Test.Explanation.SampleMismatched">Not Satisfied</system:String>
+    <system:String x:Key="Test.Explanation.SampleUnknown">Indeterminate (no valid sample)</system:String>
+    <system:String x:Key="Test.Explanation.NormalExit">Exited (normal completion)</system:String>
+    <system:String x:Key="Test.Explanation.TimelineTitle">Key Observations</system:String>
+    <system:String x:Key="Test.Explanation.DetailTitle">Detailed Evidence</system:String>
+    <system:String x:Key="Test.Explanation.RequirementMissing">The saved rule definition is unavailable; its requirement cannot be reconstructed.</system:String>
+    <system:String x:Key="Test.Explanation.Requirement.ImmediateState">Trigger: {0}. Target requirement at the trigger instant: {1}.</system:String>
+    <system:String x:Key="Test.Explanation.Requirement.TimedResponse">Trigger: {0}. Response limit: {2} ms. Target: {1}. Satisfaction mode: {4}.</system:String>
+    <system:String x:Key="Test.Explanation.Requirement.ContinuousConstraint">Trigger: {0}. Constraint interval: while the trigger is satisfied. Target: {1}.</system:String>
+    <system:String x:Key="Test.Explanation.Requirement.ContinuousHold">Trigger: {0}. Hold duration: {3} ms (inclusive endpoint). Target: {1}.</system:String>
+    <system:String x:Key="Test.Explanation.Tolerance"> (tolerance {0})</system:String>
+    <system:String x:Key="Test.Explanation.Debounce">Debounce: {0} ms.</system:String>
+    <system:String x:Key="Test.Explanation.ConstraintMismatch">A valid nonmatching target sample occurred while the trigger condition remained satisfied.</system:String>
+    <system:String x:Key="Test.Explanation.ConstraintExit">Explicit trigger exit; normal constraint completion without an earlier violation.</system:String>
+    <system:String x:Key="Test.Explanation.ObservationCompleted">Observation-limited pass. Trigger exit was not observed; the complete operating condition was not covered.</system:String>
+    <system:String x:Key="Test.Explanation.HoldMismatch">A valid nonmatching sample occurred within the continuous-hold interval.</system:String>
+    <system:String x:Key="Test.Explanation.HoldCompleted">The hold interval and inclusive endpoint checks completed without a violation.</system:String>
+    <system:String x:Key="Test.Explanation.ImmediateMismatch">The trigger-time target sample did not satisfy the condition.</system:String>
+    <system:String x:Key="Test.Explanation.ImmediateMatched">The trigger-time target sample satisfied the condition.</system:String>
+    <system:String x:Key="Test.Explanation.Timeout">Response timeout: the "{1}" criterion was not completed by {0} s.</system:String>
+    <system:String x:Key="Test.Explanation.Entered">A valid nonmatching-to-matching transition completed within the response window.</system:String>
+    <system:String x:Key="Test.Explanation.Received">A matching new post-trigger sample arrived within the response window.</system:String>
+    <system:String x:Key="Test.Explanation.PreconditionFalse">A frozen trigger-time precondition was false; the instance is not applicable.</system:String>
+    <system:String x:Key="Test.Explanation.PreconditionUnknown">Invalid trigger-time precondition evidence; applicability is indeterminate.</system:String>
+    <system:String x:Key="Test.Explanation.Replaced">The pending instance was replaced by trigger #{0}.</system:String>
+    <system:String x:Key="Test.Explanation.Canceled">User stop; unfinished instance canceled.</system:String>
+    <system:String x:Key="Test.Explanation.Indeterminate">Indeterminate: {0}. Evidence gap or end time: {1} s.</system:String>
+    <system:String x:Key="Test.Explanation.Fallback">Decision reason: {0}.</system:String>
+    <system:String x:Key="Test.Explanation.TransitionRequired">Entry criterion: a valid nonmatching-to-matching transition. An already-matching initial value is not a transition.</system:String>
+    <system:String x:Key="Test.Explanation.TriggerEntry">Trigger condition became true: {0}</system:String>
+    <system:String x:Key="Test.Explanation.Confirmed">Trigger debounce confirmation completed.</system:String>
+    <system:String x:Key="Test.Explanation.Gap">The saved result records a continuity gap at this time.</system:String>
+    <system:String x:Key="Test.Explanation.Step.Start">Trigger</system:String>
+    <system:String x:Key="Test.Explanation.Step.Confirmed">Debounce Confirmed</system:String>
+    <system:String x:Key="Test.Explanation.Step.Gap">Evidence Gap</system:String>
+    <system:String x:Key="Test.Explanation.Step.Decision">Decision</system:String>
+    <system:String x:Key="Test.Explanation.NoSample">Sample not recorded</system:String>
+    <system:String x:Key="Test.Explanation.InvalidSample">{0} has no valid sample ({1})</system:String>
+    <system:String x:Key="Test.Explanation.Snapshot">{0} (sample {1} s; evaluated {3} s; data age {2} ms)</system:String>
+    <system:String x:Key="Test.Explanation.FrozenImmediate">Debounce confirmed: publish the decision using the trigger-time frozen value.</system:String>
+    <system:String x:Key="Test.Explanation.AuditRequirement">Trigger: "{0}"; debounce: {1} ms.</system:String>
+    <system:String x:Key="Test.Explanation.ShortPulse">Candidate duration: {0} ms; required debounce: {1} ms. Trigger unconfirmed.</system:String>
+    <system:String x:Key="Test.Explanation.OverlapIgnored">Overlapping trigger ignored while instance #{0} was pending; no additional assertion.</system:String>
+    <system:String x:Key="Test.Explanation.CanceledCandidate">User stop before debounce confirmation; candidate canceled.</system:String>
+    <system:String x:Key="Test.Explanation.UnknownCandidate">Trigger confirmation interrupted: {0}.</system:String>
+    <system:String x:Key="Test.RuleId">Rule ID</system:String>
+    <system:String x:Key="Test.RunId">Run ID</system:String>
+    <system:String x:Key="Test.CaseHash">Execution Snapshot SHA-256</system:String>
+    <system:String x:Key="Test.ExpectedValue">Expected Value</system:String>
+    <system:String x:Key="Test.ActualValue">Actual Value</system:String>
+    <system:String x:Key="Test.SampleSeconds">Sample Time (s)</system:String>
+    <system:String x:Key="Test.AgeMilliseconds">Data Age (ms)</system:String>
+    <system:String x:Key="Test.ValiditySource">Validity Source</system:String>
+    <system:String x:Key="Test.HoldConfirmation">Hold Confirmation (s)</system:String>
+    <system:String x:Key="Test.Deadline">Deadline (s)</system:String>
+    <system:String x:Key="Test.ActualResponse">Actual Response (ms)</system:String>
+    <system:String x:Key="Test.TransitionBaseline">Transition Baseline</system:String>
+    <system:String x:Key="Test.InitialTarget">Initial Target</system:String>
+    <system:String x:Key="Test.InitialTrigger">Initial Trigger</system:String>
+    <system:String x:Key="Test.FinalTrigger">Final Trigger</system:String>
+    <system:String x:Key="Test.Completion">Completion Evidence</system:String>
+    <system:String x:Key="Test.EvidenceGap">Evidence Gap</system:String>
+    <system:String x:Key="Test.SourceLoading">Verifying and reading the source file...</system:String>
+    <system:String x:Key="Test.SourceVerified">File hash matches this run. Original record lines are marked with “&gt;”.</system:String>
+    <system:String x:Key="Test.SourceChanged">The file has changed. The preview is not verified evidence of the original run.</system:String>
+    <system:String x:Key="Test.SourceUnverified">No frozen hash is available. This preview is unverified.</system:String>
+    <system:String x:Key="Test.SourceTruncated">The preview reached its display limit and does not include the full record.</system:String>
+    <system:String x:Key="Test.Versions">Versions</system:String>
+    <system:String x:Key="Test.NewVersion">Save as New Version</system:String>
+    <system:String x:Key="Test.VersionHistory">Version History</system:String>
+    <system:String x:Key="Test.RecoveryDrafts">Recovery Drafts</system:String>
+    <system:String x:Key="Test.Restore">Restore to Editor</system:String>
+    <system:String x:Key="Test.SaveRevisionCopy">Save a Copy</system:String>
+    <system:String x:Key="Test.IgnoreDraft">Ignore and Delete Draft</system:String>
+    <system:String x:Key="Test.CurrentVersion">Source Version</system:String>
+    <system:String x:Key="Test.VersionMustDiffer">Enter a non-empty version different from the source version.</system:String>
+    <system:String x:Key="Test.DraftTime">Draft Modified</system:String>
+    <system:String x:Key="Test.ArchiveTime">Archived</system:String>
+    <system:String x:Key="Test.FormalTime">Formal File Modified</system:String>
+    <system:String x:Key="Test.OriginalFile">Formal File Path</system:String>
+    <system:String x:Key="Test.HistoryNeedsFile">Save or open a formal test case file first.</system:String>
+    <system:String x:Key="Test.NoHistory">This file has no previous versions yet.</system:String>
+    <system:String x:Key="Test.NoRecovery">No recovery drafts found.</system:String>
+    <system:String x:Key="Test.DraftSaved">Recovery draft saved {0}</system:String>
+    <system:String x:Key="Test.DraftFailed">Recovery draft could not be saved: {0}</system:String>
+    <system:String x:Key="Test.DraftInvalidInput">Invalid input is retained as text in recovery. Correct it before saving formally or running.</system:String>
+    <system:String x:Key="Test.InvalidDraftCopy">This draft contains invalid input. Restore to the editor and correct it before saving.</system:String>
+    <system:String x:Key="Test.ConfirmIgnoreDraft">Delete the selected recovery draft? The formal file will not change.</system:String>
+    <system:String x:Key="Test.DraftIgnored">The selected recovery draft was deleted.</system:String>
+    <system:String x:Key="Test.RevisionCopyNeedsNewPath">Choose another path for a copy. To overwrite the formal file, restore to the editor and then save.</system:String>
+    <system:String x:Key="Test.RevisionCopied">Version copy saved: {0}</system:String>
+    <system:String x:Key="Test.RecoveryUnreadable">These recovery drafts could not be read and have been left untouched:&#xA;{0}</system:String>
+    <system:String x:Key="Test.SaveMaintenanceWarning">Formal file saved, but history or draft cleanup is incomplete: {0}</system:String>
+    <system:String x:Key="Test.StartupRecovery">Unsaved offline test drafts were found. Open recovery? No formal file will be replaced automatically.</system:String>
+    <system:String x:Key="Test.CaseSettings">Case Settings</system:String>
+    <system:String x:Key="Test.ApplySettings">Apply</system:String>
+    <system:String x:Key="Test.CaseId">Case ID</system:String>
+    <system:String x:Key="Test.EvidenceBefore">Evidence Before (ms)</system:String>
+    <system:String x:Key="Test.EvidenceAfter">Evidence After (ms)</system:String>
+    <system:String x:Key="Test.RelativeDbcPath">Relative DBC Path</system:String>
+    <system:String x:Key="Test.SettingsNeedCorrection">Case settings contain invalid input. Open settings to correct it.</system:String>
+    <system:String x:Key="Test.OverrideRange">Range: {0} – {1} {2}</system:String>
+    <system:String x:Key="Test.Error.STRUCTURE_INVALID">The case structure is incomplete or invalid.</system:String>
+    <system:String x:Key="Test.Error.FORMAT_VERSION_UNSUPPORTED">This case format version is not supported.</system:String>
+    <system:String x:Key="Test.Error.NAME_REQUIRED">Enter a case name.</system:String>
+    <system:String x:Key="Test.Error.VERSION_REQUIRED">Enter a version.</system:String>
+    <system:String x:Key="Test.Error.EVIDENCE_WINDOW_INVALID">Evidence duration must be finite, nonnegative, and within the supported limit.</system:String>
+    <system:String x:Key="Test.Error.DBC_BINDING_INVALID">The DBC binding is missing or invalid; its relative path cannot be absolute.</system:String>
+    <system:String x:Key="Test.Error.DBC_BINDING_CHANGED">The DBC hash changed. Confirm the binding again.</system:String>
+    <system:String x:Key="Test.Error.DBC_EMPTY">The DBC contains no usable messages.</system:String>
+    <system:String x:Key="Test.Error.DBC_REQUIRED">Select a DBC first.</system:String>
+    <system:String x:Key="Test.Error.DBC_PARSE_INVALID">The DBC has blocking parse errors.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_NAME_REQUIRED">Enter a parameter name.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_DUPLICATE">Parameter names must be unique.</system:String>
+    <system:String x:Key="Test.Error.SEMANTIC_CODE_INVALID">This field has an invalid type or option.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_REFERENCE_NOT_ALLOWED">A parameter default cannot reference another parameter.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_UNIT_MISMATCH">Parameter units do not match; durations must use ms.</system:String>
+    <system:String x:Key="Test.Error.ENUM_PARAMETER_FIELDS_INVALID">Enum parameters cannot have numeric bounds or units.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_RANGE_INVALID">Parameter bounds are invalid; the minimum cannot exceed the maximum.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_OUT_OF_RANGE">The parameter value is outside its declared bounds.</system:String>
+    <system:String x:Key="Test.Error.RULE_ID_DUPLICATE">Rule IDs must be unique. Create an independent rule copy.</system:String>
+    <system:String x:Key="Test.Error.RULE_NAME_REQUIRED">Enter a rule name.</system:String>
+    <system:String x:Key="Test.Error.CONTINUOUS_DURATION_REQUIRED">Enter a continuous-hold duration.</system:String>
+    <system:String x:Key="Test.Error.CONTINUOUS_DURATION_MUST_BE_POSITIVE">Continuous-hold duration must be positive.</system:String>
+    <system:String x:Key="Test.Error.CONTINUOUS_TRIGGER_FILTER_NOT_IMPLEMENTED">Nonzero trigger filtering is not yet supported for continuous hold.</system:String>
+    <system:String x:Key="Test.Error.CONSTRAINT_TRIGGER_FILTER_NOT_IMPLEMENTED">Nonzero trigger filtering is not yet supported for continuous constraints.</system:String>
+    <system:String x:Key="Test.Error.RESPONSE_CONFIGURATION_NOT_APPLICABLE">Response settings do not apply to this assertion mode.</system:String>
+    <system:String x:Key="Test.Error.CONTINUOUS_CONFIGURATION_NOT_APPLICABLE">Continuous duration does not apply to this assertion mode.</system:String>
+    <system:String x:Key="Test.Error.RESPONSE_CONFIGURATION_REQUIRED">Specify the response deadline, satisfaction mode, and retrigger policy.</system:String>
+    <system:String x:Key="Test.Error.ENUM_COMPARISON_UNSUPPORTED">Enums support only equality and inequality.</system:String>
+    <system:String x:Key="Test.Error.INTERVAL_SEMANTICS_UNCONFIRMED">Interval comparison semantics are unconfirmed and cannot run.</system:String>
+    <system:String x:Key="Test.Error.INTERVAL_INVALID">The interval minimum cannot exceed its maximum.</system:String>
+    <system:String x:Key="Test.Error.TOLERANCE_INVALID">Tolerance cannot be negative.</system:String>
+    <system:String x:Key="Test.Error.DATA_VALIDITY_INVALID">Data validity must be nonnegative and within the supported limit.</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_REQUIRED">Select a signal.</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_NOT_FOUND">No unique matching signal was found in the DBC.</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_BINDING_CHANGED">The message, protocol, or signal unit changed. Select the signal again.</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_DEFINITION_INVALID">The signal bit length or scaling is invalid.</system:String>
+    <system:String x:Key="Test.Error.VALUE_INVALID">The value or type is invalid. Enter a finite value of the required type.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_NOT_FOUND">The referenced parameter was not found.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_TYPE_MISMATCH">The referenced parameter type does not match this field.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_ENUM_BINDING_MISMATCH">The enum parameter binding does not match this signal.</system:String>
+    <system:String x:Key="Test.Error.ENUM_MAPPING_CHANGED">The enum name or raw value changed. Select it again.</system:String>
+    <system:String x:Key="Test.Error.RETRIGGER_HOLD_NOT_IMPLEMENTED">Ignore/restart policies do not yet support nonzero trigger filtering.</system:String>
+    <system:String x:Key="Test.Error.RETRIGGER_AUDIT_CONSUMER_REQUIRED">This retrigger policy requires trigger audit output.</system:String>
+    <system:String x:Key="Test.Error.TRIGGER_AUDIT_CONSUMER_REQUIRED">Nonzero trigger filtering requires trigger audit output.</system:String>
+    <system:String x:Key="Test.Error.DURATION_PRECISION_UNSUPPORTED">The duration cannot be represented exactly at the supported precision.</system:String>
+    <system:String x:Key="Test.Error.NUMERIC_PRECISION_UNSUPPORTED">The value cannot be represented exactly; rounded evaluation is not allowed.</system:String>
+    <system:String x:Key="Test.Error.RULE_RESOURCE_LIMIT">More than 512 rules are enabled.</system:String>
+    <system:String x:Key="Test.Error.CONDITION_RESOURCE_LIMIT">More than 4096 conditions are enabled.</system:String>
+    <system:String x:Key="Test.Error.SIGNAL_RESOURCE_LIMIT">More than 1024 distinct signals are enabled.</system:String>
+    <system:String x:Key="Test.Error.PARAMETER_OVERRIDE_NOT_FOUND">The override references an unknown parameter.</system:String>
+    <system:String x:Key="Test.Error.OUTPUT_DIRECTORY_INVALID">Choose a valid output directory.</system:String>
+    <system:String x:Key="Test.Error.NO_ENABLED_RULES">Enable at least one rule.</system:String>
+    <system:String x:Key="Test.Reason.IMMEDIATE_TARGET_MATCHED">Target matched at the trigger</system:String>
+    <system:String x:Key="Test.Reason.IMMEDIATE_TARGET_MISMATCHED">Target did not match at the trigger</system:String>
+    <system:String x:Key="Test.Reason.TARGET_NO_SAMPLE">No real target sample</system:String>
+    <system:String x:Key="Test.Reason.PRECONDITION_FALSE">A precondition was false</system:String>
+    <system:String x:Key="Test.Reason.PRECONDITION_UNKNOWN">A precondition was unknown</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_EXPECTED_RECEIVED">Expected value received within the deadline</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_EXPECTED_ENTERED">Entered the expected value within the deadline</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_TIMEOUT">Response timed out</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_EVIDENCE_GAP">Response evidence has a gap</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_PENDING">Response pending</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_CANCELED">Response check canceled</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_INPUT_ENDED">Input ended before response completion</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_RUN_INTERRUPTED">Run interrupted before response completion</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_OVERLAP_IGNORED">Overlapping trigger ignored</system:String>
+    <system:String x:Key="Test.Reason.RESPONSE_REPLACED">Waiting instance replaced by a new trigger</system:String>
+    <system:String x:Key="Test.Reason.HOLD_CANCELED">Trigger debounce canceled</system:String>
+    <system:String x:Key="Test.Reason.HOLD_SHORT_PULSE">Trigger pulse shorter than the debounce time</system:String>
+    <system:String x:Key="Test.Reason.HOLD_INPUT_ENDED">Input ended before debounce confirmation</system:String>
+    <system:String x:Key="Test.Reason.HOLD_RUN_INTERRUPTED">Run interrupted before debounce confirmation</system:String>
+    <system:String x:Key="Test.Reason.HOLD_TRIGGER_EXPIRED">Trigger data expired during debounce</system:String>
+    <system:String x:Key="Test.Reason.HOLD_TRIGGER_INVALID">Trigger data invalid during debounce</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_CANCELED">Continuous constraint canceled</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_CONDITION_EXITED">Condition exited; constraint completed normally</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_OBSERVATION_COMPLETED">Constraint held through the observation end</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_PENDING">Continuous constraint pending</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_RUN_INTERRUPTED">Continuous constraint interrupted</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TARGET_EXPIRED">Target data expired during constraint</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TARGET_INVALID">Target data invalid during constraint</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TARGET_MISMATCHED">Target violated the constraint</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TARGET_UNKNOWN">Target data unknown during constraint</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TRIGGER_EXPIRED">Trigger data expired during constraint</system:String>
+    <system:String x:Key="Test.Reason.CONSTRAINT_TRIGGER_INVALID">Trigger data invalid during constraint</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_CANCELED">Continuous hold canceled</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_COMPLETED">Continuous hold duration completed</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_DATA_EXPIRED">Data expired during continuous hold</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_INPUT_ENDED">Input did not cover the full hold interval</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_MISMATCHED">A nonmatching sample interrupted continuous hold</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_PENDING">Continuous hold pending</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_RUN_INTERRUPTED">Continuous hold interrupted</system:String>
+    <system:String x:Key="Test.Reason.CONTINUOUS_HOLD_TARGET_INVALID">Target invalid during continuous hold</system:String>
+    <system:String x:Key="Test.Reason.DATA_EXPIRED">Sample data expired</system:String>
+    <system:String x:Key="Test.Reason.DATA_VALIDITY_PRECISION_UNSUPPORTED">Data validity cannot be represented exactly</system:String>
+    <system:String x:Key="Test.Reason.DECODE_INVALID">The raw frame could not be decoded</system:String>
+    <system:String x:Key="Test.Reason.EVENT_TIME_PRECISION_UNSUPPORTED">Event time precision is unsupported</system:String>
+    <system:String x:Key="Test.Reason.NUMERIC_PRECISION_UNSUPPORTED">Numeric precision is unsupported</system:String>
+    <system:String x:Key="Test.Reason.PENDING_INSTANCE_RESOURCE_LIMIT">Pending instances exceeded the capacity limit</system:String>
+    <system:String x:Key="Test.Reason.PROTOCOL_MISMATCH">Frame protocol does not match the DBC</system:String>
 </ResourceDictionary>

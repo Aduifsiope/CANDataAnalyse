@@ -1,0 +1,65 @@
+{
+  "Code": "S06",
+  "Title": "\u76F8\u540C\u4FE1\u53F7\u540D\u4E0D\u540C\u62A5\u6587\u4E0D\u4E32\u503C",
+  "Feature": "0x111 voltage must not borrow 0x101 voltage",
+  "Expected": [
+    {
+      "Verdict": "Violation",
+      "Reason": "IMMEDIATE_TARGET_MISMATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1,
+      "TargetKey": "other-pack",
+      "Numeric": 45,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": null,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "other-pack",
+      "Time": 0.994,
+      "CanId": "0x111",
+      "Hex": "C2 01 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "first-pack",
+      "Time": 0.995,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    }
+  ]
+}

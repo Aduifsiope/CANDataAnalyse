@@ -1,0 +1,98 @@
+{
+  "FormatVersion": 1,
+  "Id": "ed595859-44e1-2198-0e9e-08f0a055a798",
+  "Name": "R09 \u96F6\u671F\u9650\u540C\u65F6\u95F4\u540E\u5230\u54CD\u5E94",
+  "Description": "SYNTHETIC offline boundary: A later original frame at t0 can be a new response",
+  "UserVersion": "1.0",
+  "Dbc": {
+    "FileName": "Greenway_Matrix_Protocol.dbc",
+    "Sha256": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+    "RelativePath": "../../Greenway_Matrix_Protocol.dbc"
+  },
+  "EvidenceBeforeMilliseconds": 10,
+  "EvidenceAfterMilliseconds": 10,
+  "Parameters": [],
+  "Rules": [
+    {
+      "Id": "89e79fcb-6968-9546-5957-26e3a08d94cb",
+      "Name": "R09 \u96F6\u671F\u9650\u540C\u65F6\u95F4\u540E\u5230\u54CD\u5E94",
+      "Description": "",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 1281,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_ChargeRequest_BMS_A",
+          "SignalName": "BMS_ControlChargerOutputState",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 0,
+            "Name": "Charger is permitted to charge"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "ON"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "TimedResponse",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "ResponseSatisfaction": "ReceiveExpectedValue",
+      "RetriggerPolicy": "Independent"
+    }
+  ]
+}

@@ -675,6 +675,8 @@ public partial class ChartWorkspaceControl : UserControl
             Padding = new Thickness(8, 2, 8, 2),
             Margin = new Thickness(0, 5, 0, 0)
         };
+        Controls.ButtonIcon.SetGlyph(manualApply, Controls.ButtonIcon.Apply);
+        manualApply.SetResourceReference(ContentControl.ContentTemplateProperty, "IconButtonContent");
         manualApply.Click += (_, _) =>
         {
             if (TryParseLineWidth(input.Text, out var lineWidth))

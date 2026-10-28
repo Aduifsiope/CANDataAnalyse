@@ -1,0 +1,111 @@
+{
+  "Code": "P05",
+  "Title": "\u6D88\u9664\u6296\u52A8\u671F\u95F4\u524D\u7F6E\u4ECD\u51BB\u7ED3\u5728t0",
+  "Feature": "Later false gates do not rewrite t0 evidence",
+  "Expected": [
+    {
+      "Verdict": "Pass",
+      "Reason": "IMMEDIATE_TARGET_MATCHED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.02,
+      "TargetKey": "target",
+      "Numeric": 60,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": 1.02,
+      "Deadline": null,
+      "PreconditionKeys": [
+        "gate",
+        "soc"
+      ],
+      "PreconditionValues": [
+        1,
+        50
+      ]
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "gate",
+      "Time": 0.98,
+      "CanId": "0x202",
+      "Hex": "01 01 F4 01 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "soc",
+      "Time": 0.993,
+      "CanId": "0x401",
+      "Hex": "32 41 3C 46 90 01 0A 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    },
+    {
+      "Key": "target",
+      "Time": 0.995,
+      "CanId": "0x101",
+      "Hex": "58 02 00 00 E8 03 14 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 8,
+      "CsvLine": 5
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 9,
+      "CsvLine": 6
+    },
+    {
+      "Key": "later-gate",
+      "Time": 1.01,
+      "CanId": "0x202",
+      "Hex": "00 01 F4 01 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 10,
+      "CsvLine": 7
+    },
+    {
+      "Key": "later-soc",
+      "Time": 1.011,
+      "CanId": "0x401",
+      "Hex": "0A 41 3C 46 90 01 0A 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 11,
+      "CsvLine": 8
+    },
+    {
+      "Key": "end",
+      "Time": 1.02,
+      "CanId": "0x301",
+      "Hex": "00 00 00 00 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 12,
+      "CsvLine": 9
+    }
+  ]
+}

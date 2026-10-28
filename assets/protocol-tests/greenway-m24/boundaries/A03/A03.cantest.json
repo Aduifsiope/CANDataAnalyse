@@ -1,0 +1,116 @@
+{
+  "FormatVersion": 1,
+  "Id": "5e0d721c-a7d6-64ed-b700-bd2b82794953",
+  "Name": "A03 DBC\u679A\u4E3E\u53C2\u6570",
+  "Description": "SYNTHETIC offline boundary: Enum parameter binds a specific signal",
+  "UserVersion": "1.0",
+  "Dbc": {
+    "FileName": "Greenway_Matrix_Protocol.dbc",
+    "Sha256": "3eec96526237bc9f8ebcfdb460f18d8ed4320c55a252f20b1267ee4844a13259",
+    "RelativePath": "../../Greenway_Matrix_Protocol.dbc"
+  },
+  "EvidenceBeforeMilliseconds": 10,
+  "EvidenceAfterMilliseconds": 10,
+  "Parameters": [
+    {
+      "Name": "ExpectedMos",
+      "Type": "DbcEnum",
+      "DefaultValue": {
+        "Number": null,
+        "Enumeration": {
+          "RawValue": 1,
+          "Name": "ON"
+        },
+        "Parameter": null
+      },
+      "Unit": "",
+      "Minimum": null,
+      "Maximum": null,
+      "EnumSignal": {
+        "MessageId": 513,
+        "Format": "Standard",
+        "RequiredProtocol": null,
+        "MessageName": "BMS_BasicInformation2_BMS_A",
+        "SignalName": "BMS_ChargeMosStatus",
+        "Unit": ""
+      },
+      "Description": ""
+    }
+  ],
+  "Rules": [
+    {
+      "Id": "9a760764-d75c-7d83-8743-7537a8ca80c6",
+      "Name": "A03 DBC\u679A\u4E3E\u53C2\u6570",
+      "Description": "",
+      "Enabled": true,
+      "Trigger": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": {
+            "RawValue": 1,
+            "Name": "Charging"
+          },
+          "Parameter": null
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "TriggerMode": "ConditionEntry",
+      "InitialCondition": "RequireExitThenEntry",
+      "HoldMilliseconds": {
+        "Number": 0,
+        "Enumeration": null,
+        "Parameter": null
+      },
+      "Preconditions": [],
+      "Target": {
+        "Signal": {
+          "MessageId": 513,
+          "Format": "Standard",
+          "RequiredProtocol": null,
+          "MessageName": "BMS_BasicInformation2_BMS_A",
+          "SignalName": "BMS_ChargeMosStatus",
+          "Unit": ""
+        },
+        "Comparison": "Equal",
+        "Value": {
+          "Number": null,
+          "Enumeration": null,
+          "Parameter": "ExpectedMos"
+        },
+        "UpperValue": null,
+        "Tolerance": {
+          "Number": 0,
+          "Enumeration": null,
+          "Parameter": null
+        },
+        "DataValidity": {
+          "Mode": "Automatic",
+          "ManualMilliseconds": null
+        }
+      },
+      "AssertionMode": "ImmediateState",
+      "ContinuousMilliseconds": null,
+      "ResponseMilliseconds": null,
+      "ResponseSatisfaction": null,
+      "RetriggerPolicy": null
+    }
+  ]
+}

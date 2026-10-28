@@ -4,7 +4,10 @@ namespace CanDataAnalyse.Core.LogParsing;
 
 public sealed record IncrementalLogLineParseResult(
     IncrementalLogLineParseKind Kind,
-    CanFrame? Frame = null)
+    CanFrame? Frame = null,
+    decimal? SourceTimestampSeconds = null,
+    string? SourceTimestampText = null,
+    string? EvidenceIssueCode = null)
 {
     public static IncrementalLogLineParseResult DataFrame(CanFrame frame) =>
         new(IncrementalLogLineParseKind.DataFrame, frame);

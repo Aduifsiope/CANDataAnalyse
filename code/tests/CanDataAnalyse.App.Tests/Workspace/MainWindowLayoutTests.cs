@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using CanDataAnalyse.App.CsvTemplates;
 using CanDataAnalyse.App.Charting;
 using CanDataAnalyse.App.Exporting;
+using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.App.Workspace;
 using CanDataAnalyse.Core.Charting;
 using CanDataAnalyse.Core.CsvTemplates;
@@ -1496,7 +1497,8 @@ public sealed class MainWindowLayoutTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(validation.Text, Does.Contain("通过"));
+            Assert.That(validation.Text, Is.EqualTo(LocalizationRuntime.GetStringOrFallback(
+                "CsvEditor.TimestampValidation.Valid", "样例验证通过。")));
             Assert.That(template.TimestampPattern, Is.EqualTo(pattern.Text));
             Assert.That(
                 template.EffectiveFrameTextMappings.ExtendedFrameAliases,
@@ -1654,7 +1656,8 @@ public sealed class MainWindowLayoutTests
             Assert.That(result.TimestampPattern, Is.EqualTo("'['yyyy-MM-dd HH:mm:ss.fff']'"));
             Assert.That(
                 GetField<TextBlock>(window, "TimestampValidationText").Text,
-                Does.Not.Contain("不匹配"));
+                Is.EqualTo(LocalizationRuntime.GetStringOrFallback(
+                    "CsvEditor.TimestampValidation.SampleOptional", "精确格式已启用；实际时间样例为可选，填写后才会校验。")));
         });
     }
 
@@ -1670,7 +1673,8 @@ public sealed class MainWindowLayoutTests
 
         Assert.That(
             GetField<TextBlock>(window, "TimestampValidationText").Text,
-            Does.Contain("不匹配"));
+            Is.EqualTo(LocalizationRuntime.GetStringOrFallback(
+                "CsvEditor.TimestampValidation.Invalid", "样例与格式不匹配。")));
     }
 
     [Test]

@@ -1,0 +1,55 @@
+{
+  "Code": "R11",
+  "Title": "\u54CD\u5E94\u671F\u9650\u4E4B\u524D\u65E5\u5FD7\u7ED3\u675F",
+  "Feature": "Insufficient observation is not a protocol timeout",
+  "Expected": [
+    {
+      "Verdict": "Indeterminate",
+      "Reason": "RESPONSE_INPUT_ENDED",
+      "Trigger": 1,
+      "TriggerKey": "enter",
+      "Observation": 1.049999,
+      "TargetKey": "enter",
+      "Numeric": 0,
+      "Raw": null,
+      "Age": null,
+      "Confirmation": null,
+      "Deadline": 1.05,
+      "PreconditionKeys": null,
+      "PreconditionValues": null
+    }
+  ],
+  "Audits": [],
+  "Frames": [
+    {
+      "Key": "false",
+      "Time": 0.99,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 5,
+      "CsvLine": 2
+    },
+    {
+      "Key": "enter",
+      "Time": 1,
+      "CanId": "0x201",
+      "Hex": "D8 0E 74 0E 01 02 01 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 6,
+      "CsvLine": 3
+    },
+    {
+      "Key": "end",
+      "Time": 1.049999,
+      "CanId": "0x301",
+      "Hex": "00 00 00 00 00 00 00 00",
+      "Channel": 1,
+      "Direction": "Rx",
+      "AscLine": 7,
+      "CsvLine": 4
+    }
+  ]
+}

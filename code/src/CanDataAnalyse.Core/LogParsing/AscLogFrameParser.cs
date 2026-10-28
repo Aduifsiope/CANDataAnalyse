@@ -3,7 +3,7 @@ using CanDataAnalyse.Core.Domain;
 
 namespace CanDataAnalyse.Core.LogParsing;
 
-public sealed class AscLogFrameParser : ILogFrameParser
+public sealed class AscLogFrameParser : ILogFrameParser, ILogEventParser
 {
     public async Task<LogParseSummary> ParseAsync(
         LogParseRequest request,
@@ -12,10 +12,32 @@ public sealed class AscLogFrameParser : ILogFrameParser
         CancellationToken cancellationToken = default)
     {
         ValidateArguments(request, frameConsumer);
+        return await ParseCoreAsync(request, (result, _, _, token) => result.Frame is { } frame
+            ? frameConsumer(frame, token) : ValueTask.CompletedTask, false, progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<LogParseSummary> ParseEventsAsync(LogParseRequest request,
+        Func<LogRecordEvent, CancellationToken, ValueTask> eventConsumer,
+        IProgress<LogParseProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.FilePath);
+        ArgumentNullException.ThrowIfNull(eventConsumer);
+        var fullPath = Path.GetFullPath(request.FilePath);
+        return await ParseCoreAsync(request, (result, line, number, token) => eventConsumer(new(
+            new(fullPath, number, number, number, line), result.Kind, result.Frame,
+            result.SourceTimestampSeconds, result.SourceTimestampText, result.EvidenceIssueCode), token),
+            true, progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<LogParseSummary> ParseCoreAsync(LogParseRequest request,
+        Func<IncrementalLogLineParseResult, string, long, CancellationToken, ValueTask> consumer,
+        bool captureEvidence, IProgress<LogParseProgress>? progress, CancellationToken cancellationToken)
+    {
 
         var encoding = new UTF8Encoding(false, true);
         var lineParser = new AscIncrementalLogLineParser(
-            LogTimestampResolver.ForAsc(request.FilePath, encoding));
+            captureEvidence ? null : LogTimestampResolver.ForAsc(request.FilePath, encoding), captureEvidence);
         await using var stream = new FileStream(
             request.FilePath,
             FileMode.Open,
@@ -39,10 +61,7 @@ public sealed class AscLogFrameParser : ILogFrameParser
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var result = lineParser.ParseLine(line);
-                if (result.Frame is not null)
-                {
-                    await frameConsumer(result.Frame, cancellationToken);
-                }
+                await consumer(result, line, lineParser.TotalLines, cancellationToken).ConfigureAwait(false);
 
                 reporter.Report(stream.Position, lineParser.TotalLines);
             }
