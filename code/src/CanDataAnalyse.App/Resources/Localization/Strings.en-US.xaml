@@ -1101,7 +1101,7 @@
 <ListItem><Paragraph>Continuous Hold: trigger to end, first violation or lost evidence.</Paragraph></ListItem>
 <ListItem><Paragraph>Constraint: trigger to A exit, violation or observation end.</Paragraph></ListItem>
 </List>
-<Paragraph><Bold>Current scope:</Bold> frozen evidence summaries and original line locations are available. Complete reports and expanded evidence are later capabilities; screenshots cannot replace raw evidence.</Paragraph>
+<Paragraph><Bold>Review and reports:</Bold> after stopping, Curves and Frame Evidence verifies the DBC, logs and sidecars and opens related signals, raw frames and real line locations. Online context defaults to 5 seconds on each side and is adjustable. Recording boundaries are reported; data is never fabricated. Export Reports offers independent Excel/PDF selections. Reports do not embed complete raw logs, and screenshots do not replace raw evidence.</Paragraph>
 </FlowDocument>]]></system:String>
     <system:String x:Key="Test.Help.input.Title">Case directory, import and execution</system:String>
     <system:String x:Key="Test.Help.input.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
@@ -1119,7 +1119,9 @@
 <Paragraph FontSize="16"><Bold>3. Run output and current scope</Bold></Paragraph>
 <List MarkerStyle="Disc">
 <ListItem><Paragraph>Each run gets an independent output subdirectory. Freeze case, parameters and input identity, verify, then replay; do not overwrite prior results.</Paragraph></ListItem>
-<ListItem><Paragraph><Bold>Offline execution only:</Bold> no devices are opened and no CAN is transmitted. The neutral name allows future online support, not already implemented online execution.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Offline Replay:</Bold> choose ASC/CSV; original records are not filtered by channel or direction.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Online Receive:</Bold> connect and start a channel in the device console first, then freeze one receive channel in run configuration. Only its Rx frames participate; other channels and Tx do not. Testing never starts channels or transmits CAN.</Paragraph></ListItem>
+<ListItem><Paragraph>Online testing first ensures complete ASC recording. Existing manual recording is reused and survives test stop, as do channels and live charts. The default no-frame timeout is 5 seconds; PC monotonic time monitors health, not device-time business deadlines.</Paragraph></ListItem>
 </List></FlowDocument>]]></system:String>
     <system:String x:Key="Test.Help.results.Title">Results, sources and stopping</system:String>
     <system:String x:Key="Test.Help.results.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
@@ -1134,7 +1136,12 @@
 <List MarkerStyle="Decimal">
 <ListItem><Paragraph>Read the rule summary, then filter instances by rule, kind and state and page through their individual evidence.</Paragraph></ListItem>
 <ListItem><Paragraph>Numbers show physical values; enums show names/raw codes. Original file/line references locate real frames.</Paragraph></ListItem>
-<ListItem><Paragraph>Distinguish original t0, confirmation, deadline, observation, sample time and age. Equal timestamps retain original order; no merging or channel/direction filtering.</Paragraph></ListItem>
+<ListItem><Paragraph>Distinguish original t0, confirmation, deadline, observation, sample time and age. Equal timestamps retain source order without merging. Offline replay does not filter channel/direction; online testing fixes one channel's Rx.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Curves and Frame Evidence:</Bold> reads corresponding saved records only after the run ends. Curves retain real samples; A/B cursors mark core coverage. Raw frames are paged and key sources provide real ASC/sidecar line numbers. Review never reruns rules or changes verdicts.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>History and relocated files:</Bold> JSON stores results and references, not embedded complete logs. Locate missing recording folders or DBC files; matching names with mismatched hashes are still rejected. Reused manual recordings are verified only through the frozen byte prefix, excluding later appends.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Capacity:</Bold> one review supports 100,000 raw frames and 1,000,000 related samples. Larger requests fail explicitly, without decimation or silent loss of core evidence. Extra context can be reduced; core coverage cannot.</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>Export Reports:</Bold> after saving or reopening results, independently select Excel/PDF; selecting neither creates nothing. Report language defaults to the UI language but can independently be Chinese or English, without switching the UI or translating user/DBC text. Complete passed evidence is off by default; violations and indeterminate results expand by default. Each export creates a new directory with a suffix on conflict. Cancellation/failure never overwrites original results or prior reports.</Paragraph></ListItem>
+<ListItem><Paragraph>Excel includes summaries, rules, parameters, assertions, statistics, references and expanded data; row overflow continues on another sheet. Numbers exceeding Excel's 15-digit precision are retained as exact text. PDF may show labeled focused fragments for very long ranges, without joining gaps or omitting full references. Missing evidence, clipped context and unknown time are explicit and must not be treated as complete evidence.</Paragraph></ListItem>
 </List>
 <Paragraph FontSize="16"><Bold>3. Stopping does not rewrite final results</Bold></Paragraph>
 <List MarkerStyle="Disc">
@@ -1612,4 +1619,190 @@
     <system:String x:Key="Test.Reason.NUMERIC_PRECISION_UNSUPPORTED">Numeric precision is unsupported</system:String>
     <system:String x:Key="Test.Reason.PENDING_INSTANCE_RESOURCE_LIMIT">Pending instances exceeded the capacity limit</system:String>
     <system:String x:Key="Test.Reason.PROTOCOL_MISMATCH">Frame protocol does not match the DBC</system:String>
+    <system:String x:Key="Test.Mode.Offline">Offline Replay</system:String>
+    <system:String x:Key="Test.Mode.Online">Online Reception</system:String>
+    <system:String x:Key="Test.Online.Configuration">Online Run Configuration</system:String>
+    <system:String x:Key="Test.Online.FrameSequence">Session Sequence {0}</system:String>
+    <system:String x:Key="Test.Online.SourceIdentity">{0} / CAN{1}</system:String>
+    <system:String x:Key="Test.Online.Start">Start Online Test</system:String>
+    <system:String x:Key="Test.Online.Device">Online Device</system:String>
+    <system:String x:Key="Test.Online.Channel">Receive Channel</system:String>
+    <system:String x:Key="Test.Online.NoFrames">No-frame Timeout (s)</system:String>
+    <system:String x:Key="Test.Online.LimitDuration">Limit Run Duration (s)</system:String>
+    <system:String x:Key="Test.Online.EvidenceBefore">Evidence Before (s)</system:String>
+    <system:String x:Key="Test.Online.EvidenceAfter">Evidence After (s)</system:String>
+    <system:String x:Key="Test.Online.SelectedRules">Run Checked Rules Only</system:String>
+    <system:String x:Key="Test.Online.NoSource">No started channel available</system:String>
+    <system:String x:Key="Test.Online.SourceRequired">Connect a device and start a CAN channel in the online device console first.</system:String>
+    <system:String x:Key="Test.Online.Preparing">Preparing online test.</system:String>
+    <system:String x:Key="Test.Online.Observing">Observing</system:String>
+    <system:String x:Key="Test.Online.ViolationsObserved">Violation Observed</system:String>
+    <system:String x:Key="Test.Online.Finalizing">Finalizing</system:String>
+    <system:String x:Key="Test.Online.LiveSummary">Run {0} / {1}</system:String>
+    <system:String x:Key="Test.Online.Progress">Elapsed {0} / Rx {1:N0} / Queued {2:N0} / Rejected {3:N0}</system:String>
+    <system:String x:Key="Test.Count.Pending">Pending</system:String>
+    <system:String x:Key="Test.Error.ONLINE_SOURCE_UNAVAILABLE">The selected device or receive channel is no longer available.</system:String>
+    <system:String x:Key="Test.Error.ONLINE_DURATION_INVALID">Enter a representable non-negative number of seconds; timeout and run duration must be greater than zero.</system:String>
+    <system:String x:Key="Test.Error.ONLINE_RULE_SELECTION_REQUIRED">Check at least one enabled rule.</system:String>
+    <system:String x:Key="Test.Online.End.USER_STOPPED">Online test stopped by user</system:String>
+    <system:String x:Key="Test.Online.End.DURATION_ELAPSED">Online test reached its duration limit</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_NO_FRAMES_TIMEOUT">Receive channel no-frame timeout</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_DEVICE_UNAVAILABLE">Device disconnected or unavailable</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_CHANNEL_UNAVAILABLE">Receive channel stopped or faulted</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_SOURCE_INCOMPLETE">Incomplete receive data; online test ended</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_RECORDING_UNAVAILABLE">Raw recording stopped, replaced, or faulted</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_RECORDING_INCOMPLETE">Raw recording is incomplete</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_RECORDING_CHECKPOINT_FAILED">Unable to verify the durable raw recording range</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_STREAM_ENDED">Receive stream ended</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_STREAM_FAILED">Receive stream failed</system:String>
+    <system:String x:Key="Test.Online.End.RESULT_STORAGE_FAILED">Result storage failed</system:String>
+    <system:String x:Key="Test.Review.Title">Protocol Test Evidence Review</system:String>
+    <system:String x:Key="Test.Review.Open">Curves and Raw Evidence</system:String>
+    <system:String x:Key="Test.Review.ExpandPass">Expand Passed Details</system:String>
+    <system:String x:Key="Test.Review.Reload">Reverify</system:String>
+    <system:String x:Key="Test.Review.LocateInputs">Locate Recording Folder</system:String>
+    <system:String x:Key="Test.Review.LocateDbc">Locate DBC</system:String>
+    <system:String x:Key="Test.Review.Range">Context Range</system:String>
+    <system:String x:Key="Test.Review.Signals">Visible Signals</system:String>
+    <system:String x:Key="Test.Review.Curves">Signal Curves</system:String>
+    <system:String x:Key="Test.Review.Frames">Raw Frames</system:String>
+    <system:String x:Key="Test.Review.FrameTime">Frame Time (s)</system:String>
+    <system:String x:Key="Test.Review.Locations">Key Sources</system:String>
+    <system:String x:Key="Test.Review.Sequence">Source Sequence</system:String>
+    <system:String x:Key="Test.Review.Direction">Direction</system:String>
+    <system:String x:Key="Test.Review.CanId">CAN ID</system:String>
+    <system:String x:Key="Test.Review.Data">Data Bytes</system:String>
+    <system:String x:Key="Test.Review.Source">File / Line</system:String>
+    <system:String x:Key="Test.Review.Volume">Volume</system:String>
+    <system:String x:Key="Test.Review.Metadata">Sidecar / Line</system:String>
+    <system:String x:Key="Test.Review.Loading">Verifying source files and loading evidence. Cancel is available.</system:String>
+    <system:String x:Key="Test.Review.Verified">Source hashes, frame identities, and file locations verified.</system:String>
+    <system:String x:Key="Test.Review.Canceled">Evidence loading canceled. The original run is unchanged.</system:String>
+    <system:String x:Key="Test.Review.RangeSummary">Core: {0} ~ {1} s; requested: {2} ~ {3} s; available source range: {4} ~ {5} s</system:String>
+    <system:String x:Key="Test.Review.LeadingTruncated">Context precedes the recording start; the available range is shown</system:String>
+    <system:String x:Key="Test.Review.TrailingTruncated">Context exceeds the frozen recording end; no data was fabricated</system:String>
+    <system:String x:Key="Test.Review.MissingFiles">Source files are missing. Locate the saved recording folder, DBC, or CSV template.</system:String>
+    <system:String x:Key="Test.Review.Failed">Evidence cannot be loaded reliably</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_DECODE_FAILED">Some signal samples could not be decoded</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_SIGNAL_NO_SAMPLES">Some related signals have no source samples</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_RECORDING_INCOMPLETE">Recording is incomplete; only verified available evidence is shown</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_SOURCE_ISSUES">The run contains acquisition or input issues; its verdict was not reevaluated</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_FILE_HASH_MISMATCH">The file hash differs from the saved run. Locate the corresponding original file.</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_FILE_TRUNCATED">The file is shorter than its frozen range; evidence is incomplete</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_MANIFEST_HASH_MISMATCH">The saved source manifest is inconsistent</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_FRAME_IDENTITY_MISMATCH">The sequence matches, but device, time, or frame identity differs</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_SOURCE_LOCATION_MISSING">A required evidence frame was not found in the recording</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_RECORDING_SET_INVALID">Recording volumes or sidecars are missing, out of order, or inconsistent</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_RECORDING_SEQUENCE_GAP">Required source sequences are missing</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_TIME_REGRESSION">Evidence time moved backward and cannot form a continuous curve</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_RESOURCE_LIMIT">Evidence exceeds single-review capacity; the core interval was not truncated or downsampled</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_TEMPLATE_HASH_MISMATCH">This CSV template is not the version used by the run</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_CASE_HASH_MISMATCH">The case snapshot differs from the run</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_SIGNAL_MISSING">The corresponding DBC does not contain a required signal</system:String>
+    <system:String x:Key="Report.Title">Protocol Test Report</system:String>
+    <system:String x:Key="Report.Export">Export Reports</system:String>
+    <system:String x:Key="Report.Overview">Run Overview</system:String>
+    <system:String x:Key="Report.Rules">Rule List</system:String>
+    <system:String x:Key="Report.RuleSummary">Rule Summary</system:String>
+    <system:String x:Key="Report.Instances">Assertions</system:String>
+    <system:String x:Key="Report.Statistics">State Statistics</system:String>
+    <system:String x:Key="Report.Evidence">Evidence Index</system:String>
+    <system:String x:Key="Report.Audits">Trigger Audits</system:String>
+    <system:String x:Key="Report.Inputs">Input Files</system:String>
+    <system:String x:Key="Report.Parameters">Final Parameters</system:String>
+    <system:String x:Key="Report.Field">Field</system:String>
+    <system:String x:Key="Report.Value">Value</system:String>
+    <system:String x:Key="Report.StatusCode">Status Code</system:String>
+    <system:String x:Key="Report.EndReason">Run End Reason</system:String>
+    <system:String x:Key="Report.EndCode">End Code</system:String>
+    <system:String x:Key="Report.Language">Report Language</system:String>
+    <system:String x:Key="Report.Started">Test Started At</system:String>
+    <system:String x:Key="Report.Ended">Test Ended At</system:String>
+    <system:String x:Key="Report.Saved">Results Saved At</system:String>
+    <system:String x:Key="Report.Exported">Report Exported At</system:String>
+    <system:String x:Key="Report.DbcHash">DBC SHA-256</system:String>
+    <system:String x:Key="Report.LogHash">Raw Input Manifest SHA-256</system:String>
+    <system:String x:Key="Report.InputIntegrity">Evidence Integrity</system:String>
+    <system:String x:Key="Report.Incomplete">Run evidence is incomplete or contains input issues</system:String>
+    <system:String x:Key="Report.SavedIdentity">Saved input identity; not a fresh verification</system:String>
+    <system:String x:Key="Report.Environment">Export Software and System</system:String>
+    <system:String x:Key="Report.TestEnvironment">Test Software and System</system:String>
+    <system:String x:Key="Report.Device">Test Device</system:String>
+    <system:String x:Key="Report.Adapter">Adapter Type</system:String>
+    <system:String x:Key="Report.DeviceInstance">Device Instance</system:String>
+    <system:String x:Key="Report.Serial">Device Serial Number</system:String>
+    <system:String x:Key="Report.Hardware">Hardware Version</system:String>
+    <system:String x:Key="Report.Firmware">Firmware Version</system:String>
+    <system:String x:Key="Report.Driver">Driver Version</system:String>
+    <system:String x:Key="Report.Library">Interface Library Version</system:String>
+    <system:String x:Key="Report.Bitrate">Arbitration Bitrate (bit/s)</system:String>
+    <system:String x:Key="Report.DataBitrate">Data Bitrate (bit/s)</system:String>
+    <system:String x:Key="Report.ChannelMode">Channel Mode Code</system:String>
+    <system:String x:Key="Report.Session">Session ID</system:String>
+    <system:String x:Key="Report.Recording">Recording ID</system:String>
+    <system:String x:Key="Report.Debounce">Debounce (ms)</system:String>
+    <system:String x:Key="Report.Response">Response Limit (ms)</system:String>
+    <system:String x:Key="Report.Hold">Continuous Hold (ms)</system:String>
+    <system:String x:Key="Report.Retrigger">Retrigger Policy Code</system:String>
+    <system:String x:Key="Report.Initial">Initial Condition Policy Code</system:String>
+    <system:String x:Key="Report.Satisfaction">Response Satisfaction Code</system:String>
+    <system:String x:Key="Report.Validity">Signal Validity Configuration</system:String>
+    <system:String x:Key="Report.ReasonCode">Reason Code</system:String>
+    <system:String x:Key="Report.Source">Raw Evidence Reference</system:String>
+    <system:String x:Key="Report.Category">Category</system:String>
+    <system:String x:Key="Report.Count">Count</system:String>
+    <system:String x:Key="Report.Role">Evidence Role</system:String>
+    <system:String x:Key="Report.Domain">Time Domain</system:String>
+    <system:String x:Key="Report.Epoch">Epoch</system:String>
+    <system:String x:Key="Report.Raw">Raw Counter</system:String>
+    <system:String x:Key="Report.Zero">Zero Counter</system:String>
+    <system:String x:Key="Report.Wraps">Wrap Count</system:String>
+    <system:String x:Key="Report.Tick">Tick Ratio (s)</system:String>
+    <system:String x:Key="Report.Channel">Channel Index (zero-based)</system:String>
+    <system:String x:Key="Report.Direction">Direction Code</system:String>
+    <system:String x:Key="Report.EnumRaw">Enum Raw Value</system:String>
+    <system:String x:Key="Report.Signal">DBC Signal</system:String>
+    <system:String x:Key="Report.File">Filename</system:String>
+    <system:String x:Key="Report.Hash">SHA-256</system:String>
+    <system:String x:Key="Report.ByteLength">Frozen Byte Length</system:String>
+    <system:String x:Key="Report.WholeFile">Whole File Identity</system:String>
+    <system:String x:Key="Report.Prefix">Frozen Byte Prefix</system:String>
+    <system:String x:Key="Report.ParameterSource.Default">Case Default</system:String>
+    <system:String x:Key="Report.ParameterSource.Override">Run Override</system:String>
+    <system:String x:Key="Report.Problems">Problem List</system:String>
+    <system:String x:Key="Report.InputIssue">Input Issue Code and Source</system:String>
+    <system:String x:Key="Report.NoProblems">No violation or indeterminate assertion was found; also check the overall verdict and untriggered rules.</system:String>
+    <system:String x:Key="Report.EvidenceUnavailable">Raw evidence cannot be expanded; no substitute curve was generated. Saved verdicts and references are unchanged</system:String>
+    <system:String x:Key="Report.InvalidSamples">This signal has undecodable samples. Gaps are not joined; the report marks only valid real points and retains original frames</system:String>
+    <system:String x:Key="Report.KeyFrames">Key Raw Frames (up to 20 displayed)</system:String>
+    <system:String x:Key="Report.RawReferenceNotice">This is a bounded evidence view, not an embedded complete log. Full ranges and locations remain in the original recording and result references.</system:String>
+    <system:String x:Key="Report.Yes">Yes</system:String>
+    <system:String x:Key="Report.No">No</system:String>
+    <system:String x:Key="Report.Formats">Report Formats</system:String>
+    <system:String x:Key="Report.IncludePass">Include complete evidence for passed assertions</system:String>
+    <system:String x:Key="Report.Parent">Save Location</system:String>
+    <system:String x:Key="Report.Directory">Report Directory Name</system:String>
+    <system:String x:Key="Report.FinalPath">Final Directory (a suffix is added on conflict)</system:String>
+    <system:String x:Key="Report.Relocate">Locate Evidence Files</system:String>
+    <system:String x:Key="Report.Exporting">Generating reports in the background; cancel is available</system:String>
+    <system:String x:Key="Report.Completed">Reports saved: {0}</system:String>
+    <system:String x:Key="Report.Canceled">Export canceled. Original results and previous reports are unchanged.</system:String>
+    <system:String x:Key="Report.Failed">Reports were not generated: {0}</system:String>
+    <system:String x:Key="Report.Unrecorded">Not recorded</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_FOCUSED_SEGMENTS">Large interval: separate raw-sample views within 250 ms of trigger, decision and deadline; gaps are not connected. Full core ranges and original references are retained</system:String>
+    <system:String x:Key="Report.Conditions">Rule Conditions</system:String>
+    <system:String x:Key="Report.ExpandedData">Expanded Evidence Data</system:String>
+    <system:String x:Key="Report.Protocol">Protocol Code</system:String>
+    <system:String x:Key="Report.Dlc">DLC</system:String>
+    <system:String x:Key="Report.RangeStart">Requested Start (s)</system:String>
+    <system:String x:Key="Report.RangeEnd">Requested End (s)</system:String>
+    <system:String x:Key="Report.EvidenceWarnings">Some evidence has truncated context, focused views or missing data. Review report notices; do not assume complete evidence.</system:String>
+    <system:String x:Key="Report.Error.REPORT_EVIDENCE_UNAVAILABLE">Original files are missing or hashes differ. Use Locate Evidence Files to select this run's recording, DBC or template, then retry</system:String>
+    <system:String x:Key="Report.Error.REPORT_FORMAT_REQUIRED">Select at least one report format</system:String>
+    <system:String x:Key="Report.Error.REPORT_FINAL_RESULT_REQUIRED">Only finalized, saved runs can be exported</system:String>
+    <system:String x:Key="Report.Error.REPORT_EXCEL_CELL_LIMIT">A field exceeds Excel's 32767-character cell limit. No content was truncated; shorten the text or export PDF alone</system:String>
+    <system:String x:Key="Report.Error.REPORT_PDF_PAGE_LIMIT">The report exceeds the 10000-page guard. No incomplete PDF was published; export Excel for the structured results</system:String>
+    <system:String x:Key="Report.CoverageStart">Evaluated Start (device/log seconds)</system:String>
+    <system:String x:Key="Report.CoverageEnd">Evaluated End (device/log seconds)</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_CONTEXT_TIME_UNALIGNED">Some other-channel or Tx frames lack comparable device time. They are retained by original sequence within evidence boundaries and show -- for time; they do not enter curves or evaluation</system:String>
 </ResourceDictionary>

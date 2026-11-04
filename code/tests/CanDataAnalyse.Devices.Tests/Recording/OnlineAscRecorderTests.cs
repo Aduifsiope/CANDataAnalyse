@@ -9,6 +9,35 @@ namespace CanDataAnalyse.Devices.Tests.Recording;
 public sealed class OnlineAscRecorderTests
 {
     [Test]
+    public async Task DurableCheckpointDoesNotStopManualRecordingOrChangeWhenMoreFramesArrive()
+    {
+        var path = TemporaryPath();
+        var header = Header();
+        using var hub = new OnlineCanFrameHub(_ => { });
+        try
+        {
+            await using var recorder = await OnlineAscRecorder.StartAsync(hub, header, Options(path), EmptySnapshot);
+            hub.Publish(Frame(header, 1, 0, CanFrameDirection.Receive));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var checkpoint = await recorder.CreateCheckpointAsync(1, timeout.Token);
+            Assert.That(recorder.GetSnapshot().IsRecording, Is.True);
+            Assert.That(checkpoint.IsComplete, Is.True);
+            Assert.That(checkpoint.LastWrittenSequence, Is.EqualTo(1));
+            Assert.That(checkpoint.Files, Has.Count.EqualTo(2));
+            var lengths = checkpoint.Files.Select(file => file.ByteLength).ToArray();
+            hub.Publish(Frame(header, 2, 0, CanFrameDirection.Receive));
+            var stopped = await recorder.StopAsync();
+            Assert.That(stopped.FrameCount, Is.EqualTo(2));
+            Assert.That(checkpoint.Files.Select(file => file.ByteLength), Is.EqualTo(lengths));
+            foreach (var file in checkpoint.Files)
+                Assert.That(new FileInfo(file.FilePath).Length, Is.GreaterThan(file.ByteLength));
+            var final = await recorder.CreateCheckpointAsync(2, timeout.Token);
+            Assert.That(final.LastWrittenSequence, Is.EqualTo(2));
+        }
+        finally { DeleteVolumes(path); }
+    }
+
+    [Test]
     public async Task BacklogIsDetectedWithoutUiPollingAndRecoversWithoutDeclaringDataLoss()
     {
         var path = TemporaryPath();

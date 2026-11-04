@@ -1101,7 +1101,7 @@
 <ListItem><Paragraph>连续保持：触发至结束、首次违例或证据失效。</Paragraph></ListItem>
 <ListItem><Paragraph>持续约束：触发至 A 退出、违例或观测结束。</Paragraph></ListItem>
 </List>
-<Paragraph><Bold>当前交付边界：</Bold>窗口提供冻结证据摘要和原始行定位；完整报告、完整证据展开是后续能力，截图不能替代完整原始证据。</Paragraph>
+<Paragraph><Bold>复核与报告：</Bold>结束后通过“曲线与报文证据”核验 DBC、日志及侧车，展开相关信号、原始帧和真实行号。在线前后文默认各 5 秒，可调整；超过记录边界明确提示，不补造数据。通过“导出报告”分别勾选 Excel/PDF，报告不嵌入完整原始日志，截图也不能替代原始证据。</Paragraph>
 </FlowDocument>]]></system:String>
     <system:String x:Key="Test.Help.input.Title">用例目录、导入与运行</system:String>
     <system:String x:Key="Test.Help.input.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
@@ -1119,7 +1119,9 @@
 <Paragraph FontSize="16"><Bold>三、运行目录与当前范围</Bold></Paragraph>
 <List MarkerStyle="Disc">
 <ListItem><Paragraph>每次运行生成独立输出子目录，不覆盖上次结果；执行前冻结用例、参数及输入身份，先核验再回放。</Paragraph></ListItem>
-<ListItem><Paragraph><Bold>当前只做离线回放：</Bold>不打开设备，不主动发送 CAN；“协议测试”名称为后续在线测试预留，不代表已经支持在线执行。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>离线回放：</Bold>选择 ASC/CSV；不按通道或方向过滤原始记录。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>在线接收：</Bold>先在在线设备控制台连接设备并启动通道，再在运行配置固定一个接收通道；只有该通道 Rx 参与判定，其他通道和 Tx 不参与。测试本身不启动通道、不发送 CAN。</Paragraph></ListItem>
+<ListItem><Paragraph>在线测试先确保完整 ASC 记录；已有人工记录继续复用，停止测试不停止人工记录、通道或实时曲线。无报文等待默认 5 秒，用电脑单调时间监测健康，不用它推进设备业务期限。</Paragraph></ListItem>
 </List></FlowDocument>]]></system:String>
     <system:String x:Key="Test.Help.results.Title">结果、来源与停止</system:String>
     <system:String x:Key="Test.Help.results.Body"><![CDATA[<FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
@@ -1134,7 +1136,12 @@
 <List MarkerStyle="Decimal">
 <ListItem><Paragraph>先看规则汇总，再按规则、类型、状态筛选实例及翻页。每个实例有独立证据。</Paragraph></ListItem>
 <ListItem><Paragraph>数值实际值是物理值；枚举显示名称及原始编码。原始文件/行号用于定位真实报文。</Paragraph></ListItem>
-<ListItem><Paragraph>区分原始 t0、确认、截止、观测、采样时间和数据年龄。同时间戳按原始顺序，不合并，也不按通道/方向过滤。</Paragraph></ListItem>
+<ListItem><Paragraph>区分原始 t0、确认、截止、观测、采样时间和数据年龄。同时间戳按原始顺序，不合并；离线不筛通道/方向，在线固定所选通道 Rx。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>曲线与报文证据：</Bold>仅在运行结束后读取对应原始记录；曲线保留真实采样，A/B 游标标出核心覆盖范围。原始报文分页展示，关键来源给出 ASC 和侧车的真实行号。查看不会重跑规则或改写结论。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>历史结果和资料搬移：</Bold>JSON 保存结果和引用，不内嵌完整日志。资料缺失时定位记录目录或 DBC；名称相同但哈希不符仍拒绝。复用人工记录时，只核验本次冻结的字节前缀，之后追加不进入这次复核。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>容量：</Bold>一次复核最多 10 万原始帧、100 万相关采样；超出时明确拒绝，不自动抽稀或静默裁掉核心证据。可缩短额外上下文，但不能缩短核心覆盖范围。</Paragraph></ListItem>
+<ListItem><Paragraph><Bold>导出报告：</Bold>结果保存后或重开历史结果后，可分别勾选 Excel/PDF；均不勾选不生成。报告语言默认跟随界面，但可单独选中文或英文；不会切换界面语言，用户文字和 DBC 名称不翻译。“包含通过实例完整证据”默认关闭；违例与无法判定默认展开。每次创建新目录，重名追加序号；取消或失败不覆盖原结果和旧报告。</Paragraph></ListItem>
+<ListItem><Paragraph>Excel 含汇总、规则、参数、实例、状态统计、证据索引与展开数据，超过单 Sheet 行数自动续表；超过 Excel 15 位精度的数值用精确文本保存。PDF 的过长区间可用明确标注的重点片段展示，片段不连线；原始范围与引用不省略。资料不足、边界截断和未知时间有明确提示，不表示完整证据。</Paragraph></ListItem>
 </List>
 <Paragraph FontSize="16"><Bold>三、停止并不改写已有结论</Bold></Paragraph>
 <List MarkerStyle="Disc">
@@ -1612,4 +1619,190 @@
     <system:String x:Key="Test.Reason.NUMERIC_PRECISION_UNSUPPORTED">数值无法精确表示</system:String>
     <system:String x:Key="Test.Reason.PENDING_INSTANCE_RESOURCE_LIMIT">等待实例超过容量限制</system:String>
     <system:String x:Key="Test.Reason.PROTOCOL_MISMATCH">帧协议与 DBC 不匹配</system:String>
+    <system:String x:Key="Test.Mode.Offline">离线回放</system:String>
+    <system:String x:Key="Test.Mode.Online">在线接收</system:String>
+    <system:String x:Key="Test.Online.Configuration">在线运行配置</system:String>
+    <system:String x:Key="Test.Online.FrameSequence">会话序号 {0}</system:String>
+    <system:String x:Key="Test.Online.SourceIdentity">{0} / CAN{1}</system:String>
+    <system:String x:Key="Test.Online.Start">开始在线测试</system:String>
+    <system:String x:Key="Test.Online.Device">在线设备</system:String>
+    <system:String x:Key="Test.Online.Channel">接收通道</system:String>
+    <system:String x:Key="Test.Online.NoFrames">无报文等待（s）</system:String>
+    <system:String x:Key="Test.Online.LimitDuration">限制运行时长（s）</system:String>
+    <system:String x:Key="Test.Online.EvidenceBefore">证据前文（s）</system:String>
+    <system:String x:Key="Test.Online.EvidenceAfter">证据后文（s）</system:String>
+    <system:String x:Key="Test.Online.SelectedRules">仅运行勾选规则</system:String>
+    <system:String x:Key="Test.Online.NoSource">无可用的已启动通道</system:String>
+    <system:String x:Key="Test.Online.SourceRequired">请先在在线设备控制台连接设备并启动 CAN 通道。</system:String>
+    <system:String x:Key="Test.Online.Preparing">正在准备在线测试。</system:String>
+    <system:String x:Key="Test.Online.Observing">检查中</system:String>
+    <system:String x:Key="Test.Online.ViolationsObserved">已发现违例</system:String>
+    <system:String x:Key="Test.Online.Finalizing">正在收尾</system:String>
+    <system:String x:Key="Test.Online.LiveSummary">运行 {0} / {1}</system:String>
+    <system:String x:Key="Test.Online.Progress">运行 {0} / 接收 {1:N0} / 待处理 {2:N0} / 拒帧 {3:N0}</system:String>
+    <system:String x:Key="Test.Count.Pending">待判</system:String>
+    <system:String x:Key="Test.Error.ONLINE_SOURCE_UNAVAILABLE">所选设备或接收通道已不可用。</system:String>
+    <system:String x:Key="Test.Error.ONLINE_DURATION_INVALID">时间必须为可表示的非负秒数；等待超时和运行时长必须大于零。</system:String>
+    <system:String x:Key="Test.Error.ONLINE_RULE_SELECTION_REQUIRED">请至少勾选一条已启用规则。</system:String>
+    <system:String x:Key="Test.Online.End.USER_STOPPED">在线测试已由用户停止</system:String>
+    <system:String x:Key="Test.Online.End.DURATION_ELAPSED">在线测试已达到运行时长</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_NO_FRAMES_TIMEOUT">接收通道无报文等待超时</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_DEVICE_UNAVAILABLE">设备已断开或不可用</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_CHANNEL_UNAVAILABLE">接收通道已停止或故障</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_SOURCE_INCOMPLETE">接收数据不完整，在线测试已结束</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_RECORDING_UNAVAILABLE">原始记录已停止、替换或故障</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_RECORDING_INCOMPLETE">原始记录不完整</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_RECORDING_CHECKPOINT_FAILED">无法确认原始记录的已落盘范围</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_STREAM_ENDED">接收帧流已结束</system:String>
+    <system:String x:Key="Test.Online.End.ONLINE_STREAM_FAILED">接收帧流故障</system:String>
+    <system:String x:Key="Test.Online.End.RESULT_STORAGE_FAILED">结果保存失败</system:String>
+    <system:String x:Key="Test.Review.Title">协议测试证据复核</system:String>
+    <system:String x:Key="Test.Review.Open">曲线与报文证据</system:String>
+    <system:String x:Key="Test.Review.ExpandPass">展开通过项详情</system:String>
+    <system:String x:Key="Test.Review.Reload">重新核验</system:String>
+    <system:String x:Key="Test.Review.LocateInputs">定位记录目录</system:String>
+    <system:String x:Key="Test.Review.LocateDbc">定位 DBC</system:String>
+    <system:String x:Key="Test.Review.Range">上下文范围</system:String>
+    <system:String x:Key="Test.Review.Signals">显示信号</system:String>
+    <system:String x:Key="Test.Review.Curves">信号曲线</system:String>
+    <system:String x:Key="Test.Review.Frames">原始报文</system:String>
+    <system:String x:Key="Test.Review.FrameTime">报文时间（s）</system:String>
+    <system:String x:Key="Test.Review.Locations">关键来源</system:String>
+    <system:String x:Key="Test.Review.Sequence">原始序号</system:String>
+    <system:String x:Key="Test.Review.Direction">方向</system:String>
+    <system:String x:Key="Test.Review.CanId">CAN ID</system:String>
+    <system:String x:Key="Test.Review.Data">数据字节</system:String>
+    <system:String x:Key="Test.Review.Source">文件 / 行号</system:String>
+    <system:String x:Key="Test.Review.Volume">卷号</system:String>
+    <system:String x:Key="Test.Review.Metadata">侧车 / 行号</system:String>
+    <system:String x:Key="Test.Review.Loading">正在核验原始资料并加载证据，可取消。</system:String>
+    <system:String x:Key="Test.Review.Verified">原始资料哈希、帧身份及文件位置已核验。</system:String>
+    <system:String x:Key="Test.Review.Canceled">证据加载已取消，原运行结果未改变。</system:String>
+    <system:String x:Key="Test.Review.RangeSummary">核心区间：{0} ~ {1} s；请求区间：{2} ~ {3} s；原始可用范围：{4} ~ {5} s</system:String>
+    <system:String x:Key="Test.Review.LeadingTruncated">前文超出记录起点，已标明实际可用范围</system:String>
+    <system:String x:Key="Test.Review.TrailingTruncated">后文超出冻结记录终点，未补造数据</system:String>
+    <system:String x:Key="Test.Review.MissingFiles">资料缺失，请定位保存的记录目录、DBC 或 CSV 模板。</system:String>
+    <system:String x:Key="Test.Review.Failed">证据无法可靠加载</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_DECODE_FAILED">部分信号采样无法解码</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_SIGNAL_NO_SAMPLES">部分相关信号没有原始采样</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_RECORDING_INCOMPLETE">原始记录不完整；当前仅展示已核验的可用证据</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_SOURCE_ISSUES">运行包含采集或输入问题，未重新判定原结论</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_FILE_HASH_MISMATCH">资料哈希与运行记录不符，请重新定位对应原文件</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_FILE_TRUNCATED">文件短于运行时冻结的范围，证据不完整</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_MANIFEST_HASH_MISMATCH">结果中的原始资料清单不一致</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_FRAME_IDENTITY_MISMATCH">报文序号相同，但设备、时间或帧身份与证据不符</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_SOURCE_LOCATION_MISSING">原始记录中未找到所需证据报文</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_RECORDING_SET_INVALID">分卷或侧车不完整、顺序错误或身份不一致</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_RECORDING_SEQUENCE_GAP">记录缺少所需的原始序号</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_TIME_REGRESSION">证据时间倒退，不能拼成连续曲线</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_RESOURCE_LIMIT">证据超出单次复核容量；未截断核心区间或抽稀数据</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_TEMPLATE_HASH_MISMATCH">CSV 模板不是本次运行使用的版本</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_CASE_HASH_MISMATCH">用例快照与运行结果不一致</system:String>
+    <system:String x:Key="Test.Review.Error.REVIEW_SIGNAL_MISSING">对应 DBC 中不存在所需信号</system:String>
+    <system:String x:Key="Report.Title">协议测试报告</system:String>
+    <system:String x:Key="Report.Export">导出报告</system:String>
+    <system:String x:Key="Report.Overview">运行摘要</system:String>
+    <system:String x:Key="Report.Rules">规则清单</system:String>
+    <system:String x:Key="Report.RuleSummary">规则汇总</system:String>
+    <system:String x:Key="Report.Instances">判定实例</system:String>
+    <system:String x:Key="Report.Statistics">状态统计</system:String>
+    <system:String x:Key="Report.Evidence">证据索引</system:String>
+    <system:String x:Key="Report.Audits">触发审计</system:String>
+    <system:String x:Key="Report.Inputs">输入资料</system:String>
+    <system:String x:Key="Report.Parameters">最终参数</system:String>
+    <system:String x:Key="Report.Field">字段</system:String>
+    <system:String x:Key="Report.Value">值</system:String>
+    <system:String x:Key="Report.StatusCode">状态代码</system:String>
+    <system:String x:Key="Report.EndReason">运行结束原因</system:String>
+    <system:String x:Key="Report.EndCode">结束代码</system:String>
+    <system:String x:Key="Report.Language">报告语言</system:String>
+    <system:String x:Key="Report.Started">测试开始时间</system:String>
+    <system:String x:Key="Report.Ended">测试结束时间</system:String>
+    <system:String x:Key="Report.Saved">结果保存时间</system:String>
+    <system:String x:Key="Report.Exported">报告导出时间</system:String>
+    <system:String x:Key="Report.DbcHash">DBC SHA-256</system:String>
+    <system:String x:Key="Report.LogHash">原始记录清单 SHA-256</system:String>
+    <system:String x:Key="Report.InputIntegrity">证据完整性</system:String>
+    <system:String x:Key="Report.Incomplete">运行记录不完整或包含输入问题</system:String>
+    <system:String x:Key="Report.SavedIdentity">已保存输入身份；不代表本次重新核验</system:String>
+    <system:String x:Key="Report.Environment">导出软件与系统环境</system:String>
+    <system:String x:Key="Report.TestEnvironment">测试软件与系统环境</system:String>
+    <system:String x:Key="Report.Device">测试设备</system:String>
+    <system:String x:Key="Report.Adapter">适配器类型</system:String>
+    <system:String x:Key="Report.DeviceInstance">设备实例</system:String>
+    <system:String x:Key="Report.Serial">设备序列号</system:String>
+    <system:String x:Key="Report.Hardware">硬件版本</system:String>
+    <system:String x:Key="Report.Firmware">固件版本</system:String>
+    <system:String x:Key="Report.Driver">驱动版本</system:String>
+    <system:String x:Key="Report.Library">接口库版本</system:String>
+    <system:String x:Key="Report.Bitrate">仲裁波特率（bit/s）</system:String>
+    <system:String x:Key="Report.DataBitrate">数据波特率（bit/s）</system:String>
+    <system:String x:Key="Report.ChannelMode">通道模式代码</system:String>
+    <system:String x:Key="Report.Session">会话 ID</system:String>
+    <system:String x:Key="Report.Recording">记录 ID</system:String>
+    <system:String x:Key="Report.Debounce">消除抖动时间（ms）</system:String>
+    <system:String x:Key="Report.Response">响应时限（ms）</system:String>
+    <system:String x:Key="Report.Hold">连续保持（ms）</system:String>
+    <system:String x:Key="Report.Retrigger">再次触发策略代码</system:String>
+    <system:String x:Key="Report.Initial">起点已成立处理代码</system:String>
+    <system:String x:Key="Report.Satisfaction">响应满足方式代码</system:String>
+    <system:String x:Key="Report.Validity">信号有效期配置</system:String>
+    <system:String x:Key="Report.ReasonCode">原因代码</system:String>
+    <system:String x:Key="Report.Source">原始证据引用</system:String>
+    <system:String x:Key="Report.Category">类别</system:String>
+    <system:String x:Key="Report.Count">数量</system:String>
+    <system:String x:Key="Report.Role">证据角色</system:String>
+    <system:String x:Key="Report.Domain">时间域</system:String>
+    <system:String x:Key="Report.Epoch">纪元</system:String>
+    <system:String x:Key="Report.Raw">原始计数</system:String>
+    <system:String x:Key="Report.Zero">零点计数</system:String>
+    <system:String x:Key="Report.Wraps">回绕次数</system:String>
+    <system:String x:Key="Report.Tick">计数比例（秒）</system:String>
+    <system:String x:Key="Report.Channel">通道索引（0 起）</system:String>
+    <system:String x:Key="Report.Direction">方向代码</system:String>
+    <system:String x:Key="Report.EnumRaw">枚举原始值</system:String>
+    <system:String x:Key="Report.Signal">DBC 信号</system:String>
+    <system:String x:Key="Report.File">文件名</system:String>
+    <system:String x:Key="Report.Hash">SHA-256</system:String>
+    <system:String x:Key="Report.ByteLength">冻结字节长度</system:String>
+    <system:String x:Key="Report.WholeFile">整文件身份</system:String>
+    <system:String x:Key="Report.Prefix">冻结字节前缀</system:String>
+    <system:String x:Key="Report.ParameterSource.Default">用例默认值</system:String>
+    <system:String x:Key="Report.ParameterSource.Override">本次覆盖值</system:String>
+    <system:String x:Key="Report.Problems">问题清单</system:String>
+    <system:String x:Key="Report.InputIssue">输入问题代码与来源</system:String>
+    <system:String x:Key="Report.NoProblems">未发现违例或无法判定实例；请同时核对总体判定及未触发规则。</system:String>
+    <system:String x:Key="Report.EvidenceUnavailable">原始证据无法展开，未生成替代曲线；保存的判定及引用保持不变</system:String>
+    <system:String x:Key="Report.InvalidSamples">此信号包含无法解码的采样，不连接缺口；报告仅标出有效真实点，完整原始帧仍保留</system:String>
+    <system:String x:Key="Report.KeyFrames">关键原始帧（最多展示 20 条）</system:String>
+    <system:String x:Key="Report.RawReferenceNotice">此页为有界证据展示，不嵌入完整日志；完整资料范围与定位以原始记录及结果引用为准。</system:String>
+    <system:String x:Key="Report.Yes">是</system:String>
+    <system:String x:Key="Report.No">否</system:String>
+    <system:String x:Key="Report.Formats">报告格式</system:String>
+    <system:String x:Key="Report.IncludePass">包含通过实例完整证据</system:String>
+    <system:String x:Key="Report.Parent">保存位置</system:String>
+    <system:String x:Key="Report.Directory">报告目录名称</system:String>
+    <system:String x:Key="Report.FinalPath">最终目录（重名时自动追加序号）</system:String>
+    <system:String x:Key="Report.Relocate">定位原始资料</system:String>
+    <system:String x:Key="Report.Exporting">正在后台生成报告，可取消</system:String>
+    <system:String x:Key="Report.Completed">报告已生成：{0}</system:String>
+    <system:String x:Key="Report.Canceled">导出已取消，原结果及旧报告未改变。</system:String>
+    <system:String x:Key="Report.Failed">报告未生成：{0}</system:String>
+    <system:String x:Key="Report.Unrecorded">未记录</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_FOCUSED_SEGMENTS">区间过大，仅分别展示触发、判定及截止附近各 250 ms 的原始采样；片段间不连线，完整核心范围和原始引用仍保留</system:String>
+    <system:String x:Key="Report.Conditions">规则条件</system:String>
+    <system:String x:Key="Report.ExpandedData">展开证据数据</system:String>
+    <system:String x:Key="Report.Protocol">协议代码</system:String>
+    <system:String x:Key="Report.Dlc">DLC</system:String>
+    <system:String x:Key="Report.RangeStart">请求范围起点（s）</system:String>
+    <system:String x:Key="Report.RangeEnd">请求范围终点（s）</system:String>
+    <system:String x:Key="Report.EvidenceWarnings">部分证据存在边界截断、分段展示或资料不足；请核对报告中提示，不能将其视为完整证据。</system:String>
+    <system:String x:Key="Report.Error.REPORT_EVIDENCE_UNAVAILABLE">原始资料缺失或哈希不符，请通过“定位原始资料”选择本次运行的记录、DBC 或模板后重试</system:String>
+    <system:String x:Key="Report.Error.REPORT_FORMAT_REQUIRED">请至少勾选一种报告格式</system:String>
+    <system:String x:Key="Report.Error.REPORT_FINAL_RESULT_REQUIRED">只能导出已经完成保存的运行结果</system:String>
+    <system:String x:Key="Report.Error.REPORT_EXCEL_CELL_LIMIT">字段超过 Excel 单元格 32767 字符限制，未截断内容；请缩短相应文本或单独导出 PDF</system:String>
+    <system:String x:Key="Report.Error.REPORT_PDF_PAGE_LIMIT">报告超过 10000 页保护上限，未发布不完整 PDF；可先导出 Excel 查看全部结构化结果</system:String>
+    <system:String x:Key="Report.CoverageStart">实际检查起点（设备/日志秒）</system:String>
+    <system:String x:Key="Report.CoverageEnd">实际检查终点（设备/日志秒）</system:String>
+    <system:String x:Key="Test.Review.Warning.REVIEW_CONTEXT_TIME_UNALIGNED">部分其他通道或发送帧没有可对齐的设备时间，按原始序号保留在证据边界内，时间显示为 --；它们不参与信号曲线或判定</system:String>
 </ResourceDictionary>

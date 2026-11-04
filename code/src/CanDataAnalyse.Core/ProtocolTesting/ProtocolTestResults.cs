@@ -14,6 +14,7 @@ public sealed record ProtocolRunParameter(string Name, TestParameterType Type, T
 public sealed record ProtocolEvidenceSource(string FilePath, long RecordNumber, long FirstLine, long LastLine)
 {
     public LogParsing.RecordedLogFrameMetadata? Recording { get; init; }
+    public LogParsing.OnlineLogFrameReference? Online { get; init; }
 }
 
 public sealed record ProtocolSampleEvidence(TestSignalReference Signal, decimal SampleSeconds, decimal AgeMilliseconds,
@@ -69,14 +70,41 @@ internal sealed class ProtocolReplayException(string code, ProtocolRunEndReason 
 
 public sealed record ProtocolCaseSource(string FilePath, string ContentHash);
 
+public sealed record ProtocolOnlineRunMetadata(Guid SessionId, int ChannelIndex, Guid RecordingId,
+    string RecordingEntryPath, bool OwnsRecording, long StartExclusiveSequence, long StopInclusiveSequence,
+    long LastEvaluatedSequence, DateTimeOffset StartedAt, DateTimeOffset StoppedAt,
+    decimal DurationMilliseconds, string EndCode, bool EvidenceComplete, string DbcSnapshotFile,
+    decimal EvidenceBeforeMilliseconds, decimal EvidenceAfterMilliseconds);
+
+public sealed record ProtocolRunTiming(DateTimeOffset StartedAt, DateTimeOffset EndedAt, DateTimeOffset ResultsSavedAt);
+public sealed record ProtocolRunCoverage(decimal StartSeconds, decimal EndSeconds);
+public sealed record ProtocolRunEnvironment(string SoftwareVersion, string OperatingSystem, string Architecture,
+    string? DeviceName = null, string? AdapterType = null, string? DeviceInstanceId = null, string? SerialNumber = null,
+    string? HardwareVersion = null, string? FirmwareVersion = null, string? DriverVersion = null, string? InterfaceLibraryVersion = null,
+    int? ArbitrationBitrate = null, int? DataBitrate = null, string? ChannelMode = null);
+
 public sealed record ProtocolRunSummary(ProtocolRunEndReason EndReason, ProtocolRunVerdict Verdict,
     IReadOnlyList<ProtocolRuleRunSummary> Rules, IReadOnlyList<ProtocolInputIssue> InputIssues,
     long InputIssueCount, string CaseContentHash, string DbcContentHash, string LogContentHash,
     string? CsvTemplateSnapshotHash, Guid RunId)
 {
+    internal static ProtocolRunVerdict DetermineVerdict(ProtocolRunEndReason end,
+        IReadOnlyList<ProtocolRuleRunSummary> rules, long inputIssueCount) =>
+        end == ProtocolRunEndReason.InputChanged ? ProtocolRunVerdict.Indeterminate :
+        rules.Any(rule => rule.Violations > 0) ? ProtocolRunVerdict.Fail :
+        inputIssueCount > 0 || rules.Any(rule => rule.Indeterminate > 0 || rule.State == ProtocolRuleState.Indeterminate)
+            ? ProtocolRunVerdict.Indeterminate :
+        !rules.Any(rule => rule.Passed > 0) ? ProtocolRunVerdict.NoEffectiveVerdict :
+        end != ProtocolRunEndReason.Completed || rules.Any(rule => rule.State != ProtocolRuleState.Completed || rule.CanceledCount > 0)
+            ? ProtocolRunVerdict.Partial : ProtocolRunVerdict.Pass;
+
     public ProtocolCaseSource? SourceCase { get; init; }
     public IReadOnlyList<ProtocolRunParameter> Parameters { get; init; } = [];
     public IReadOnlyList<ProtocolInputFileEvidence> InputFiles { get; init; } = [];
+    public ProtocolOnlineRunMetadata? Online { get; init; }
+    public ProtocolRunTiming? Timing { get; init; }
+    public ProtocolRunEnvironment? Environment { get; init; }
+    public ProtocolRunCoverage? Coverage { get; init; }
 }
 
 public sealed class ProtocolTestConfigurationException(IReadOnlyList<TestCaseIssue> issues)

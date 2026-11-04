@@ -440,7 +440,7 @@ internal sealed partial class ProtocolReplayEngine
 
     private TestOperand Resolve(TestOperand value) => value.Parameter is { } name ? parameters[name].DefaultValue : value;
     internal static ProtocolEvidenceSource Position(LogRecordSource source) =>
-        new(source.FilePath, source.RecordNumber, source.FirstLine, source.LastLine) { Recording = source.Recording };
+        new(source.FilePath, source.RecordNumber, source.FirstLine, source.LastLine) { Recording = source.Recording, Online = source.Online };
     private sealed record Binding(CanMessageDefinition Message, CanSignalDefinition Signal)
     {
         public CanSignalDefinition RawSignal { get; } = new(Signal.Name, Signal.StartBit, Signal.Length,

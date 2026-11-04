@@ -5,7 +5,13 @@ namespace CanDataAnalyse.Core.LogParsing;
 public sealed record LogRecordSource(string FilePath, long RecordNumber, long FirstLine, long LastLine, string RawRecord)
 {
     public RecordedLogFrameMetadata? Recording { get; init; }
+    public OnlineLogFrameReference? Online { get; init; }
 }
+
+public sealed record OnlineLogFrameReference(Guid RecordingId, Guid SessionId, string AdapterType,
+    string DeviceInstanceId, long SessionSequence, int ChannelIndex, CanFrameDirection Direction,
+    string? TimeDomainId, long Epoch, ulong? RawTimestamp, ulong? ZeroRawTimestamp, long WrapCount,
+    ulong TickDurationNumerator, ulong TickDurationDenominator, int CounterBitWidth, ulong? CounterModulus);
 
 public sealed record RecordedLogFrameMetadata(Guid RecordingId, Guid SessionId, string AdapterType,
     string DeviceInstanceId, int PartIndex, long SessionSequence, string MetadataPath, long MetadataLine,

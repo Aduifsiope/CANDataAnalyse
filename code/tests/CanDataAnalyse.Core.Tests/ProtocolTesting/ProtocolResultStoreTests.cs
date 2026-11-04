@@ -27,11 +27,22 @@ public sealed class ProtocolResultStoreTests
         { await writer.AppendAssertionAsync(rows[0]); await writer.CompleteAsync(summary); }
         var headerPath = Path.Combine(path, "run.json"); var completionPath = Path.Combine(path, "completion.json");
         var header = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(headerPath))!; header.AsObject().Remove("SourceCase");
-        var completion = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(completionPath))!; completion["Summary"]!.AsObject().Remove("SourceCase");
+        var completion = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(completionPath))!;
+        completion["Summary"]!.AsObject().Remove("SourceCase");
+        completion["Summary"]!.AsObject().Remove("Online");
+        completion["Summary"]!.AsObject().Remove("Timing");
+        completion["Summary"]!.AsObject().Remove("Environment");
+        completion["Summary"]!.AsObject().Remove("Coverage");
+        foreach (var file in completion["Summary"]!["InputFiles"]!.AsArray()) file!.AsObject().Remove("ByteLength");
         await File.WriteAllTextAsync(headerPath, header.ToJsonString()); await File.WriteAllTextAsync(completionPath, completion.ToJsonString());
         await using var reader = await ProtocolRunResultReader.OpenAsync(path);
+        Assert.That(reader.DirectoryPath, Is.EqualTo(Path.GetFullPath(path)));
         Assert.That(reader.IsFinalized, Is.True); Assert.That(reader.SourceCase, Is.Null); Assert.That(reader.Summary!.SourceCase, Is.Null);
         Assert.That(reader.Summary.CaseContentHash, Is.EqualTo(summary.CaseContentHash));
+        Assert.That(reader.Summary.Online, Is.Null);
+        Assert.That(reader.Summary.Timing, Is.Null); Assert.That(reader.Summary.Environment, Is.Null);
+        Assert.That(reader.Summary.Coverage, Is.Null);
+        Assert.That(reader.Summary.InputFiles.All(file => file.ByteLength is null), Is.True);
     }
 
     [TestCase(false)]
@@ -421,6 +432,21 @@ public sealed class ProtocolResultStoreTests
         Assert.That(reader.Summary!.Rules.Single().TriggerCount, Is.EqualTo(2));
         Assert.That(reader.Summary.Rules.Single().Passed, Is.EqualTo(1));
         Assert.That(reader.Summary.Rules.Single().Violations, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ActiveWriterFiltersCommittedViolationsBeforeTheRunHasFinished()
+    {
+        var input = await CreateInput(2);
+        await File.WriteAllTextAsync(input.Log, (await File.ReadAllTextAsync(input.Log)).Replace("1.025 1 101 Rx d 1 01", "1.025 1 101 Rx d 1 00"));
+        var (summary, rows) = await Collect(input);
+        await using var writer = await ProtocolRunResultWriter.CreateAsync(Path.Combine(directory, "live-filter"), summary.RunId, input.Definition);
+        foreach (var row in rows) await writer.AppendAssertionAsync(row);
+        var page = await writer.ReadAssertionsPageAsync(0, 100, verdict: ProtocolAssertionVerdict.Violation);
+        Assert.That(page.TotalCount, Is.EqualTo(1));
+        Assert.That(page.Entries.Single().InstanceNumber, Is.EqualTo(2));
+        Assert.That(File.Exists(Path.Combine(writer.DirectoryPath, "completion.json")), Is.False);
+        await writer.CompleteAsync(summary);
     }
 
     private static async Task<(ProtocolRunSummary Summary, List<ProtocolAssertionResult> Rows)> Collect(

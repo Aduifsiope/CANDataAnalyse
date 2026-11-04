@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -19,20 +20,25 @@ public partial class ProtocolTestWindow
 
     private async Task RefreshResultsAsync()
     {
-        loading = true;
         var reader = Workspace.Results;
-        ResultRuleBox.ItemsSource = new[] { new ResultRuleChoice(null, ProtocolTestUi.Text("Test.AllRules")) }.Concat(
-            reader?.Definition.Rules.Where(r => r.Enabled).Select(r => new ResultRuleChoice(r.Id, r.Name)) ?? []).ToArray();
-        ResultRuleBox.SelectedIndex = 0;
-        ResultKindBox.ItemsSource = new[] { new ResultKindChoice(0), new ResultKindChoice(1) }; ResultKindBox.SelectedIndex = 0;
-        RefreshStateChoices();
-        ResetPageOffsets(); loading = false;
+        InitializeResultFilters(reader?.Definition);
         RefreshResultLabels(); await RefreshPageAsync();
         RunProgressBar.IsIndeterminate = false;
         RunProgressBar.Value = (reader?.Summary ?? Workspace.LastRun?.Summary)?.EndReason == ProtocolRunEndReason.Completed ? 100 : 0;
     }
+    private void InitializeResultFilters(TestCaseDefinition? definition)
+    {
+        loading = true;
+        ResultRuleBox.ItemsSource = new[] { new ResultRuleChoice(null, ProtocolTestUi.Text("Test.AllRules")) }.Concat(
+            definition?.Rules.Where(r => r.Enabled).Select(r => new ResultRuleChoice(r.Id, r.Name)) ?? []).ToArray();
+        ResultRuleBox.SelectedIndex = 0;
+        ResultKindBox.ItemsSource = new[] { new ResultKindChoice(0), new ResultKindChoice(1) }; ResultKindBox.SelectedIndex = 0;
+        RefreshStateChoices();
+        ResetPageOffsets(); loading = false;
+    }
     private void RefreshResultLabels()
     {
+        if (liveOnlineView) { RefreshOnlineProgress(); return; }
         var reader = Workspace.Results;
         var summary = reader?.Summary ?? Workspace.LastRun?.Summary;
         RunVerdictText.Text = summary is null ? string.Empty : ProtocolTestUi.Format("Test.OverallVerdict", ProtocolTestUi.Text("Test.RunVerdict." + summary.Verdict));
@@ -64,8 +70,10 @@ public partial class ProtocolTestWindow
         pageCancellation?.Cancel(); pageCancellation?.Dispose();
         var cancellation = new CancellationTokenSource(); pageCancellation = cancellation;
         var reader = Workspace.Results;
-        pageLoading = reader is not null;
-        if (reader is null) { ResetPageOffsets(); return; }
+        var online = liveOnlineView ? Workspace.OnlineRun : null;
+        pageLoading = reader is not null || online is not null;
+        if (reader is null && online is null) { ResetPageOffsets(); return; }
+        var definition = online?.Definition ?? reader!.Definition;
         var ruleId = (ResultRuleBox.SelectedItem as ResultRuleChoice)?.Id;
         var offset = requestedOffset ?? pageOffset; var kind = ResultKindBox.SelectedIndex;
         var outcome = (ResultStateBox.SelectedItem as ResultStateChoice)?.Code;
@@ -77,34 +85,53 @@ public partial class ProtocolTestWindow
             long total;
             if (kind == 1)
             {
-                var page = await reader.ReadAuditsPageAsync(offset, PageSize, ruleId, cancellation.Token,
-                    outcome is null ? null : (ProtocolTriggerAuditKind)outcome);
+                var page = online is null
+                    ? await reader!.ReadAuditsPageAsync(offset, PageSize, ruleId, cancellation.Token, outcome is null ? null : (ProtocolTriggerAuditKind)outcome)
+                    : await online.ReadAuditsPageAsync(offset, PageSize, ruleId, cancellation.Token, outcome is null ? null : (ProtocolTriggerAuditKind)outcome);
                 rows = page.Entries.Select(r => new InstanceRow(null, r, RuleName(r.RuleId))).ToArray(); total = page.TotalCount;
             }
             else
             {
-                var page = await reader.ReadAssertionsPageAsync(offset, PageSize, ruleId, cancellation.Token,
-                    outcome is null ? null : (ProtocolAssertionVerdict)outcome);
+                var page = online is null
+                    ? await reader!.ReadAssertionsPageAsync(offset, PageSize, ruleId, cancellation.Token, outcome is null ? null : (ProtocolAssertionVerdict)outcome)
+                    : await online.ReadAssertionsPageAsync(offset, PageSize, ruleId, cancellation.Token, outcome is null ? null : (ProtocolAssertionVerdict)outcome);
                 assertions = page.Entries;
                 rows = page.Entries.Select(r => new InstanceRow(r, null, RuleName(r.RuleId))).ToArray(); total = page.TotalCount;
             }
-            if (cancellation.IsCancellationRequested || IsClosed || !ReferenceEquals(Workspace.Results, reader)) return;
+            if (cancellation.IsCancellationRequested || IsClosed || (online is null
+                ? liveOnlineView || !ReferenceEquals(Workspace.Results, reader)
+                : !liveOnlineView || !ReferenceEquals(Workspace.OnlineRun, online))) return;
             pageOffset = offset;
             if (requestedIndex is { } index)
             {
                 if (index == pageOffsets.Count) pageOffsets.Add(offset);
                 pageIndex = index;
             }
-            DisplayedAssertions = assertions; pageTotal = total;
-            pageCount = rows.Count; InstanceGrid.ItemsSource = rows; InstanceGrid.SelectedIndex = rows.Count == 0 ? -1 : 0;
+            pageTotal = total; pageCount = rows.Count;
+            var current = InstanceGrid.ItemsSource as IReadOnlyList<InstanceRow>;
+            var unchanged = online is not null && current?.Count == rows.Count && current.Zip(rows).All(pair =>
+                pair.First.Number == pair.Second.Number && pair.First.Assertion?.RuleId == pair.Second.Assertion?.RuleId &&
+                pair.First.Audit?.RuleId == pair.Second.Audit?.RuleId);
+            if (!unchanged)
+            {
+                var selected = InstanceGrid.SelectedItem as InstanceRow;
+                DisplayedAssertions = assertions; InstanceGrid.ItemsSource = rows;
+                InstanceGrid.SelectedItem = online is not null && selected is not null ? rows.FirstOrDefault(row =>
+                    row.Number == selected.Number && row.Assertion?.RuleId == selected.Assertion?.RuleId && row.Audit?.RuleId == selected.Audit?.RuleId)
+                    ?? rows.FirstOrDefault() : rows.FirstOrDefault();
+                if (online is null && reader?.Summary?.Online is not null && selected is null)
+                    InstanceGrid.SelectedItem = rows.FirstOrDefault(row => row.Assertion?.Verdict is ProtocolAssertionVerdict.Violation or ProtocolAssertionVerdict.Indeterminate)
+                        ?? rows.FirstOrDefault();
+            }
             PreviousPageButton.IsEnabled = pageIndex > 0;
             NextPageButton.IsEnabled = offset + pageCount < pageTotal;
             PageText.Text = ProtocolTestUi.Format("Test.PageRange", pageCount == 0 ? 0 : offset + 1, offset + pageCount, pageTotal);
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception exception) { if (!IsClosed) ProgressText.Text = ProtocolTestUi.Format("Test.CommandFailed", exception.Message); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested || online is not null) { }
+        catch (Exception exception)
+        { if (!IsClosed && (online is null || !online.Completion.IsCompleted)) ProgressText.Text = ProtocolTestUi.Format("Test.CommandFailed", exception.Message); }
         finally { if (ReferenceEquals(pageCancellation, cancellation)) { pageLoading = false; if (!IsClosed) UpdateAvailability(); } }
-        string RuleName(Guid id) => reader.Definition.Rules.FirstOrDefault(rule => rule.Id == id)?.Name ?? id.ToString();
+        string RuleName(Guid id) => definition.Rules.FirstOrDefault(rule => rule.Id == id)?.Name ?? id.ToString();
     }
     private async void ResultFilter_Changed(object sender, SelectionChangedEventArgs e)
     {
@@ -115,7 +142,7 @@ public partial class ProtocolTestWindow
     }
     private void SummarySelection_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (loading || busy || Workspace.IsBusy || SummaryGrid.SelectedItem is not SummaryRow row) return;
+        if (loading || (!liveOnlineView && (busy || Workspace.IsBusy)) || SummaryGrid.SelectedItem is not SummaryRow row) return;
         var choice = ResultRuleBox.Items.OfType<ResultRuleChoice>().FirstOrDefault(item => item.Id == row.Summary.RuleId);
         if (choice is not null) ResultRuleBox.SelectedItem = choice;
     }
@@ -148,6 +175,7 @@ public partial class ProtocolTestWindow
     private async void ViewSource_Click(object sender, RoutedEventArgs e)
     {
         if (SourceBox.SelectedItem is not SourceChoice choice) return;
+        if (choice.Source.Online is not null) { await OpenReviewAsync(choice.Source); return; }
         var window = new Window { Owner = this, Width = 950, Height = 600, MinWidth = 600, MinHeight = 350, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         window.SetResourceReference(TitleProperty, "Test.ViewSource"); ProtocolTestUi.AttachFallback(window);
         var text = new TextBox { IsReadOnly = true, FontFamily = new("Consolas"), FontSize = TextPresentation.BodySize,
@@ -174,14 +202,40 @@ public partial class ProtocolTestWindow
         catch (Exception exception) { if (!closed) status.Text = ProtocolTestUi.Format("Test.CommandFailed", exception.Message); }
         finally { loadFinished = true; if (closed) cancellation.Dispose(); }
     }
+
+    private async void ReviewEvidence_Click(object sender, RoutedEventArgs e) => await OpenReviewAsync();
+
+    private void ExportReports_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || Workspace.IsBusy || liveOnlineView || Workspace.Results is not { IsFinalized: true, Summary: { } summary } reader) return;
+        new ProtocolReportExportWindow(reader.DirectoryPath, reader.Definition, summary) { Owner = this, Icon = Icon }.Show();
+    }
+
+    internal async Task<ProtocolEvidenceReviewWindow?> OpenReviewAsync(ProtocolEvidenceSource? focus = null)
+    {
+        if (liveOnlineView || busy || Workspace.IsBusy || InstanceGrid.SelectedItem is not InstanceRow row || Workspace.Results is not { } reader ||
+            (reader.Summary ?? Workspace.LastRun?.Summary) is not { } summary) return null;
+        var root = reader.DirectoryPath;
+        var snapshot = System.IO.Path.Combine(root, summary.Online?.DbcSnapshotFile ?? "dbc.snapshot.dbc");
+        var request = new ProtocolEvidenceReviewRequest(root, reader.Definition, summary, row.Assertion, row.Audit)
+        { DbcPath = System.IO.File.Exists(snapshot) ? null : Workspace.DbcPath };
+        var window = new ProtocolEvidenceReviewWindow(request, focus) { Owner = this, Icon = Icon };
+        window.Show(); await window.LoadReviewAsync(); return window;
+    }
     private sealed record ResultRuleChoice(Guid? Id, string Name) { public override string ToString() => Id is null ? ProtocolTestUi.Text("Test.AllRules") : Name; }
     private sealed record ResultKindChoice(int Kind) { public override string ToString() => ProtocolTestUi.Text(Kind == 0 ? "Test.Instances" : "Test.TriggerAudits"); }
     private sealed record ResultStateChoice(int? Code, string Key) { public override string ToString() => ProtocolTestUi.Text(Key); }
-    private sealed record SummaryRow(string Name, ProtocolRuleRunSummary Summary)
+    private sealed class SummaryRow(string name, ProtocolRuleRunSummary summary, bool live = false) : INotifyPropertyChanged
     {
-        public string Verdict => ProtocolTestUi.Text("Test.RuleVerdict." + Summary.Verdict);
+        public string Name { get; } = name;
+        public ProtocolRuleRunSummary Summary { get; private set; } = summary;
+        public string Verdict => live ? ProtocolTestUi.Text(Summary.Violations > 0 ? "Test.Online.ViolationsObserved" : "Test.Online.Observing")
+            : ProtocolTestUi.Text("Test.RuleVerdict." + Summary.Verdict);
         public Brush VerdictBrush => Summary.Verdict == ProtocolRuleVerdict.Fail ? Brushes.Firebrick :
-            Summary.Verdict == ProtocolRuleVerdict.Pass ? Brushes.DarkGreen : Brushes.DarkGoldenrod;
+            !live && Summary.Verdict == ProtocolRuleVerdict.Pass ? Brushes.DarkGreen : Brushes.DarkGoldenrod;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void Update(ProtocolRuleRunSummary value)
+        { if (Summary == value) return; Summary = value; PropertyChanged?.Invoke(this, new(null)); }
     }
     private sealed record SourceChoice(string Name, ProtocolEvidenceSource Source)
     { public override string ToString() => $"{Name} : {ProtocolResultExplanation.SourceLabel(Source)}"; }

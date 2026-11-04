@@ -81,16 +81,16 @@ public sealed class ProtocolRunResultWriter : IAsyncDisposable
     }
 
     public Task<ProtocolResultPage<ProtocolAssertionResult>> ReadAssertionsPageAsync(long offset, int size,
-        Guid? ruleId = null, CancellationToken cancellationToken = default)
+        Guid? ruleId = null, CancellationToken cancellationToken = default, ProtocolAssertionVerdict? verdict = null)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
-        return assertions.ReadPageAsync(offset, size, ruleId, cancellationToken);
+        return assertions.ReadPageAsync(offset, size, ruleId, cancellationToken, verdict is null ? null : (int)verdict);
     }
     public Task<ProtocolResultPage<ProtocolTriggerAudit>> ReadAuditsPageAsync(long offset, int size,
-        Guid? ruleId = null, CancellationToken cancellationToken = default)
+        Guid? ruleId = null, CancellationToken cancellationToken = default, ProtocolTriggerAuditKind? kind = null)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
-        return audits.ReadPageAsync(offset, size, ruleId, cancellationToken);
+        return audits.ReadPageAsync(offset, size, ruleId, cancellationToken, kind is null ? null : (int)kind);
     }
 
     public async Task CompleteAsync(ProtocolRunSummary summary, CancellationToken cancellationToken = default)

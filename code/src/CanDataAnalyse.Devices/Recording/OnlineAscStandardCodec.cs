@@ -53,6 +53,14 @@ public static class OnlineAscStandardCodec
     {
         using var ascReader = new StreamReader(ascPath, new UTF8Encoding(false, true));
         using var metadataReader = new StreamReader(MetadataPath(ascPath), new UTF8Encoding(false, true));
+        foreach (var record in ReadRecords(ascReader, metadataReader, headerObserved, endObserved)) yield return record;
+    }
+
+    // Explicit prefix mode is used only with separately hash-verified, durable byte boundaries.
+    public static IEnumerable<OnlineAscStandardRecord> ReadRecords(TextReader ascReader, TextReader metadataReader,
+        Action<OnlineAscV1Header>? headerObserved = null, Action<OnlineAscV1End>? endObserved = null,
+        bool allowUnsealed = false, bool allowIncompleteEnd = false)
+    {
         var header = OnlineAscV1Codec.ReadHeader(metadataReader);
         headerObserved?.Invoke(header);
         ValidateHeader(ascReader);
@@ -60,9 +68,11 @@ public static class OnlineAscStandardCodec
         var ascLine = 4L;
         var metadataLine = 2L;
         string? metadataRecord = null;
+        var ended = false;
 
-        foreach (var frame in OnlineAscV1Codec.ReadMetadataFrames(metadataReader, header, endObserved,
-                     observed => metadataRecord = observed))
+        foreach (var frame in OnlineAscV1Codec.ReadMetadataFrames(metadataReader, header,
+                     end => { ended = true; endObserved?.Invoke(end); },
+                     observed => metadataRecord = observed, allowUnsealed, allowIncompleteEnd))
         {
             metadataLine++;
             string? line = null;
@@ -77,7 +87,7 @@ public static class OnlineAscStandardCodec
             yield return new(frame, frameLine, line, metadataLine, metadataRecord!);
         }
 
-        if (ascReader.ReadLine() != EndTriggerBlock || ascReader.ReadLine() is not null)
+        if (ended ? ascReader.ReadLine() != EndTriggerBlock || ascReader.ReadLine() is not null : ascReader.ReadLine() is not null)
             throw new InvalidDataException("ASC trigger block is missing or contains unexpected events.");
     }
 

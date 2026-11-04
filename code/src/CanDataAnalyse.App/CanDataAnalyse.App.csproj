@@ -13,6 +13,10 @@
 
   <ItemGroup>
     <None Update="Resources\Lucide-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Resources\Localization\Strings.*.xaml">
+      <LogicalName>ReportStrings.%(Filename).xml</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
     <EmbeddedResource Include="..\..\..\docs\protocol-testing\case-authoring-guide.*.md">
       <LogicalName>ProtocolTesting.%(Filename)%(Extension)</LogicalName>
       <WithCulture>false</WithCulture>

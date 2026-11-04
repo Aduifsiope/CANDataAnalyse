@@ -6,6 +6,7 @@ using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.ProtocolTesting;
 using CanDataAnalyse.Core.ProtocolTesting.Storage;
+using CanDataAnalyse.App.Online;
 
 namespace CanDataAnalyse.App.ProtocolTesting;
 
@@ -17,8 +18,14 @@ internal sealed record ProtocolSignalChoice(TestSignalReference Reference, CanMe
 }
 
 internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? resultFiles = null, ProtocolTestDocument? document = null,
-    IProgress<ProtocolRunProgress>? runObserver = null) : IAsyncDisposable
+    IProgress<ProtocolRunProgress>? runObserver = null, OnlineCanWorkspaceService? onlineWorkspace = null,
+    TimeProvider? onlineTime = null) : IAsyncDisposable
 {
+    private readonly OnlineProtocolTestCoordinator? onlineCoordinator = onlineWorkspace is null ? null : new(onlineWorkspace, onlineTime, resultFiles);
+    public OnlineCanWorkspaceService? OnlineWorkspace => onlineWorkspace;
+    public OnlineProtocolTestRun? OnlineRun { get; private set; }
+    public Task<bool> OnlineStarted { get; private set; } = Task.FromResult(false);
+    public bool IsOnlineOperation => Volatile.Read(ref activeOperation) == 3;
     public ProtocolTestDocument Document { get; } = document ?? new();
     public CanDatabase? Database { get; private set; }
     public string? DbcPath { get; private set; }
@@ -30,7 +37,7 @@ internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? res
     public ProtocolRunProgressState Progress { get; private set; } = new();
     public StoredProtocolRun? LastRun { get; private set; }
     public ProtocolRunResultReader? Results { get; private set; }
-    public bool IsRunning => Volatile.Read(ref activeOperation) == 1;
+    public bool IsRunning => Volatile.Read(ref activeOperation) is 1 or 3;
     public bool IsBusy => Volatile.Read(ref activeOperation) != 0;
     public bool IsLoadingResults { get; private set; }
     public bool ResultsLoadCanceled { get; private set; }
@@ -151,8 +158,53 @@ internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? res
     public void Cancel()
     {
         // Completion may be reported just before the continuation starts loading results.
-        if (IsLoadingResults || Progress.Latest?.Stage == ProtocolRunStage.Finished) Interlocked.Exchange(ref cancelResultsRequested, 1);
-        TryCancel(cancellation); TryCancel(resultLoadingCancellation);
+        if (IsLoadingResults || Progress.Latest?.Stage == ProtocolRunStage.Finished || IsOnlineOperation && OnlineRun?.Completion.IsCompleted == true)
+            Interlocked.Exchange(ref cancelResultsRequested, 1);
+        TryCancel(cancellation); TryCancel(resultLoadingCancellation); OnlineRun?.RequestStop();
+    }
+
+    public async Task<StoredProtocolRun> RunOnlineAsync(OnlineProtocolTestRequest request)
+    {
+        var finished = BeginOperation(3);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        OnlineStarted = started.Task; OnlineRun = null;
+        ProtocolRunResultReader? opened = null;
+        try
+        {
+            if (onlineCoordinator is null) throw new InvalidOperationException("ONLINE_SOURCE_UNAVAILABLE");
+            if (Document.IsDirty || Document.FilePath is null) throw new InvalidOperationException("TEST_SAVE_REQUIRED");
+            if (DbcPath is null) throw new InvalidOperationException("DBC_REQUIRED");
+            cancellation = new();
+            if (disposed != 0) cancellation.Cancel();
+            Progress = new(); Interlocked.Exchange(ref cancelResultsRequested, 0);
+            OnlineRun = await onlineCoordinator.StartAsync(request with
+            { Definition = Document.Definition, DbcPath = DbcPath, SourceCase = Document.SourceCase }, cancellation.Token);
+            if (cancellation.IsCancellationRequested) OnlineRun.RequestStop();
+            started.TrySetResult(true);
+            var saved = await OnlineRun.Completion;
+            var loadCanceled = false;
+            if (disposed == 0)
+            {
+                resultLoadingCancellation = new(); IsLoadingResults = true;
+                if (disposed != 0 || Volatile.Read(ref cancelResultsRequested) != 0) resultLoadingCancellation.Cancel();
+                try { opened = await ProtocolRunResultReader.OpenAsync(saved.DirectoryPath, resultLoadingCancellation.Token); }
+                catch (OperationCanceledException) when (resultLoadingCancellation.IsCancellationRequested) { loadCanceled = true; }
+                finally { IsLoadingResults = false; }
+            }
+            if (Results is not null) await Results.DisposeAsync();
+            Results = opened; opened = null; LastRun = saved; ResultsLoadCanceled = loadCanceled;
+            return saved;
+        }
+        finally
+        {
+            try { if (opened is not null) await opened.DisposeAsync(); }
+            finally
+            {
+                started.TrySetResult(false);
+                resultLoadingCancellation?.Dispose(); resultLoadingCancellation = null; IsLoadingResults = false;
+                cancellation?.Dispose(); cancellation = null; Interlocked.Exchange(ref activeOperation, 0); finished.TrySetResult();
+            }
+        }
     }
     private static void TryCancel(CancellationTokenSource? source)
     {
@@ -193,6 +245,7 @@ internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? res
         }
         Cancel();
         if (pending is not null) await pending;
+        if (onlineCoordinator is not null) await onlineCoordinator.DisposeAsync();
         if (Results is not null) await Results.DisposeAsync();
     }
     private TaskCompletionSource BeginOperation(int kind)

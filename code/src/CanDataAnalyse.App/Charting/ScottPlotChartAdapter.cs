@@ -1208,7 +1208,7 @@ public sealed class ScottPlotChartAdapter
             }
             plot.Axes.Bottom.TickGenerator = new NumericAutomatic
             {
-                LabelFormatter = value => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                LabelFormatter = value => value.ToString("0.################", System.Globalization.CultureInfo.InvariantCulture)
             };
             plot.Axes.Bottom.Label.Text = "s";
             return;

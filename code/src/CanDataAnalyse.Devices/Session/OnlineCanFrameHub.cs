@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using CanDataAnalyse.Core.Domain;
 
 namespace CanDataAnalyse.Devices.Session;
 
@@ -14,13 +15,19 @@ public interface IOnlineCanFrameSource
     OnlineCanFrameSubscription Subscribe(
         string consumerName,
         int capacity,
-        OnlineFrameDeliveryClass deliveryClass);
+        OnlineFrameDeliveryClass deliveryClass,
+        OnlineCanFrameFilter? filter = null);
 }
+
+public sealed record OnlineCanFrameFilter(int ChannelIndex, CanFrameDirection Direction);
 
 public sealed class OnlineCanFrameSubscription : IDisposable
 {
+    private readonly object _deliveryGate = new();
     private readonly Action<OnlineCanFrameSubscription> _dispose;
+    private readonly OnlineCanFrameFilter? _filter;
     private int _disposed;
+    private bool _completed;
     private long _lastEnqueuedSequence;
     private long _rejectedCount;
     private long _firstRejectedSequence;
@@ -30,12 +37,14 @@ public sealed class OnlineCanFrameSubscription : IDisposable
         string consumerName,
         OnlineFrameDeliveryClass deliveryClass,
         Channel<OnlineCanFrame> channel,
-        Action<OnlineCanFrameSubscription> dispose)
+        Action<OnlineCanFrameSubscription> dispose,
+        OnlineCanFrameFilter? filter)
     {
         ConsumerName = consumerName;
         DeliveryClass = deliveryClass;
         Channel = channel;
         _dispose = dispose;
+        _filter = filter;
     }
 
     public string ConsumerName { get; }
@@ -58,21 +67,45 @@ public sealed class OnlineCanFrameSubscription : IDisposable
 
     internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
-    internal void RecordEnqueued(long sequence) => Interlocked.Exchange(ref _lastEnqueuedSequence, sequence);
-
-    internal void RecordRejected(long sequence)
+    internal bool TryPublish(OnlineCanFrame frame)
     {
-        if (Interlocked.Increment(ref _rejectedCount) == 1)
-            Interlocked.Exchange(ref _firstRejectedSequence, sequence);
-        Interlocked.Exchange(ref _lastRejectedSequence, sequence);
+        lock (_deliveryGate)
+        {
+            if (_completed || _filter is { } filter &&
+                (frame.ChannelIndex != filter.ChannelIndex || frame.Direction != filter.Direction)) return false;
+            if (Channel.Writer.TryWrite(frame))
+            {
+                Interlocked.Exchange(ref _lastEnqueuedSequence, frame.SessionSequence);
+                return false;
+            }
+            if (DeliveryClass == OnlineFrameDeliveryClass.Display) return false;
+            if (Interlocked.Increment(ref _rejectedCount) == 1)
+                Interlocked.Exchange(ref _firstRejectedSequence, frame.SessionSequence);
+            Interlocked.Exchange(ref _lastRejectedSequence, frame.SessionSequence);
+            return DeliveryClass == OnlineFrameDeliveryClass.Complete;
+        }
+    }
+
+    internal void Complete(Exception? error = null)
+    {
+        lock (_deliveryGate)
+        {
+            _completed = true;
+            Channel.Writer.TryComplete(error);
+        }
     }
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        lock (_deliveryGate)
         {
-            _dispose(this);
+            if (_disposed != 0) return;
+            _disposed = 1;
+            _completed = true;
+            Channel.Writer.TryComplete();
         }
+        // Completion and sequence publication share a gate, so disposal fences the input boundary.
+        _dispose(this);
     }
 }
 
@@ -92,13 +125,15 @@ public sealed class OnlineCanFrameHub : IOnlineCanFrameSource, IDisposable
     public OnlineCanFrameSubscription Subscribe(
         string consumerName,
         int capacity,
-        OnlineFrameDeliveryClass deliveryClass)
+        OnlineFrameDeliveryClass deliveryClass,
+        OnlineCanFrameFilter? filter = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(consumerName);
         if (capacity <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(capacity));
         }
+        if (filter is { ChannelIndex: < 0 }) throw new ArgumentOutOfRangeException(nameof(filter));
 
         lock (_gate)
         {
@@ -120,7 +155,8 @@ public sealed class OnlineCanFrameHub : IOnlineCanFrameSource, IDisposable
                 consumerName,
                 deliveryClass,
                 channel,
-                Remove);
+                Remove,
+                filter);
             _subscriptions.Add(consumerName, subscription);
             return subscription;
         }
@@ -142,17 +178,7 @@ public sealed class OnlineCanFrameHub : IOnlineCanFrameSource, IDisposable
 
         foreach (var subscription in subscriptions)
         {
-            if (subscription.Channel.Writer.TryWrite(frame))
-            {
-                subscription.RecordEnqueued(frame.SessionSequence);
-            }
-            else if (subscription.DeliveryClass != OnlineFrameDeliveryClass.Display &&
-                     !subscription.IsDisposed)
-            {
-                subscription.RecordRejected(frame.SessionSequence);
-                if (subscription.DeliveryClass == OnlineFrameDeliveryClass.Complete)
-                    _completeOverflow(1);
-            }
+            if (subscription.TryPublish(frame)) _completeOverflow(1);
         }
     }
 
@@ -173,7 +199,7 @@ public sealed class OnlineCanFrameHub : IOnlineCanFrameSource, IDisposable
 
         foreach (var subscription in subscriptions)
         {
-            subscription.Channel.Writer.TryComplete(error);
+            subscription.Complete(error);
         }
     }
 
@@ -185,7 +211,5 @@ public sealed class OnlineCanFrameHub : IOnlineCanFrameSource, IDisposable
         {
             _subscriptions.Remove(subscription.ConsumerName);
         }
-
-        subscription.Channel.Writer.TryComplete();
     }
 }

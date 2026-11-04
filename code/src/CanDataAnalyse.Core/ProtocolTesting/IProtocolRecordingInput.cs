@@ -8,7 +8,11 @@ public interface IProtocolRecordingInput : ILogEventParser
     IReadOnlyList<string> EvidenceFilePaths { get; }
 }
 
-public sealed record ProtocolInputFileEvidence(string FilePath, string ContentHash);
+public sealed record ProtocolInputFileEvidence(string FilePath, string ContentHash)
+{
+    // An active manual recording remains appendable; only this durable prefix belongs to the run.
+    public long? ByteLength { get; init; }
+}
 
 public sealed class ProtocolInputException(string code, ProtocolEvidenceSource? source = null,
     bool inputChanged = false, Exception? innerException = null) : IOException(code, innerException)

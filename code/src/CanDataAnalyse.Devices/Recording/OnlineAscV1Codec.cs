@@ -132,15 +132,15 @@ public static class OnlineAscV1Codec
         TextReader reader,
         OnlineAscV1Header header,
         Action<OnlineAscV1End>? endObserved = null,
-        Action<string>? frameRecordObserved = null) =>
-        ReadFramesCore(reader, header, expectStandardLines: false, endObserved, frameRecordObserved);
+        Action<string>? frameRecordObserved = null, bool allowUnsealed = false, bool allowIncompleteEnd = false) =>
+        ReadFramesCore(reader, header, expectStandardLines: false, endObserved, frameRecordObserved, allowUnsealed, allowIncompleteEnd);
 
     private static IEnumerable<OnlineCanFrame> ReadFramesCore(
         TextReader reader,
         OnlineAscV1Header header,
         bool expectStandardLines,
         Action<OnlineAscV1End>? endObserved,
-        Action<string>? frameRecordObserved = null)
+        Action<string>? frameRecordObserved = null, bool allowUnsealed = false, bool allowIncompleteEnd = false)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ValidateHeader(header);
@@ -156,7 +156,7 @@ public static class OnlineAscV1Codec
                 var end = Deserialize<OnlineAscV1End>(line[EndPrefix.Length..]);
                 if (end.FrameCount != frameCount ||
                     end.LastSessionSequence != previousSequence ||
-                    reader.ReadLine() is not null || !end.Complete)
+                    reader.ReadLine() is not null || !end.Complete && !allowIncompleteEnd)
                 {
                     throw new InvalidDataException(
                         end.Diagnostic ?? "ASC recording end marker reports incomplete or inconsistent data.");
@@ -202,7 +202,7 @@ public static class OnlineAscV1Codec
             yield return frame;
         }
 
-        throw new InvalidDataException("ASC recording is missing its end marker.");
+        if (!allowUnsealed) throw new InvalidDataException("ASC recording is missing its end marker.");
     }
 
     private static T Deserialize<T>(string json)

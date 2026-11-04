@@ -14,6 +14,28 @@ public sealed partial class ProtocolWorkspaceUsabilityTests
 {
     [TestCase(false)]
     [TestCase(true)]
+    public void HelpSeparatesOnlineReceiveScopeAndPostRunVerifiedEvidence(bool english) => ProtocolTestWindowTests.RunOnDispatcher(async () =>
+    {
+        ProtocolTestWindowTests.LoadStylesAndLanguage(english); var window = new ProtocolTestHelpWindow();
+        try
+        {
+            window.SelectTopic("input");
+            Assert.That(window.VisibleText, Does.Contain(english ? "Online Receive" : "在线接收"));
+            Assert.That(window.VisibleText, Does.Contain(english ? "Only its Rx frames" : "只有该通道 Rx"));
+            Assert.That(window.VisibleText, Does.Not.Contain(english ? "Offline execution only" : "当前只做离线回放"));
+            window.SelectTopic("results");
+            Assert.That(window.VisibleText, Does.Contain(english ? "frozen byte prefix" : "冻结的字节前缀"));
+            Assert.That(window.VisibleText, Does.Contain(english ? "100,000 raw frames" : "10 万原始帧"));
+            Assert.That(window.VisibleText, Does.Contain(english ? "never reruns rules" : "不会重跑规则"));
+            window.SelectTopic("settings");
+            Assert.That(window.VisibleText, Does.Contain(english ? "Reports do not embed complete raw logs" : "报告不嵌入完整原始日志"));
+        }
+        finally { window.Close(); }
+        await Task.CompletedTask;
+    });
+
+    [TestCase(false)]
+    [TestCase(true)]
     public void HelpDirectoryGroupsNumberedTopicsAndKeepsSearchSelection(bool english) => ProtocolTestWindowTests.RunOnDispatcher(async () =>
     {
         ProtocolTestWindowTests.LoadStylesAndLanguage(english);

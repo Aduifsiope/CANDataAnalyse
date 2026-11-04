@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace CanDataAnalyse.App.ProtocolTesting;
 
-internal sealed class ProtocolRunConfigurationWindow : Window
+internal sealed partial class ProtocolRunConfigurationWindow : Window
 {
     private readonly List<(TestParameterDefinition Parameter, CheckBox Override, ProtocolOperandEditor Editor)> parameters = [];
     private readonly ListBox issueList = new() { MaxHeight = 160, Visibility = Visibility.Collapsed };
@@ -29,12 +29,14 @@ internal sealed class ProtocolRunConfigurationWindow : Window
     public string ResultDirectory { get; private set; } = string.Empty;
 
     public ProtocolRunConfigurationWindow(TestCaseDefinition definition, IReadOnlyList<ProtocolSignalChoice> signals, string suggestedRoot,
-        CanDatabase database, string dbcHash)
+        CanDatabase database, string dbcHash, OnlineProtocolConfigurationContext? online = null)
     {
         this.definition = TestCaseSnapshot.Detach(definition);
         this.database = database; this.dbcHash = dbcHash;
+        onlineContext = online;
         Width = 640; Height = 550; MinWidth = 520; MinHeight = 400; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(TitleProperty, "Test.RunConfiguration");
+        if (online is not null) { Height = 740; SetResourceReference(TitleProperty, "Test.Online.Configuration"); }
         Resources.MergedDictionaries.Add(new() { Source = new Uri("/CanDataAnalyse.App;component/Resources/IconButtons.xaml", UriKind.Relative) });
         ProtocolTestUi.AttachFallback(this);
         ProtocolTestUi.WrapIssues(issueList);
@@ -61,7 +63,8 @@ internal sealed class ProtocolRunConfigurationWindow : Window
         browse.Click += (_, _) => { var dialog = new OpenFolderDialog(); if (dialog.ShowDialog(this) == true) OutputBox.Text = dialog.FolderName; };
         DockPanel.SetDock(root, Dock.Top); layout.Children.Add(root);
         var body = parameterControls = new StackPanel();
-        body.Children.Add(ProtocolTestUi.Label("Test.RunOverrides"));
+        if (online is not null) BuildOnlineControls(body);
+        if (this.definition.Parameters.Count > 0) body.Children.Add(ProtocolTestUi.Label("Test.RunOverrides"));
         foreach (var parameter in this.definition.Parameters)
         {
             var row = new Grid { Margin = new(0, 12, 0, 0) };
@@ -95,7 +98,7 @@ internal sealed class ProtocolRunConfigurationWindow : Window
         Closed += (_, _) =>
         {
             closed = true; validationCancellation?.Cancel();
-            if (DialogResult != true) { ResultDirectory = string.Empty; Overrides = new Dictionary<string, TestOperand>(); }
+            if (DialogResult != true) { ResultDirectory = string.Empty; Overrides = new Dictionary<string, TestOperand>(); OnlineRequest = null; }
         };
     }
     public async Task<bool> ValidateConfigurationAsync()
@@ -104,10 +107,12 @@ internal sealed class ProtocolRunConfigurationWindow : Window
         using var cancellation = new CancellationTokenSource(); validationCancellation = cancellation;
         ResultDirectory = string.Empty;
         Overrides = new Dictionary<string, TestOperand>();
+        OnlineRequest = null;
         start.IsEnabled = outputControls.IsEnabled = parameterControls.IsEnabled = false;
         try
         {
             var output = OutputBox.Text;
+            if (!CaptureOnlineRequest(out var online)) return false;
             var values = new Dictionary<string, TestOperand>(StringComparer.Ordinal);
             foreach (var (parameter, check, editor) in parameters)
             {
@@ -117,7 +122,9 @@ internal sealed class ProtocolRunConfigurationWindow : Window
             }
             // Capture controls first; then allow their disabled state and Cancel to be processed before CPU work.
             await Task.Yield();
-            var issues = await Task.Run(() => ProtocolRunConfigurationValidator.Validate(definition, database, dbcHash, values), cancellation.Token);
+            var validationDefinition = online?.SelectedRuleIds is { } selected ? definition with
+            { Rules = definition.Rules.Select(rule => rule with { Enabled = rule.Enabled && selected.Contains(rule.Id) }).ToArray() } : definition;
+            var issues = await Task.Run(() => ProtocolRunConfigurationValidator.Validate(validationDefinition, database, dbcHash, values), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (closed) return false;
             if (issues.Count > 0) { ShowIssues(issues); return false; }
@@ -130,6 +137,7 @@ internal sealed class ProtocolRunConfigurationWindow : Window
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             { ShowIssues([new("OUTPUT_DIRECTORY_INVALID", null, "OutputDirectory")]); return false; }
             Overrides = new System.Collections.ObjectModel.ReadOnlyDictionary<string, TestOperand>(values);
+            OnlineRequest = online is null ? null : online with { ResultDirectory = ResultDirectory, ParameterOverrides = Overrides };
             ShowIssues([]); return true;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return false; }
@@ -156,6 +164,8 @@ internal sealed class ProtocolRunConfigurationWindow : Window
     }
     private void FocusIssue(TestCaseIssue issue)
     {
+        if (OnlineIssueTarget(issue.FieldPath) is { } onlineTarget)
+        { IssueFocusTarget = onlineTarget; onlineTarget.BringIntoView(); onlineTarget.Focus(); return; }
         if (issue.FieldPath == "OutputDirectory") { IssueFocusTarget = OutputBox; OutputBox.Focus(); return; }
         for (var i = 0; i < parameters.Count; i++)
         {

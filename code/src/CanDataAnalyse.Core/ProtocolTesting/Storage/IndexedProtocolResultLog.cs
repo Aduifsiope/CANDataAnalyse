@@ -107,10 +107,10 @@ internal sealed class IndexedProtocolResultLog<T> : IAsyncDisposable
         finally { appendGate.Release(); }
     }
 
-    public Task<ProtocolResultPage<T>> ReadPageAsync(long offset, int size, Guid? rule, CancellationToken token)
+    public Task<ProtocolResultPage<T>> ReadPageAsync(long offset, int size, Guid? rule, CancellationToken token, int? outcome = null)
     {
         var available = Count;
-        return ReadPageAsync(dataPath, indexPath, available, offset, size, rule, token);
+        return ReadPageAsync(dataPath, indexPath, available, offset, size, rule, token, outcome);
     }
 
     internal static Task<ProtocolResultPage<T>> ReadPageAsync(string dataPath, string indexPath, long count,

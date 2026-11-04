@@ -7,6 +7,30 @@ namespace CanDataAnalyse.Devices.Tests.Session;
 public sealed class OnlineCanFrameHubTests
 {
     [Test]
+    public void FilteredCompleteSubscriptionIgnoresOtherTrafficAndHasAStableStopBoundary()
+    {
+        var overflows = 0L;
+        using var hub = new OnlineCanFrameHub(count => overflows += count);
+        using var subscription = hub.Subscribe("test", 1, OnlineFrameDeliveryClass.Complete,
+            new OnlineCanFrameFilter(0, CanFrameDirection.Receive));
+        hub.Publish(CreateFrame(1) with { ChannelIndex = 1 });
+        hub.Publish(CreateFrame(2) with { Direction = CanFrameDirection.Transmit });
+        hub.Publish(CreateFrame(3));
+        subscription.Dispose();
+        hub.Publish(CreateFrame(4));
+        Assert.Multiple(() =>
+        {
+            Assert.That(subscription.Reader.TryRead(out var received), Is.True);
+            Assert.That(received!.SessionSequence, Is.EqualTo(3));
+            Assert.That(subscription.Reader.TryRead(out _), Is.False);
+            Assert.That(subscription.LastEnqueuedSequence, Is.EqualTo(3));
+            Assert.That(subscription.Reader.Completion.IsCompletedSuccessfully, Is.True);
+            Assert.That(subscription.RejectedCount, Is.Zero);
+            Assert.That(overflows, Is.Zero);
+        });
+    }
+
+    [Test]
     public async Task SlowDisplaySubscriberDoesNotOverflowCompleteSubscriber()
     {
         var completeOverflows = 0L;

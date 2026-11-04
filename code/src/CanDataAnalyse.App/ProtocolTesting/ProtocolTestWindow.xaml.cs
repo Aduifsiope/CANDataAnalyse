@@ -33,7 +33,7 @@ public partial class ProtocolTestWindow : Window
     private readonly ProtocolCaseLibrary caseLibrary;
     public bool IsClosed { get; private set; }
 
-    public ProtocolTestWindow() : this(new()) { }
+    public ProtocolTestWindow() : this(new(onlineWorkspace: (Application.Current as App)?.OnlineCanIfInitialized)) { }
     internal ProtocolTestWindow(ProtocolTestWorkspaceModel workspace, ProtocolCaseLibrary? caseLibrary = null)
     {
         Workspace = workspace;
@@ -49,6 +49,12 @@ public partial class ProtocolTestWindow : Window
             var commandStyle = new Style(typeof(Button), sharedButtonStyle);
             foreach (var setter in localButtonStyle.Setters.OfType<Setter>()) commandStyle.Setters.Add(new Setter(setter.Property, setter.Value));
             Resources[typeof(Button)] = commandStyle;
+            if (Resources["CompactCommandButton"] is Style localCompactStyle)
+            {
+                var compactStyle = new Style(typeof(Button), commandStyle);
+                foreach (var setter in localCompactStyle.Setters.OfType<Setter>()) compactStyle.Setters.Add(new Setter(setter.Property, setter.Value));
+                Resources["CompactCommandButton"] = compactStyle;
+            }
         }
         ProtocolTestUi.AttachFallback(this);
         RegisterColumnHeaders();
@@ -69,6 +75,7 @@ public partial class ProtocolTestWindow : Window
             }
             finally { loading = wasLoading; }
             InstanceGrid.Items.Refresh();
+            SummaryGrid.Items.Refresh();
             IssueList.Items.Refresh();
             var sourceIndex = SourceBox.SelectedIndex; RefreshEvidence();
             if (sourceIndex >= 0 && sourceIndex < SourceBox.Items.Count) SourceBox.SelectedIndex = sourceIndex;
@@ -360,17 +367,27 @@ public partial class ProtocolTestWindow : Window
     });
     private async void Run_Click(object sender, RoutedEventArgs e) => await Command(async () =>
     {
+        onlineError = null;
         if (!EnsureInputsReady()) return;
         if (!CommitEditors()) return;
         if (Workspace.Document.IsDirty && MessageBox.Show(this, ProtocolTestUi.Text("Test.SaveBeforeRun"), ProtocolTestUi.Text("Test.Title"),
             MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         if (Workspace.Document.IsDirty && !await SaveWithDialogAsync()) return;
-        var issues = await Workspace.ValidateAsync(); if (issues.Count > 0) { ShowIssues(issues); WorkspaceTabs.SelectedItem = RulesTab; return; }
+        if (!OnlineMode)
+        {
+            var issues = await Workspace.ValidateAsync(); if (issues.Count > 0) { ShowIssues(issues); WorkspaceTabs.SelectedItem = RulesTab; return; }
+        }
         var parent = Path.GetDirectoryName(Workspace.Document.FilePath!)!;
-        var configuration = new ProtocolRunConfigurationWindow(Workspace.Document.Definition, Workspace.Signals, Path.Combine(parent, "runs"), Workspace.Database!, Workspace.DbcHash!) { Owner = this };
-        if (configuration.ShowDialog() == true) await RunTestsAsync(configuration.ResultDirectory, configuration.Overrides);
+        var configuration = new ProtocolRunConfigurationWindow(Workspace.Document.Definition, Workspace.Signals, Path.Combine(parent, "runs"), Workspace.Database!, Workspace.DbcHash!,
+            OnlineMode ? new(Workspace.OnlineWorkspace!, Workspace.DbcPath!) : null) { Owner = this };
+        if (configuration.ShowDialog() == true)
+        {
+            if (configuration.OnlineRequest is { } online) await RunOnlineTestsAsync(online);
+            else await RunTestsAsync(configuration.ResultDirectory, configuration.Overrides);
+        }
     });
-    private void Stop_Click(object sender, RoutedEventArgs e) { Workspace.Cancel(); StopCaseButton.IsEnabled = false; }
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    { if (Workspace.IsOnlineOperation) onlineStopRequested = true; pageCancellation?.Cancel(); Workspace.Cancel(); StopCaseButton.IsEnabled = false; }
     private async void OpenResults_Click(object sender, RoutedEventArgs e) => await Command(async () =>
     {
         var dialog = new OpenFolderDialog { Title = ProtocolTestUi.Text("Test.OpenResults") };
@@ -432,13 +449,15 @@ public partial class ProtocolTestWindow : Window
     private async Task Command(Func<Task> operation, bool markBusy = true)
     {
         if (busy || Workspace.IsBusy) return;
+        ProgressText.Foreground = System.Windows.Media.Brushes.Black;
         resultCommandStatus = null;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); commandFinished = finished;
         if (markBusy) { busy = true; UpdateAvailability(); }
         try { await operation(); }
         catch (ProtocolTestConfigurationException exception) { ShowIssues(exception.Issues); WorkspaceTabs.SelectedItem = RulesTab; }
         catch (OperationCanceledException) { ProgressText.Text = ProtocolTestUi.Text("Test.End.Canceled"); }
-        catch (Exception exception) { ProgressText.Text = ProtocolTestUi.Format("Test.CommandFailed", exception.Message); }
+        catch (Exception exception)
+        { ProgressText.Text = ProtocolTestUi.Format("Test.CommandFailed", exception.Message); ProgressText.Foreground = System.Windows.Media.Brushes.Firebrick; }
         finally { if (markBusy) busy = false; UpdateAvailability(); UpdateFileState(); finished.TrySetResult(); }
     }
     private string? ChooseFile(string filter)
@@ -465,7 +484,7 @@ public partial class ProtocolTestWindow : Window
         {
             // Unwind WPF Closing before prompts or another Close, even when cleanup completes synchronously.
             await Dispatcher.Yield(DispatcherPriority.Normal);
-            if (Workspace.IsLoadingResults && !Workspace.IsRunning)
+            if (Workspace.IsLoadingResults && (!Workspace.IsRunning || Workspace.IsOnlineOperation && Workspace.OnlineRun?.Completion.IsCompleted == true))
             {
                 Workspace.Cancel(); if (commandFinished is not null) await commandFinished.Task;
             }
@@ -489,6 +508,8 @@ public partial class ProtocolTestWindow : Window
     {
         timer.Stop(); recoveryTimer.Stop(); recoveryCancellation.Cancel(); localization.Dispose(); pageCancellation?.Cancel();
         try { await recoveryTask; } catch (Exception) { /* CaptureRecoveryAsync already reports persistence failures. */ }
+        foreach (var review in OwnedWindows.OfType<ProtocolEvidenceReviewWindow>().ToArray()) await review.DisposeAsync();
+        foreach (var report in OwnedWindows.OfType<ProtocolReportExportWindow>().ToArray()) await report.DisposeAsync();
         await Workspace.DisposeAsync(); closeApproved = true;
     }
     private void UpdateAvailability()
@@ -497,14 +518,19 @@ public partial class ProtocolTestWindow : Window
         foreach (var button in new[] { NewCaseButton, OpenCaseButton, SaveCaseButton, CaseSettingsButton, VersionsButton, ValidateCaseButton, RunCaseButton, OpenResultButton }) button.IsEnabled = enabled;
         MetadataPanel.IsEnabled = RuleCommands.IsEnabled = ParameterCommands.IsEnabled = RuleEditorHost.IsEnabled = ParameterEditorHost.IsEnabled = enabled;
         RuleGrid.IsEnabled = ParameterGrid.IsEnabled = enabled;
-        ResultRuleBox.IsEnabled = ResultKindBox.IsEnabled = ResultStateBox.IsEnabled = InstanceGrid.IsEnabled = SourceBox.IsEnabled = enabled && Workspace.Results is not null;
-        SummaryGrid.IsEnabled = enabled && Workspace.Results is not null;
-        ViewSourceButton.IsEnabled = enabled && SourceBox.SelectedItem is not null;
+        var live = liveOnlineView && Workspace.OnlineRun is not null;
+        ExportReportsButton.IsEnabled = enabled && !live && Workspace.Results?.IsFinalized == true;
+        ResultRuleBox.IsEnabled = ResultKindBox.IsEnabled = ResultStateBox.IsEnabled = InstanceGrid.IsEnabled = enabled && Workspace.Results is not null || live;
+        SourceBox.IsEnabled = enabled && Workspace.Results is not null && !live;
+        SummaryGrid.IsEnabled = enabled && Workspace.Results is not null || live;
+        ViewSourceButton.IsEnabled = enabled && SourceBox.SelectedItem is SourceChoice;
+        ReviewEvidenceButton.IsEnabled = enabled && InstanceGrid.SelectedItem is InstanceRow &&
+            (Workspace.Results?.Summary ?? Workspace.LastRun?.Summary) is not null;
         EvidencePageControls.IsEnabled = enabled && Workspace.Results is not null;
-        var canPage = enabled && !pageLoading && Workspace.Results is not null;
+        var canPage = !pageLoading && (enabled && Workspace.Results is not null || live);
         PreviousPageButton.IsEnabled = canPage && pageIndex > 0;
         NextPageButton.IsEnabled = canPage && pageCount > 0 && pageOffset + pageCount < pageTotal;
-        StopCaseButton.IsEnabled = Workspace.IsBusy;
+        StopCaseButton.IsEnabled = Workspace.IsBusy && (!Workspace.IsOnlineOperation || !onlineStopRequested || Workspace.IsLoadingResults);
         StopCaseButton.SetResourceReference(ContentControl.ContentProperty, Workspace.IsLoadingResults ? "Test.CancelResultLoading" : "Test.Stop");
     }
     private void RefreshColumnHeaders()
@@ -516,7 +542,7 @@ public partial class ProtocolTestWindow : Window
     {
         Register(RuleGrid, ["Test.Enabled", "Test.RuleName", "Test.Trigger", "Test.Target", "Test.AssertionMode", "Test.Timing", "Test.Validation"]);
         Register(ParameterGrid, ["Test.ParameterName", "Test.ParameterType", "Test.DefaultValue", "Test.Unit", "Test.Description"]);
-        Register(SummaryGrid, ["Test.RuleName", "Test.Verdict", "Test.Count.Triggers", "Test.Count.Passed", "Test.Count.Violations", "Test.Count.Indeterminate", "Test.Count.NotApplicable", "Test.Count.Canceled", "Test.Count.Ignored", "Test.Count.Replaced"]);
+        Register(SummaryGrid, ["Test.RuleName", "Test.Verdict", "Test.Count.Triggers", "Test.Count.Passed", "Test.Count.Violations", "Test.Count.Indeterminate", "Test.Count.NotApplicable", "Test.Count.Canceled", "Test.Count.Ignored", "Test.Count.Replaced", "Test.Count.Pending"]);
         Register(InstanceGrid, ["Test.RuleName", "Test.Instance", "Test.Verdict", "Test.TriggerSeconds", "Test.ObservationSeconds", "Test.Reason"]);
         RefreshColumnHeaders();
         void Register(DataGrid grid, string[] keys)
@@ -527,6 +553,10 @@ public partial class ProtocolTestWindow : Window
     }
     private void RefreshInputLabels()
     {
+        foreach (var control in new FrameworkElement[] { SelectLogButton, LogText, SelectTemplateButton, TemplateText })
+            control.Visibility = OnlineMode ? Visibility.Collapsed : Visibility.Visible;
+        OnlineSourceText.Visibility = OnlineMode ? Visibility.Visible : Visibility.Collapsed;
+        RunCaseButton.SetResourceReference(ContentControl.ContentProperty, OnlineMode ? "Test.Online.Start" : "Test.Run");
         DbcText.Text = Workspace.DbcPath is null ? Workspace.Document.Definition.Dbc is { } binding
             ? ProtocolTestUi.Format("Test.Input.UnloadedDbc", binding.FileName) : ProtocolTestUi.Text("Test.NotSelected") : Path.GetFileName(Workspace.DbcPath);
         DbcText.ToolTip = Workspace.DbcPath;
@@ -536,9 +566,21 @@ public partial class ProtocolTestWindow : Window
         if (Workspace.Database is null) notices.Add(ProtocolTestUi.Text("Test.Input.DbcRequired"));
         else if (Workspace.Document.Definition.Dbc is { } selected && selected.Sha256 != Workspace.DbcHash)
             notices.Add(ProtocolTestUi.Text("Test.Input.DbcMismatch"));
-        if (Workspace.LogPath is null) notices.Add(ProtocolTestUi.Text("Test.Input.LogRequired"));
+        if (OnlineMode)
+        {
+            var session = Workspace.OnlineWorkspace?.ActiveSession;
+            var snapshot = session?.GetSnapshot();
+            var available = snapshot?.DeviceState == Devices.Session.CanDeviceSessionState.Open &&
+                snapshot.Channels.Any(channel => channel.State == Devices.Session.CanChannelState.Running);
+            OnlineSourceText.Text = liveOnlineView && Workspace.OnlineRun is { } run
+                ? ProtocolTestUi.Format("Test.Online.SourceIdentity", run.DeviceName, run.ChannelIndex + 1)
+                : available ? session!.Device.DisplayName : ProtocolTestUi.Text("Test.Online.NoSource");
+            if (!available) notices.Add(ProtocolTestUi.Text("Test.Online.SourceRequired"));
+        }
+        else if (Workspace.LogPath is null) notices.Add(ProtocolTestUi.Text("Test.Input.LogRequired"));
         else if (Path.GetExtension(Workspace.LogPath).Equals(".csv", StringComparison.OrdinalIgnoreCase) && Workspace.CsvTemplate is null)
             notices.Add(ProtocolTestUi.Text("Test.Input.TemplateRequired"));
+        if (OnlineMode && onlineError is not null) notices.Add(onlineError);
         InputNoticeText.Text = string.Join("\n", notices);
         InputNotice.Visibility = notices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -564,6 +606,8 @@ public partial class ProtocolTestWindow : Window
     }
     private void RefreshProgress()
     {
+        if (Workspace.IsOnlineOperation) { RefreshOnlineProgress(); return; }
+        if (OnlineMode && !busy) RefreshInputLabels();
         if (Workspace.IsLoadingResults && !Workspace.IsRunning)
         {
             ProgressText.Text = ProtocolTestUi.Text("Test.LoadingResults"); RunProgressBar.IsIndeterminate = true;

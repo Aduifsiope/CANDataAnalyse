@@ -1,6 +1,6 @@
-# Protocol Test Case Authoring Specification (M24 / FormatVersion 1)
+# Protocol Test Case Authoring Specification (M24 / M25, FormatVersion 1)
 
-Scope: current offline ASC/CSV protocol testing. This specifies the production editor and runner, not a new engine. AI-authored and manually authored cases use the same execution path.
+Scope: shared cases for offline ASC/CSV replay and M25 online passive testing. This specifies the production editor and runner, not a new engine. AI-authored and manually authored cases use the same execution path. Online channels and run duration are run configuration, not extra case JSON fields.
 
 ## Contents
 
@@ -158,7 +158,14 @@ Checked run overrides affect this run only; unchecked fields use defaults. Defau
 - Source case byte SHA-256 and execution snapshot hash are separate. BOM, formatting, and line endings can make them different.
 - Default case directory: `ProtocolTests\Cases` beneath the executable. Existing cases keep their path. Result directories are separate.
 - Limits: 512 enabled rules, 4096 enabled conditions including triggers/targets/preconditions, 1024 unique signals, and 1024 pending instances/candidates. Exceeding limits fails explicitly rather than silently truncating.
-- Unsupported: every-matching-sample triggers, arbitrary expressions/scripts, online protocol execution, and nonzero debounce with IgnoreOverlap/Restart. Complete Excel/PDF reports and full evidence expansion must not be represented as delivered features.
+- Online testing freezes one already running channel and evaluates only its Rx frames; offline replay still does not filter channel/direction. The default no-frame timeout is 5 seconds. PC monotonic time monitors health, not device-time business deadlines. Tests do not create or stop transmission tasks.
+- After stopping, Curves and Frame Evidence verifies saved raw records and opens curves, frames and real line locations, independently of live display caches and without rerunning rules. Online context defaults to 5 seconds on each side, is configurable and reports unavailable ranges. Manual recordings are reviewed only through their frozen byte prefixes.
+- Reopened JSON results still need corresponding raw files. Locate missing recording folders/DBC/templates and verify hashes. New runs save DBC and CSV template snapshots; older runs require matching versions, not merely matching filenames.
+- One interactive review supports 100,000 raw frames and 1,000,000 related samples. Larger requests fail explicitly, without decimation or silent loss of core evidence. Raw context includes other channels/Tx; only the selected online channel's Rx enters decoding. Unaligned activity retains original sequence and unknown time.
+- Independently select Excel/PDF from saved or reopened results; unselected formats are not generated. Report language is independently Chinese/English without switching the UI or translating user/DBC text. Passed assertions default to summaries/references and expand only when selected; violations/indeterminate assertions expand by default.
+- Every export creates a new directory, adding a suffix on conflict. Cancellation/failure never overwrites previous results/reports. Start, end, save and export times are separate; absent legacy metadata is marked not recorded, never guessed. Reports reference raw files and do not package logs.
+- Excel separates summaries, rules/conditions, parameters, assertions, statistics, references and expanded data. Row overflow continues on another sheet; numbers exceeding 15-digit precision are exact text. Very long PDF evidence may use labeled separate views within 250 ms of trigger/decision/deadline, never joining gaps or omitting full ranges/references. PDF is limited to 10000 pages; overflow is rejected, not silently truncated.
+- Unsupported: every-matching-sample triggers, arbitrary expressions/scripts, active CAN stimulation, and nonzero debounce with IgnoreOverlap/Restart. No one-click raw-evidence package is generated.
 
 ## 8. Complete validated example
 

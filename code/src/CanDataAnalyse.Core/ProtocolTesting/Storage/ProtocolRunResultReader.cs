@@ -13,6 +13,7 @@ public sealed class ProtocolRunResultReader : IAsyncDisposable
     public Guid RunId { get; private set; }
     public string CaseContentHash { get; private set; } = string.Empty;
     public ProtocolCaseSource? SourceCase { get; private set; }
+    public string DirectoryPath => directory;
     public bool IsFinalized => Summary is not null;
     public bool HasIncompleteTail { get; private set; }
     public long AssertionCount => assertions;

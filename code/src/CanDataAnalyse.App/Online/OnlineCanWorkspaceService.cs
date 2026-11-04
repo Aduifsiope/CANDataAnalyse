@@ -402,6 +402,21 @@ internal sealed class OnlineCanWorkspaceService
             lease.OwnsRecording ? lease.TestRunId : null, stop: lease.OwnsRecording);
     }
 
+    public Task<OnlineAscRecordingCheckpoint> CreateTestRecordingCheckpointAsync(
+        OnlineRecordingLease lease, long throughSequence, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        OnlineAscRecorder? recorder;
+        lock (_gate) recorder = _recorder;
+        var snapshot = recorder?.GetSnapshot();
+        if (snapshot is null || snapshot.RecordingId != lease.RecordingId ||
+            (lease.OwnsRecording
+                ? snapshot.OwnerKind != OnlineRecordingOwnerKind.ProtocolTest || snapshot.OwnerTestRunId != lease.TestRunId
+                : snapshot.OwnerKind != OnlineRecordingOwnerKind.Manual))
+            throw new InvalidOperationException("RECORDING_LEASE_CHANGED");
+        return recorder!.CreateCheckpointAsync(throughSequence, cancellationToken);
+    }
+
     private async ValueTask<OnlineRecordingStopResult> StopOwnedRecordingAsync(
         Guid recordingId, OnlineRecordingOwnerKind ownerKind, Guid? testRunId, bool stop = true)
     {

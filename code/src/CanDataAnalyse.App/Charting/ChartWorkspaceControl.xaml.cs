@@ -37,6 +37,7 @@ public partial class ChartWorkspaceControl : UserControl
     private Popup? _lineWidthPopup;
     private readonly ILocalizationService? _localization;
     private bool _onlineActive;
+    private bool _relativeTimeDisplay;
     private bool _onlineCalendarTime;
     private OnlineChartTimeAnchor? _onlineTimeAnchor;
     private bool _onlineViewportChangePending;
@@ -108,13 +109,14 @@ public partial class ChartWorkspaceControl : UserControl
         new Size(PlotControl.ActualWidth, PlotControl.ActualHeight),
         VisualTreeHelper.GetDpi(PlotControl));
 
-    public void SetSources(IEnumerable<ChartSeriesSource> sources)
+    public void SetSources(IEnumerable<ChartSeriesSource> sources, bool relativeTime = false)
     {
         _onlineActive = false;
+        _relativeTimeDisplay = relativeTime;
         _onlineCalendarTime = false;
         _onlineTimeAnchor = null;
         _onlineSnapshotProvider = null;
-        _adapter?.SetOnlineRelativeTime(false);
+        _adapter?.SetOnlineRelativeTime(relativeTime);
         _controller.SetSources(sources);
         RefreshSignalItems(resetValues: true);
         if (_isLoaded)
@@ -238,6 +240,7 @@ public partial class ChartWorkspaceControl : UserControl
         var preservedYRanges = wasOnline ? _adapter?.CaptureYRanges() : null;
         _onlineSnapshotProvider = snapshotProvider;
         _onlineActive = true;
+        _relativeTimeDisplay = false;
         _adapter?.SetOnlineRelativeTime(true);
         if (_onlineCalendarTime) _adapter?.SetOnlineTimeAnchor(_onlineTimeAnchor);
         _controller.SetSources(sources, resetLineWidths: !wasOnline);
@@ -380,7 +383,7 @@ public partial class ChartWorkspaceControl : UserControl
     {
         var hadAdapter = _adapter is not null;
         _adapter ??= new ScottPlotChartAdapter(PlotControl);
-        _adapter.SetOnlineRelativeTime(_onlineActive);
+        _adapter.SetOnlineRelativeTime(_onlineActive || _relativeTimeDisplay);
         if (_onlineActive && _onlineCalendarTime) _adapter.SetOnlineTimeAnchor(_onlineTimeAnchor);
         _isLoaded = true;
         if (hadAdapter && _onlineActive)
@@ -1395,7 +1398,7 @@ public partial class ChartWorkspaceControl : UserControl
         {
             if (_signalItemsByKey.TryGetValue(sample.Source.Key, out var item))
             {
-                item.UpdateValue(_onlineActive
+                item.UpdateValue((_onlineActive || _relativeTimeDisplay)
                     ? sample with { TimeText = FormatCursorTime(sample.TimestampSeconds) }
                     : sample);
             }
@@ -1424,7 +1427,7 @@ public partial class ChartWorkspaceControl : UserControl
         MeasurementCursorStatusText.Text =
             $"A: {FormatCursorTime(_cursorASeconds)}   " +
             $"B: {FormatCursorTime(_cursorBSeconds)}   " +
-            $"ΔT: {measurement.DeltaTimeText}";
+            $"ΔT: {FormatMeasurementDelta(measurement.DeltaTimeText)}";
         _adapter?.ShowMeasurementCursors(_cursorASeconds, _cursorBSeconds);
         foreach (var series in measurement.Series)
         {
@@ -1462,7 +1465,7 @@ public partial class ChartWorkspaceControl : UserControl
         MeasurementCursorStatusText.Text =
             $"A: {FormatCursorTime(_cursorASeconds)}   " +
             $"B: {FormatCursorTime(_cursorBSeconds)}   " +
-            $"ΔT: {measurement.DeltaTimeText}";
+            $"ΔT: {FormatMeasurementDelta(measurement.DeltaTimeText)}";
         if (updatePlot)
         {
             _adapter?.ShowMeasurementCursors(_cursorASeconds, _cursorBSeconds);
@@ -1529,9 +1532,21 @@ public partial class ChartWorkspaceControl : UserControl
     private string FormatCursorTime(double? seconds)
     {
         if (!seconds.HasValue) return "--";
+        if (_relativeTimeDisplay) return seconds.Value.ToString("0.################", CultureInfo.CurrentCulture) + " s";
         if (!_onlineActive) return ChartTimeFormatter.FormatTimestamp(seconds.Value);
         if (_onlineCalendarTime) return _onlineTimeAnchor?.FormatTimestamp(seconds.Value) ?? "--";
         return seconds.Value.ToString("0.###", CultureInfo.CurrentCulture) + " s";
+    }
+
+    private string FormatMeasurementDelta(string fallback) => _relativeTimeDisplay && _cursorASeconds is { } start && _cursorBSeconds is { } end
+        ? (end - start).ToString("0.################", CultureInfo.CurrentCulture) + " s" : fallback;
+
+    public void SetMeasurementInterval(double start, double end)
+    {
+        if (!double.IsFinite(start) || !double.IsFinite(end) || end < start) throw new ArgumentOutOfRangeException(nameof(start));
+        MeasurementCursorToggleButton.IsChecked = true;
+        _cursorASeconds = start; _cursorBSeconds = end;
+        RefreshMeasurementCursorValues();
     }
 
     private static bool HasSameTimeRange(

@@ -16,6 +16,34 @@ namespace CanDataAnalyse.App.Tests.Charting;
 [Apartment(ApartmentState.STA)]
 public sealed class OnlineChartAdapterTests
 {
+    [Test]
+    public void StaticEvidenceRelativeAxisAndCursorsKeepSubMillisecondResolutionAcrossReload()
+    {
+        var signal = new SelectedSignal(0x123, CanFrameFormat.Standard, "Status", "Value", "V", "#2563EB", true);
+        var source = new ChartSeriesSource(new SignalTimeSeries(signal, new[] { .00000001, .00000002 }, new[] { 7d, 8d }));
+        var control = new ChartWorkspaceControl(); control.SetSources([source], relativeTime: true);
+        Invoke(control, "ChartWorkspaceControl_Loaded", control, new RoutedEventArgs());
+        control.SetMeasurementInterval(.00000001, .00000002);
+        Invoke(control, "ChartWorkspaceControl_Unloaded", control, new RoutedEventArgs());
+        Invoke(control, "ChartWorkspaceControl_Loaded", control, new RoutedEventArgs());
+        var plot = GetAdapter(control).Plots.Single();
+        var ticks = (ScottPlot.TickGenerators.NumericAutomatic)plot.Axes.Bottom.TickGenerator;
+        Assert.That(ticks.LabelFormatter(.00000001), Is.EqualTo("0.00000001"));
+        Assert.That(ticks.LabelFormatter(.00000002), Is.EqualTo("0.00000002"));
+        var status = (System.Windows.Controls.TextBlock)control.FindName("MeasurementCursorStatusText");
+        Assert.That(status.Text, Does.Contain("0.00000001 s"));
+        Assert.That(status.Text, Does.Contain("ΔT: 0.00000001 s"));
+        Assert.That(status.Text, Does.Not.Contain("1970"));
+        var anchor = new OnlineChartTimeAnchor(new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.FromHours(8)), 0);
+        control.SetOnlineTimeAnchor(anchor);
+        var samples = new[] { new OnlineSignalSample(signal, 1, .00000001, 7, 7) };
+        control.StartOnlineSources([source], samples, () => (new[] { source }, samples));
+        var sample = new ChartDisplayDataBuilder().FindNearestSample(source, .00000001)!;
+        Invoke(control, "UpdateCursorValues", (object)new[] { sample });
+        var items = (System.Windows.Controls.ListBox)control.FindName("SignalItemsControl");
+        Assert.That(((ChartSignalValueItem)items.Items[0]).TimeText, Is.EqualTo(anchor.FormatTimestamp(.00000001)));
+    }
+
     [TestCase(ChartDisplayMode.Overlay)]
     [TestCase(ChartDisplayMode.StackedSignals)]
     public void CalendarAxisHoverAndMeasurementUseOneAnchorAcrossReloadAndFollowing(ChartDisplayMode mode)

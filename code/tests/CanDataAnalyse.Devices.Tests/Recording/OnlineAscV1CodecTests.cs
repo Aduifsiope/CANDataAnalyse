@@ -205,6 +205,30 @@ public sealed class OnlineAscV1CodecTests
             OnlineAscV1Codec.ReadFrames(incompleteReader, incompleteHeader).ToArray());
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void StandardCodecOnlyAcceptsUnsealedOrIncompleteEvidenceWhenExplicitlyRequested(bool incomplete)
+    {
+        var header = Header(1);
+        var frame = Frame(10, 0, CanFrameDirection.Receive, 100, "device", 0, 0, 100, 0,
+            CanFrame.CreateClassicDataFrame(0, 0x123, CanFrameFormat.Standard, [1], 0, CanFrameDirection.Receive));
+        using var asc = new StringWriter(); using var metadata = new StringWriter();
+        OnlineAscStandardCodec.WriteHeader(asc, DateTimeOffset.UnixEpoch); OnlineAscV1Codec.WriteHeader(metadata, header);
+        OnlineAscStandardCodec.WriteFrame(asc, frame, new(header.TimestampCapability));
+        OnlineAscV1Codec.WriteFrameMetadata(metadata, header, frame);
+        if (incomplete) { OnlineAscStandardCodec.WriteEnd(asc); OnlineAscV1Codec.WriteEnd(metadata, new(1, 10, false, "write failed")); }
+        Assert.Throws<InvalidDataException>(() => OnlineAscStandardCodec.ReadRecords(new StringReader(asc.ToString()), new StringReader(metadata.ToString())).ToArray());
+        var records = OnlineAscStandardCodec.ReadRecords(new StringReader(asc.ToString()), new StringReader(metadata.ToString()),
+            allowUnsealed: !incomplete, allowIncompleteEnd: incomplete).ToArray();
+        Assert.That(records.Single().Frame.SessionSequence, Is.EqualTo(frame.SessionSequence));
+        Assert.That(records.Single().Frame.DeviceTimestampRaw, Is.EqualTo(frame.DeviceTimestampRaw));
+        Assert.That(records.Single().Frame.Frame.Data, Is.EqualTo(frame.Frame.Data));
+        Assert.That(records.Single().AscLineNumber, Is.EqualTo(5));
+        Assert.That(records.Single().MetadataLineNumber, Is.EqualTo(3));
+        Assert.Throws<InvalidDataException>(() => OnlineAscStandardCodec.ReadRecords(new StringReader(asc + "garbage\n"), new StringReader(metadata.ToString()),
+            allowUnsealed: !incomplete, allowIncompleteEnd: incomplete).ToArray());
+    }
+
     private static string WriteVolume(int part, IReadOnlyList<OnlineCanFrame> frames)
     {
         var header = Header(part);

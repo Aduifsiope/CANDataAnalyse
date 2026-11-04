@@ -50,6 +50,11 @@ public sealed record OnlineAscRecordingSnapshot(
     bool IsBacklogged = false,
     int PeakPendingFrameCount = 0);
 
+public sealed record OnlineAscFileCheckpoint(string FilePath, long ByteLength);
+
+public sealed record OnlineAscRecordingCheckpoint(Guid RecordingId, long LastWrittenSequence,
+    bool IsComplete, IReadOnlyList<OnlineAscFileCheckpoint> Files, DateTimeOffset FlushedAt);
+
 public sealed class OnlineAscRecorder : IAsyncDisposable
 {
     private readonly object _gate = new();
@@ -89,6 +94,8 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
     private DateTimeOffset _volumeStarted;
     private OnlineAscStandardTimeline _standardTimeline;
     private int _stopRequested;
+    private readonly List<OnlineAscFileCheckpoint> _closedFiles = [];
+    private OnlineAscRecordingCheckpoint? _checkpoint;
 
     private OnlineAscRecorder(
         IOnlineCanFrameSource source,
@@ -171,6 +178,26 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
+
+    public async Task<OnlineAscRecordingCheckpoint> CreateCheckpointAsync(
+        long throughSequence, CancellationToken cancellationToken = default)
+    {
+        if (throughSequence < 0) throw new ArgumentOutOfRangeException(nameof(throughSequence));
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RefreshIntegrity();
+            lock (_gate)
+            {
+                if (_checkpoint is { } checkpoint &&
+                    (checkpoint.LastWrittenSequence >= throughSequence || !_isRecording))
+                    return checkpoint with { IsComplete = _isComplete };
+                if (!_isRecording)
+                    throw new IOException("RECORDING_CHECKPOINT_UNAVAILABLE");
+            }
+            await Task.Delay(20, cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     private async Task MonitorBacklogAsync()
     {
@@ -398,7 +425,7 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
         _stream!.Flush(flushToDisk: true);
         _metadataStream!.Flush(flushToDisk: true);
         UpdateFileSizes();
-        lock (_gate) _lastSuccessfulFlush = DateTimeOffset.UtcNow;
+        PublishCheckpoint(closed: false);
     }
 
     private bool ShouldRotate() =>
@@ -420,6 +447,7 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
         _stream!.Flush(flushToDisk: true);
         _metadataStream!.Flush(flushToDisk: true);
         UpdateFileSizes();
+        PublishCheckpoint(closed: true);
         _writer.Dispose();
         _metadataWriter.Dispose();
         _stream.Dispose();
@@ -428,7 +456,24 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
         _stream = null;
         _metadataWriter = null;
         _metadataStream = null;
-        lock (_gate) _lastSuccessfulFlush = DateTimeOffset.UtcNow;
+    }
+
+    private void PublishCheckpoint(bool closed)
+    {
+        var current = new[]
+        {
+            new OnlineAscFileCheckpoint(_currentPath, _stream!.Length),
+            new OnlineAscFileCheckpoint(OnlineAscStandardCodec.MetadataPath(_currentPath), _metadataStream!.Length)
+        };
+        // Only the recording worker updates durable offsets, after both files have reached disk.
+        lock (_gate)
+        {
+            _lastSuccessfulFlush = DateTimeOffset.UtcNow;
+            var files = Array.AsReadOnly(_closedFiles.Concat(current).ToArray());
+            _checkpoint = new(_firstHeader.RecordingId, _lastWrittenSequence, _isComplete,
+                files, _lastSuccessfulFlush.Value);
+            if (closed) _closedFiles.AddRange(current);
+        }
     }
 
     private void EnsureFreeSpace()

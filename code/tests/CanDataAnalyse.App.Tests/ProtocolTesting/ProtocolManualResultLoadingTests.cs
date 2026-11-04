@@ -31,7 +31,7 @@ public sealed class ProtocolManualResultLoadingTests
             CheckVisible((DataGrid)window.FindName("InstanceGrid"), "Test.Instance", 1);
             Check("RuleGrid", ["Test.Enabled", "Test.RuleName", "Test.Trigger", "Test.Target", "Test.AssertionMode", "Test.Timing", "Test.Validation"]);
             Check("ParameterGrid", ["Test.ParameterName", "Test.ParameterType", "Test.DefaultValue", "Test.Unit", "Test.Description"]);
-            Check("SummaryGrid", ["Test.RuleName", "Test.Verdict", "Test.Count.Triggers", "Test.Count.Passed", "Test.Count.Violations", "Test.Count.Indeterminate", "Test.Count.NotApplicable", "Test.Count.Canceled", "Test.Count.Ignored", "Test.Count.Replaced"]);
+            Check("SummaryGrid", ["Test.RuleName", "Test.Verdict", "Test.Count.Triggers", "Test.Count.Passed", "Test.Count.Violations", "Test.Count.Indeterminate", "Test.Count.NotApplicable", "Test.Count.Canceled", "Test.Count.Ignored", "Test.Count.Replaced", "Test.Count.Pending"]);
             Check("InstanceGrid", ["Test.RuleName", "Test.Instance", "Test.Verdict", "Test.TriggerSeconds", "Test.ObservationSeconds", "Test.Reason"]);
             LocalizationRuntime.ChangeLanguage(english ? AppLanguage.English : AppLanguage.SimplifiedChinese);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);

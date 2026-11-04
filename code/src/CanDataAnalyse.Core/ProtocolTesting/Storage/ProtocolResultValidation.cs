@@ -11,6 +11,21 @@ internal static class ProtocolResultValidation
         if (!Enum.IsDefined(summary.EndReason) || !Enum.IsDefined(summary.Verdict) ||
             summary.InputIssueCount < summary.InputIssues.Count || summary.InputIssueCount < 0)
             throw new InvalidDataException("RESULT_SUMMARY_INVALID");
+        if (summary.InputFiles.Any(file => file.ByteLength < 0))
+            throw new InvalidDataException("RESULT_EVIDENCE_RANGE_INVALID");
+        if (summary.Coverage is { } coverage && coverage.EndSeconds < coverage.StartSeconds)
+            throw new InvalidDataException("RESULT_EVIDENCE_RANGE_INVALID");
+        if (summary.Online is { } online &&
+            (online.SessionId == Guid.Empty || online.RecordingId == Guid.Empty || online.ChannelIndex < 0 ||
+             online.StartExclusiveSequence < 0 || online.StopInclusiveSequence < online.StartExclusiveSequence ||
+             online.LastEvaluatedSequence < 0 || online.LastEvaluatedSequence > online.StopInclusiveSequence ||
+             online.LastEvaluatedSequence != 0 && online.LastEvaluatedSequence <= online.StartExclusiveSequence ||
+             online.DurationMilliseconds < 0 || online.EvidenceBeforeMilliseconds < 0 || online.EvidenceAfterMilliseconds < 0 ||
+             string.IsNullOrWhiteSpace(online.EndCode) || string.IsNullOrWhiteSpace(online.RecordingEntryPath) ||
+             string.IsNullOrWhiteSpace(online.DbcSnapshotFile) ||
+             online.DbcSnapshotFile != Path.GetFileName(online.DbcSnapshotFile) ||
+             online.EvidenceComplete && (summary.InputFiles.Count < 2 || summary.InputFiles.Any(file => file.ByteLength is null))))
+            throw new InvalidDataException("RESULT_ONLINE_METADATA_INVALID");
         foreach (var rule in summary.Rules)
         {
             if (!Enum.IsDefined(rule.State) || new[] { rule.TriggerCount, rule.Passed, rule.Violations, rule.Indeterminate,
@@ -27,12 +42,7 @@ internal static class ProtocolResultValidation
                 rule.TriggerCount != assertions.Where(c => c.RuleId == rule.RuleId).Sum(c => c.Count) + rule.IgnoredCount + rule.PendingCount)
                 throw new InvalidDataException("RESULT_SUMMARY_COUNTS_MISMATCH");
         }
-        var verdict = summary.EndReason == ProtocolRunEndReason.InputChanged ? ProtocolRunVerdict.Indeterminate :
-            summary.Rules.Any(r => r.Violations > 0) ? ProtocolRunVerdict.Fail :
-            summary.InputIssueCount > 0 || summary.Rules.Any(r => r.Indeterminate > 0 || r.State == ProtocolRuleState.Indeterminate) ? ProtocolRunVerdict.Indeterminate :
-            !summary.Rules.Any(r => r.Passed > 0) ? ProtocolRunVerdict.NoEffectiveVerdict :
-            summary.EndReason != ProtocolRunEndReason.Completed || summary.Rules.Any(r => r.State != ProtocolRuleState.Completed || r.CanceledCount > 0)
-                ? ProtocolRunVerdict.Partial : ProtocolRunVerdict.Pass;
+        var verdict = ProtocolRunSummary.DetermineVerdict(summary.EndReason, summary.Rules, summary.InputIssueCount);
         if (summary.Verdict != verdict) throw new InvalidDataException("RESULT_SUMMARY_VERDICT_MISMATCH");
     }
 }

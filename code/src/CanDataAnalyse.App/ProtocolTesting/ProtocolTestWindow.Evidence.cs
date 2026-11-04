@@ -13,15 +13,27 @@ public partial class ProtocolTestWindow
     private const int EvidencePreconditionPageSize = 5;
     private int evidencePreconditionOffset;
     private InstanceRow? evidenceRow;
+    private bool suppressDetailsToggle;
+
+    private void PassedDetails_Changed(object sender, RoutedEventArgs e)
+    { if (!suppressDetailsToggle && !loading) RefreshEvidence(); }
 
     private void RefreshEvidence()
     {
         var document = TextPresentation.Document();
         EvidencePageControls.Visibility = Visibility.Collapsed;
         EvidenceText.Document = document; SourceBox.ItemsSource = null; ViewSourceButton.IsEnabled = false;
-        if (InstanceGrid.SelectedItem is not InstanceRow row || Workspace.Results is not { } reader)
+        ReviewEvidenceButton.IsEnabled = false; PassedDetailsToggle.Visibility = Visibility.Collapsed;
+        if (liveOnlineView || InstanceGrid.SelectedItem is not InstanceRow row || Workspace.Results is not { } reader)
         { evidenceRow = null; evidencePreconditionOffset = 0; return; }
-        if (!ReferenceEquals(evidenceRow, row)) { evidenceRow = row; evidencePreconditionOffset = 0; }
+        if (!ReferenceEquals(evidenceRow, row))
+        {
+            evidenceRow = row; evidencePreconditionOffset = 0;
+            suppressDetailsToggle = true; PassedDetailsToggle.IsChecked = false; suppressDetailsToggle = false;
+        }
+        ReviewEvidenceButton.IsEnabled = !busy && !Workspace.IsBusy && (reader.Summary ?? Workspace.LastRun?.Summary) is not null;
+        var collapsedPass = row.Assertion?.Verdict == ProtocolAssertionVerdict.Pass && reader.Summary?.Online is not null;
+        PassedDetailsToggle.Visibility = collapsedPass ? Visibility.Visible : Visibility.Collapsed;
         var id = row.Assertion?.RuleId ?? row.Audit!.RuleId;
         var definition = reader.Definition.Rules.FirstOrDefault(rule => rule.Id == id);
         var text = new ProtocolResultExplanation(reader.Definition, (reader.Summary ?? Workspace.LastRun?.Summary)?.Parameters);
@@ -40,6 +52,7 @@ public partial class ProtocolTestWindow
         foreach (var fact in explanation.Facts) FieldRow(facts, fact.Key, fact.Value, fact.IsMismatch ? Brushes.Firebrick : null);
         document.Blocks.Add(facts);
         if (explanation.Note is not null) document.Blocks.Add(TextPresentation.Caption(explanation.Note));
+        if (collapsedPass && PassedDetailsToggle.IsChecked != true) { SizeEvidenceColumns(); return; }
         document.Blocks.Add(TextPresentation.Section(ProtocolTestUi.Text("Test.Explanation.TimelineTitle")));
         var timeline = new Table { Name = "DecisionTimeline", CellSpacing = 0, Margin = new Thickness(0) };
         timeline.Columns.Add(new TableColumn()); timeline.Columns.Add(new TableColumn()); timeline.RowGroups.Add(new TableRowGroup());
@@ -104,7 +117,7 @@ public partial class ProtocolTestWindow
             Field("Test.Evidence.SourceCaseHash", sourceCase.ContentHash);
         }
         SourceBox.ItemsSource = sources; SourceBox.SelectedIndex = sources.Count == 0 ? -1 : 0;
-        ViewSourceButton.IsEnabled = !busy && !Workspace.IsRunning && sources.Count > 0;
+        ViewSourceButton.IsEnabled = !busy && !Workspace.IsRunning && SourceBox.SelectedItem is SourceChoice;
         SizeEvidenceColumns();
         EvidenceText.ScrollToHome();
 

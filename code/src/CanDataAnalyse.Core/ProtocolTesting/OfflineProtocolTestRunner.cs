@@ -90,6 +90,7 @@ public sealed class OfflineProtocolTestRunner
         var logHash = inputSet.ContentHash;
         var templateHash = input.CsvTemplate is null ? null : TestCaseSerializer.ContentHash(JsonSerializer.SerializeToUtf8Bytes(input.CsvTemplate));
         var issues = new List<ProtocolInputIssue>();
+        decimal? firstObserved = null, lastObserved = null;
         long issueCount = 0;
         void Issue(string code, LogRecordSource? source)
             => IssuePosition(code, source is null ? null : ProtocolReplayEngine.Position(source));
@@ -106,13 +107,10 @@ public sealed class OfflineProtocolTestRunner
             if (end is ProtocolRunEndReason.OutputFailed or ProtocolRunEndReason.InputRejected or ProtocolRunEndReason.InputChanged or ProtocolRunEndReason.ResourceLimit)
                 rules = Array.AsReadOnly(rules.Select(r => r.State == ProtocolRuleState.NotTriggered || r.PendingCount > 0
                     ? r with { State = ProtocolRuleState.Indeterminate } : r).ToArray());
-            var verdict = end == ProtocolRunEndReason.InputChanged ? ProtocolRunVerdict.Indeterminate :
-                rules.Any(r => r.Violations > 0) ? ProtocolRunVerdict.Fail :
-                issueCount > 0 || rules.Any(r => r.Indeterminate > 0 || r.State == ProtocolRuleState.Indeterminate) ? ProtocolRunVerdict.Indeterminate :
-                !rules.Any(r => r.Passed > 0) ? ProtocolRunVerdict.NoEffectiveVerdict :
-                end != ProtocolRunEndReason.Completed || rules.Any(r => r.State != ProtocolRuleState.Completed || r.CanceledCount > 0) ? ProtocolRunVerdict.Partial : ProtocolRunVerdict.Pass;
+            var verdict = ProtocolRunSummary.DetermineVerdict(end, rules, issueCount);
             return new(end, verdict, rules, issues.AsReadOnly(), issueCount, caseHash, dbcHash, logHash, templateHash, runId)
-                { Parameters = runParameters, InputFiles = inputSet.Files };
+                { Parameters = runParameters, InputFiles = inputSet.Files,
+                    Coverage = firstObserved is { } first && lastObserved is { } last ? new(first, last) : null };
         }
 
         if (recordingInput is null && await NeedsRecordingAdapterAsync(input.FilePath, token).ConfigureAwait(false))
@@ -175,6 +173,7 @@ public sealed class OfflineProtocolTestRunner
             reporter.Stage(ProtocolRunStage.Replaying);
             var completed = await parser.ParseEventsAsync(input, async (item, cancellation) =>
             {
+                if (item.TimestampSeconds is { } observed) { firstObserved ??= observed; lastObserved = observed; }
                 await engine.AcceptAsync(item, cancellation).ConfigureAwait(false);
                 reporter.Record();
             }, reporter.LogProgress, token).ConfigureAwait(false);

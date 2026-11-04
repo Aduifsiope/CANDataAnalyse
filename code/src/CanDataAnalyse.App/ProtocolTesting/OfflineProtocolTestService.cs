@@ -43,19 +43,36 @@ internal sealed class OfflineProtocolTestService(Func<string, IReadOnlyList<stri
         var overrides = parameterOverrides?.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         var request = FreezeInput(input);
         var runId = Guid.NewGuid();
+        var startedAt = DateTimeOffset.Now;
         var relay = new StoredRunProgress(runId, progress);
         ProtocolRunResultWriter? writer = null;
         ProtocolRunSummary? summary = null;
         var finalized = false;
         string? failureCode = null;
         await using var sourceGuard = await OpenSourceCaseAsync(sourceCase, cancellationToken).ConfigureAwait(false);
+        await using var dbcGuard = new FileStream(dbcPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
         try
         {
             relay.Begin();
             writer = await ProtocolRunResultWriter.CreateAsync(resultDirectory, runId, snapshot,
                 cancellationToken, fileFactory, sourceCase).ConfigureAwait(false);
+            await using (var copy = new FileStream(Path.Combine(writer.DirectoryPath, "dbc.snapshot.dbc"), FileMode.CreateNew,
+                FileAccess.Write, FileShare.Read, 65536, FileOptions.Asynchronous))
+            {
+                await dbcGuard.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+                await copy.FlushAsync(cancellationToken).ConfigureAwait(false); copy.Flush(true);
+            }
+            if (request.CsvTemplate is { } template)
+            {
+                await using var copy = new FileStream(Path.Combine(writer.DirectoryPath, "csv-template.snapshot.json"), FileMode.CreateNew,
+                    FileAccess.Write, FileShare.Read, 65536, FileOptions.Asynchronous);
+                await copy.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(template), cancellationToken).ConfigureAwait(false);
+                await copy.FlushAsync(cancellationToken).ConfigureAwait(false); copy.Flush(true);
+            }
             summary = (await RunAsync(snapshot, dbcPath, request, writer.AppendAssertionAsync, cancellationToken,
-                writer.AppendAuditAsync, overrides, runId, relay).ConfigureAwait(false)) with { SourceCase = sourceCase };
+                writer.AppendAuditAsync, overrides, runId, relay).ConfigureAwait(false)) with
+            { SourceCase = sourceCase, Timing = new(startedAt, DateTimeOffset.Now, DateTimeOffset.Now), Environment = CaptureEnvironment() };
             try
             {
                 await writer.CompleteAsync(summary, CancellationToken.None).ConfigureAwait(false);
@@ -82,7 +99,7 @@ internal sealed class OfflineProtocolTestService(Func<string, IReadOnlyList<stri
         return new(writer!.DirectoryPath, summary!, finalized, writer.AssertionCount, writer.AuditCount, failureCode);
     }
 
-    private static async Task<FileStream?> OpenSourceCaseAsync(ProtocolCaseSource? source, CancellationToken token)
+    internal static async Task<FileStream?> OpenSourceCaseAsync(ProtocolCaseSource? source, CancellationToken token)
     {
         if (source is null) return null;
         var stream = new FileStream(source.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
@@ -94,6 +111,9 @@ internal sealed class OfflineProtocolTestService(Func<string, IReadOnlyList<stri
         }
         catch { await stream.DisposeAsync().ConfigureAwait(false); throw; }
     }
+
+    internal static ProtocolRunEnvironment CaptureEnvironment() => new(typeof(OfflineProtocolTestService).Assembly.GetName().Version?.ToString() ?? "--",
+        System.Environment.OSVersion.ToString(), System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString());
 
     internal static LogParseRequest FreezeInput(LogParseRequest input)
     {

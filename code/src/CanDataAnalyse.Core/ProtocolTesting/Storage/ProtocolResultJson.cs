@@ -66,6 +66,12 @@ internal static class ProtocolResultJson
                 {
                     // Source identity is additive V1 metadata; existing evidence fields remain strictly required.
                     if (property.Name == nameof(ProtocolRunSummary.SourceCase) && (type == typeof(ProtocolRunSummary) || type == typeof(ProtocolResultHeader))) continue;
+                    if (type == typeof(ProtocolEvidenceSource) && property.Name == nameof(ProtocolEvidenceSource.Online)) continue;
+                    if (type == typeof(ProtocolRunSummary) && property.Name == nameof(ProtocolRunSummary.Online)) continue;
+                    if (type == typeof(ProtocolRunSummary) && property.Name == nameof(ProtocolRunSummary.Timing)) continue;
+                    if (type == typeof(ProtocolRunSummary) && property.Name == nameof(ProtocolRunSummary.Environment)) continue;
+                    if (type == typeof(ProtocolRunSummary) && property.Name == nameof(ProtocolRunSummary.Coverage)) continue;
+                    if (type == typeof(ProtocolInputFileEvidence) && property.Name == nameof(ProtocolInputFileEvidence.ByteLength)) continue;
                     throw new InvalidDataException("RESULT_JSON_FIELD_REQUIRED");
                 }
                 RequireFields(value, property.PropertyType, info);

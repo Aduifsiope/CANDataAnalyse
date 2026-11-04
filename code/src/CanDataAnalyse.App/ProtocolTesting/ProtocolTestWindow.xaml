@@ -16,6 +16,12 @@
                 <Setter Property="Padding" Value="10,5"/><Setter Property="MinHeight" Value="32"/>
                 <Setter Property="Margin" Value="0,0,6,6"/>
             </Style>
+            <Style x:Key="CompactCommandButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="ContentTemplate" Value="{StaticResource IconOnlyButtonContent}"/>
+                <Setter Property="Width" Value="34"/><Setter Property="Padding" Value="5"/>
+                <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+                <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+            </Style>
             <Style TargetType="DataGrid">
                 <Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="CanUserAddRows" Value="False"/>
                 <Setter Property="IsReadOnly" Value="True"/><Setter Property="RowHeight" Value="32"/>
@@ -27,14 +33,14 @@
             </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <DockPanel Margin="12">
-        <Border DockPanel.Dock="Top" BorderBrush="#D5DDE5" BorderThickness="0,0,0,1" Margin="0,0,0,10">
+    <DockPanel Margin="10">
+        <Border DockPanel.Dock="Top" BorderBrush="#D5DDE5" BorderThickness="0,0,0,1" Margin="0,0,0,6">
             <WrapPanel>
-                <Button x:Name="NewCaseButton" Content="{DynamicResource Test.New}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.NewDocument}" Click="New_Click"/>
-                <Button x:Name="OpenCaseButton" Content="{DynamicResource Test.Open}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.OpenFile}" Click="Open_Click"/>
-                <Button x:Name="SaveCaseButton" Content="{DynamicResource Test.Save}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Save}" Click="Save_Click"/>
-                <Button x:Name="CaseSettingsButton" Content="{DynamicResource Test.CaseSettings}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Settings}" Click="Settings_Click"/>
-                <Button x:Name="VersionsButton" Content="{DynamicResource Test.Versions}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Copy}" Click="Versions_Click">
+                <Button x:Name="NewCaseButton" Style="{DynamicResource CompactCommandButton}" Content="{DynamicResource Test.New}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.NewDocument}" Click="New_Click"/>
+                <Button x:Name="OpenCaseButton" Style="{DynamicResource CompactCommandButton}" Content="{DynamicResource Test.Open}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.OpenFile}" Click="Open_Click"/>
+                <Button x:Name="SaveCaseButton" Style="{DynamicResource CompactCommandButton}" Content="{DynamicResource Test.Save}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Save}" Click="Save_Click"/>
+                <Button x:Name="CaseSettingsButton" Style="{DynamicResource CompactCommandButton}" Content="{DynamicResource Test.CaseSettings}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Settings}" Click="Settings_Click"/>
+                <Button x:Name="VersionsButton" Style="{DynamicResource CompactCommandButton}" Content="{DynamicResource Test.Versions}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Copy}" Click="Versions_Click">
                     <Button.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="{DynamicResource Test.NewVersion}" Click="NewVersion_Click"><MenuItem.Icon><ContentControl Content="{x:Static icons:ButtonIcon.NewDocument}" ContentTemplate="{StaticResource LucideIconContent}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"/></MenuItem.Icon></MenuItem>
@@ -46,14 +52,20 @@
                     </Button.ContextMenu>
                 </Button>
                 <Button x:Name="ValidateCaseButton" Content="{DynamicResource Test.Validate}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Validate}" Click="Validate_Click"/>
-                <Button x:Name="ProtocolHelpButton" Content="{DynamicResource Test.Help}" ToolTip="{DynamicResource Test.Help.Title}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Help}" Click="Help_Click"/>
+                <Button x:Name="ProtocolHelpButton" Style="{DynamicResource CompactCommandButton}" Content="{DynamicResource Test.Help}" ToolTip="{DynamicResource Test.Help.Title}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Help}" Click="Help_Click"/>
                 <Button x:Name="RunCaseButton" Content="{DynamicResource Test.Run}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Play}" Click="Run_Click"/>
                 <Button x:Name="StopCaseButton" Content="{DynamicResource Test.Stop}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Stop}" IsEnabled="False" Click="Stop_Click"/>
                 <Button x:Name="OpenResultButton" Content="{DynamicResource Test.OpenResults}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.OpenResults}" Click="OpenResults_Click"/>
+                <Button x:Name="ExportReportsButton" Content="{DynamicResource Report.Export}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Download}" Click="ExportReports_Click" IsEnabled="False"/>
             </WrapPanel>
         </Border>
-        <StackPanel x:Name="MetadataPanel" DockPanel.Dock="Top" Margin="0,0,0,10">
-            <Grid Margin="0,0,0,8">
+        <StackPanel x:Name="MetadataPanel" DockPanel.Dock="Top" Margin="0,0,0,6">
+            <WrapPanel Margin="0,0,0,6">
+                <RadioButton x:Name="OfflineModeButton" Content="{DynamicResource Test.Mode.Offline}" GroupName="RunMode" IsChecked="True" Margin="0,0,18,0" Checked="RunMode_Changed"/>
+                <RadioButton x:Name="OnlineModeButton" Content="{DynamicResource Test.Mode.Online}" GroupName="RunMode" Margin="0,0,18,0" Checked="RunMode_Changed"/>
+                <TextBlock x:Name="OnlineSourceText" Visibility="Collapsed" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#536779"/>
+            </WrapPanel>
+            <Grid Margin="0,0,0,6">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="100"/></Grid.ColumnDefinitions>
                 <TextBlock Text="{DynamicResource Test.CaseName}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                 <TextBox x:Name="CaseNameBox" Grid.Column="1" Padding="6" TextChanged="Metadata_Changed"/>
@@ -75,7 +87,7 @@
                 </DockPanel>
             </Border>
         </StackPanel>
-        <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0">
+        <Grid DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="200"/></Grid.ColumnDefinitions>
             <TextBlock x:Name="FileStatusText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
             <TextBlock x:Name="ProgressText" Grid.Column="1" Margin="12,0" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -136,9 +148,9 @@
                 </Grid>
             </TabItem>
             <TabItem x:Name="ResultsTab" Header="{DynamicResource Test.Results}">
-                <Grid Margin="10">
+                <Grid Margin="8">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <Border x:Name="RunVerdictBanner" Background="White" BorderBrush="#D5DDE5" BorderThickness="0,0,0,1" Padding="10,7" Margin="0,0,0,8">
+                    <Border x:Name="RunVerdictBanner" Background="White" BorderBrush="#D5DDE5" BorderThickness="0,0,0,1" Padding="10,5" Margin="0,0,0,6">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <TextBlock x:Name="RunVerdictText" FontSize="20" FontWeight="Bold" Margin="0,0,20,0" VerticalAlignment="Center" Visibility="Collapsed"/>
@@ -159,17 +171,19 @@
                             <DataGridTextColumn Header="{DynamicResource Test.Count.Canceled}" Binding="{Binding Summary.CanceledCount}" Width="75"/>
                             <DataGridTextColumn Header="{DynamicResource Test.Count.Ignored}" Binding="{Binding Summary.IgnoredCount}" Width="75"/>
                             <DataGridTextColumn Header="{DynamicResource Test.Count.Replaced}" Binding="{Binding Summary.ReplacedCount}" Width="75"/>
+                            <DataGridTextColumn Header="{DynamicResource Test.Count.Pending}" Binding="{Binding Summary.PendingCount}" Width="75"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <WrapPanel Grid.Row="2" Margin="0,10,0,4">
+                    <Grid Grid.Row="2" Margin="0,6,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.6*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBlock Text="{DynamicResource Test.RuleName}" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                        <ComboBox x:Name="ResultRuleBox" MinWidth="180" MaxWidth="320" MinHeight="30" Margin="0,0,14,6" SelectionChanged="ResultFilter_Changed"/>
-                        <ComboBox x:Name="ResultKindBox" MinWidth="160" MinHeight="30" Margin="0,0,14,6" SelectionChanged="ResultFilter_Changed"/>
-                        <ComboBox x:Name="ResultStateBox" MinWidth="150" MinHeight="30" Margin="0,0,14,6" SelectionChanged="ResultFilter_Changed"/>
-                        <Button x:Name="PreviousPageButton" Content="{DynamicResource Test.Previous}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ChevronLeft}" Click="PreviousPage_Click" IsEnabled="False"/>
-                        <Button x:Name="NextPageButton" Content="{DynamicResource Test.Next}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ChevronRight}" Click="NextPage_Click" IsEnabled="False"/>
-                        <TextBlock x:Name="PageText" VerticalAlignment="Center" Margin="8,0,0,6"/>
-                    </WrapPanel>
+                        <ComboBox x:Name="ResultRuleBox" Grid.Column="1" MinWidth="150" MaxWidth="320" MinHeight="30" Margin="0,0,14,6" SelectionChanged="ResultFilter_Changed"/>
+                        <ComboBox x:Name="ResultKindBox" Grid.Column="2" MinWidth="140" MinHeight="30" Margin="0,0,14,6" SelectionChanged="ResultFilter_Changed"/>
+                        <ComboBox x:Name="ResultStateBox" Grid.Column="3" MinWidth="130" MinHeight="30" Margin="0,0,14,6" SelectionChanged="ResultFilter_Changed"/>
+                        <Button x:Name="PreviousPageButton" Grid.Column="4" Style="{DynamicResource CompactCommandButton}" Content="{DynamicResource Test.Previous}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ChevronLeft}" Click="PreviousPage_Click" IsEnabled="False"/>
+                        <Button x:Name="NextPageButton" Grid.Column="5" Style="{DynamicResource CompactCommandButton}" Content="{DynamicResource Test.Next}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ChevronRight}" Click="NextPage_Click" IsEnabled="False"/>
+                        <TextBlock x:Name="PageText" Grid.Column="6" VerticalAlignment="Center" Margin="8,0,0,6"/>
+                    </Grid>
                     <Grid Grid.Row="3">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.1*" MinWidth="360"/></Grid.ColumnDefinitions>
                         <DataGrid x:Name="InstanceGrid" SelectionChanged="InstanceSelection_Changed">
@@ -184,8 +198,8 @@
                                 <DataGridTextColumn Header="{DynamicResource Test.Reason}" Binding="{Binding Reason}" Width="240"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch"/>
-                        <DockPanel Grid.Column="2">
+                        <GridSplitter x:Name="EvidenceSplitter" Grid.Column="1" HorizontalAlignment="Stretch"/>
+                        <DockPanel x:Name="EvidencePanel" Grid.Column="2">
                             <WrapPanel x:Name="EvidencePageControls" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,6">
                                 <TextBlock x:Name="EvidencePageText" VerticalAlignment="Center" Margin="0,0,8,6"/>
                                 <Button x:Name="PreviousEvidencePageButton" Content="{DynamicResource Test.Previous}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ChevronLeft}" Click="PreviousEvidencePage_Click"/>
@@ -194,10 +208,13 @@
                             <RichTextBox x:Name="EvidenceText" IsReadOnly="True" IsDocumentEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10" Background="White"/>
                         </DockPanel>
                     </Grid>
-                    <WrapPanel Grid.Row="4" Margin="0,8,0,0">
-                        <ComboBox x:Name="SourceBox" MinWidth="240" MaxWidth="550" MinHeight="30" Margin="0,0,8,6" ToolTip="{Binding SelectedItem.Source.FilePath, RelativeSource={RelativeSource Self}}"/>
-                        <Button x:Name="ViewSourceButton" Content="{DynamicResource Test.ViewSource}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Document}" Click="ViewSource_Click" IsEnabled="False"/>
-                    </WrapPanel>
+                    <Grid x:Name="EvidenceSourceCommands" Grid.Row="4" Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Button x:Name="ReviewEvidenceButton" Content="{DynamicResource Test.Review.Open}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Chart}" Click="ReviewEvidence_Click" IsEnabled="False"/>
+                        <CheckBox x:Name="PassedDetailsToggle" Grid.Column="1" Content="{DynamicResource Test.Review.ExpandPass}" VerticalAlignment="Center" Margin="0,0,12,6" Visibility="Collapsed" Checked="PassedDetails_Changed" Unchecked="PassedDetails_Changed"/>
+                        <ComboBox x:Name="SourceBox" Grid.Column="2" MinWidth="160" MinHeight="30" Margin="0,0,8,6" ToolTip="{Binding SelectedItem.Source.FilePath, RelativeSource={RelativeSource Self}}"/>
+                        <Button x:Name="ViewSourceButton" Grid.Column="3" Content="{DynamicResource Test.ViewSource}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Document}" Click="ViewSource_Click" IsEnabled="False"/>
+                    </Grid>
                 </Grid>
             </TabItem>
         </TabControl>

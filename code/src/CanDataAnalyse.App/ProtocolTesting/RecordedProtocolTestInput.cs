@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Diagnostics;
 using System.IO;
-using System.Numerics;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.ProtocolTesting;
@@ -87,7 +86,7 @@ internal sealed class RecordedProtocolTestInput : IProtocolRecordingInput
                         throw new ProtocolInputException("RECORDING_TIMELINE_CHANGED");
                     timeline ??= identity;
                     timelineChannel ??= frame.ChannelIndex;
-                    seconds = ExactSeconds(frame, header!.TimestampCapability);
+                    seconds = ProtocolDeviceTime.ExactSeconds(frame, header!.TimestampCapability, "RECORDING");
                 }
                 catch (ProtocolInputException exception)
                 {
@@ -119,38 +118,4 @@ internal sealed class RecordedProtocolTestInput : IProtocolRecordingInput
             throw new ProtocolInputException("RECORDING_FILE_SET_CHANGED", inputChanged: true);
     }
 
-    private static decimal ExactSeconds(Devices.Session.OnlineCanFrame frame, OnlineAscV1TimestampCapability capability)
-    {
-        if (capability.Scope == CanDeviceTimestampScope.None ||
-            frame.Direction == CanFrameDirection.Receive && !capability.ReceiveTimestampAvailable ||
-            frame.Direction == CanFrameDirection.Transmit && !capability.SendConfirmationTimestampAvailable ||
-            !capability.ReceiveTimestampAvailable && !capability.SendConfirmationTimestampAvailable)
-            throw new ProtocolInputException("RECORDING_TIME_SOURCE_UNAVAILABLE");
-        var modulus = capability.CounterModulus is { } supplied ? new BigInteger(supplied) : BigInteger.One << capability.CounterBitWidth;
-        var raw = frame.DeviceTimestampRaw!.Value;
-        var zero = frame.DeviceTimeZeroRaw!.Value;
-        if (modulus < 2 || modulus > BigInteger.One << capability.CounterBitWidth ||
-            raw >= modulus || zero >= modulus || capability.TickDurationNumerator == 0 || capability.TickDurationDenominator == 0)
-            throw new ProtocolInputException("RECORDING_TIME_METADATA_INVALID");
-        var counts = raw + frame.DeviceTimeWrapCount * modulus - zero;
-        if (counts < 0) throw new ProtocolInputException("RECORDING_TIME_METADATA_INVALID");
-        var numerator = counts * capability.TickDurationNumerator;
-        var denominator = new BigInteger(capability.TickDurationDenominator);
-        var whole = BigInteger.DivRem(numerator, denominator, out var remainder);
-        decimal seconds;
-        try { seconds = (decimal)whole + (decimal)remainder / (decimal)denominator; }
-        catch (OverflowException exception)
-        { throw new ProtocolInputException("RECORDING_TIME_RANGE_UNSUPPORTED", innerException: exception); }
-        var bits = decimal.GetBits(seconds);
-        // Compare exact significands, not an epsilon around a rounded boundary.
-        var unscaled = (BigInteger)(uint)bits[0] | (BigInteger)(uint)bits[1] << 32 | (BigInteger)(uint)bits[2] << 64;
-        var scale = (bits[3] >> 16) & 0xFF;
-        if (unscaled * denominator != numerator * BigInteger.Pow(10, scale))
-            throw new ProtocolInputException("RECORDING_TIME_PRECISION_UNSUPPORTED");
-        var resolution = (double)capability.TickDurationNumerator / capability.TickDurationDenominator;
-        if (frame.DeviceRelativeTimeSeconds != (double)numerator / capability.TickDurationDenominator ||
-            frame.DeviceTimestampResolutionSeconds != resolution)
-            throw new ProtocolInputException("RECORDING_TIME_METADATA_INCONSISTENT");
-        return seconds;
-    }
 }

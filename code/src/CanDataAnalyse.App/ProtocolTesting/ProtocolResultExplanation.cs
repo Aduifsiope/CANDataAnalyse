@@ -159,9 +159,11 @@ internal sealed class ProtocolResultExplanation(TestCaseDefinition definition, I
         TestComparison.Less => "<", TestComparison.LessOrEqual => "<=", _ => ProtocolTestUi.Text("Test.Compare." + comparison)
     };
     private static string Unit(string? unit) => string.IsNullOrWhiteSpace(unit) ? "" : " " + unit;
-    internal static string Number(decimal? number) => number?.ToString("0.#######", CultureInfo.CurrentCulture) ?? "--";
-    internal static string SourceLabel(ProtocolEvidenceSource source) => Path.GetFileName(source.FilePath) + " : " +
-        (source.FirstLine == source.LastLine ? source.FirstLine.ToString(CultureInfo.CurrentCulture) : $"{source.FirstLine}-{source.LastLine}");
+    internal static string Number(decimal? number) => number?.ToString("0.############################", CultureInfo.CurrentCulture) ?? "--";
+    internal static string SourceLabel(ProtocolEvidenceSource source) => source.Online is { } online
+        ? Path.GetFileName(source.FilePath) + " / " + ProtocolTestUi.Format("Test.Online.FrameSequence", online.SessionSequence)
+        : Path.GetFileName(source.FilePath) + " : " +
+            (source.FirstLine == source.LastLine ? source.FirstLine.ToString(CultureInfo.CurrentCulture) : $"{source.FirstLine}-{source.LastLine}");
     private static IReadOnlyList<ProtocolEvidenceSource> Sources(params ProtocolEvidenceSource?[] sources) => sources.OfType<ProtocolEvidenceSource>()
-        .DistinctBy(source => (source.FilePath, source.FirstLine, source.LastLine)).ToArray();
+        .DistinctBy(source => (source.FilePath, source.FirstLine, source.LastLine, source.Online?.SessionSequence)).ToArray();
 }
