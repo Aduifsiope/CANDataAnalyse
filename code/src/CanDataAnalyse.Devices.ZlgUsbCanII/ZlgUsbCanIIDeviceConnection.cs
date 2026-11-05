@@ -318,6 +318,7 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
             }
 
             var submissionTime = _clock.Capture();
+            request.ReportSubmission(submissionTime);
             var result = _native.Transmit(
                 channelHandle,
                 new[] { ToNativeFrame(request.Frame) });

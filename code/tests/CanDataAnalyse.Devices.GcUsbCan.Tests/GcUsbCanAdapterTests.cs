@@ -135,11 +135,17 @@ public sealed class GcUsbCanAdapterTests
         Assert.That((await connection.StartChannelAsync(0, CancellationToken.None)).Succeeded, Is.True);
         var frame = CanDeviceFrame.CreateClassicDataFrame(0x123,
             CanFrameFormat.Standard, new byte[] { 1, 2, 3 });
-        var confirmation = await connection.SendAsync(new CanSendRequest(0, frame),
+        HostTimeSample? reportedSubmission = null;
+        var confirmation = await connection.SendAsync(new CanSendRequest(0, frame, time =>
+            {
+                Assert.That(native.LastTransmit, Is.Null, "Submission must be reported before calling the SDK.");
+                reportedSubmission = time;
+            }),
             CancellationToken.None);
         Assert.Multiple(() =>
         {
             Assert.That(confirmation.Result.Succeeded, Is.True);
+            Assert.That(reportedSubmission, Is.SameAs(confirmation.SubmissionTime));
             Assert.That(confirmation.DeviceTimestampRaw, Is.Null);
             Assert.That(native.LastTransmit?.Id, Is.EqualTo(0x123));
             Assert.That(native.LastTransmit?.Data, Is.EqualTo(new byte[] { 1, 2, 3 }));

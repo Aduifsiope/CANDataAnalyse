@@ -3,6 +3,7 @@ using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
 using CanDataAnalyse.Devices.Virtual;
+using CanDataAnalyse.Devices.Time;
 
 namespace CanDataAnalyse.Devices.ZlgUsbCanII.Tests;
 
@@ -235,16 +236,23 @@ public sealed class ZlgUsbCanIIDeviceProviderTests
         var clock = new FakeHostClock();
         using var provider = new ZlgUsbCanIIDeviceProvider(native, clock);
         var connection = await OpenStartedAsync(provider, 1);
+        HostTimeSample? reportedSubmission = null;
         var request = new CanSendRequest(
             1,
             CanDeviceFrame.CreateClassicDataFrame(
                 0x18FF50E5,
                 CanFrameFormat.Extended,
-                new byte[] { 1, 2, 3 }));
+                new byte[] { 1, 2, 3 }),
+            time =>
+            {
+                Assert.That(native.Transmissions, Is.Empty, "Submission must be reported before calling the SDK.");
+                reportedSubmission = time;
+            });
 
         var confirmation = await connection.SendAsync(request, CancellationToken.None);
 
         Assert.That(confirmation.Result.Succeeded, Is.True);
+        Assert.That(reportedSubmission, Is.SameAs(confirmation.SubmissionTime));
         Assert.That(confirmation.DeviceTimestampRaw, Is.Null);
         var transmitted = native.Transmissions.Single();
         Assert.Multiple(() =>

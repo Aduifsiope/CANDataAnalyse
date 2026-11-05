@@ -20,4 +20,5 @@ public sealed record OnlineCanFrame(
     long SessionSequence,
     CanFrame Frame,
     ulong? DeviceTimeZeroRaw = null,
-    long DeviceTimeWrapCount = 0);
+    long DeviceTimeWrapCount = 0,
+    long HostCaptureSequence = 0);

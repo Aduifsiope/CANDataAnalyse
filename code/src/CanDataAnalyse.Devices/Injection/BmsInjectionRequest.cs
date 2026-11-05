@@ -30,6 +30,9 @@ public sealed class BmsInjectionRequest
     public byte Sequence { get; }
     public CanDeviceFrame Frame { get; }
 
+    internal BmsInjectionRequest WithSequence(byte sequence) =>
+        new(Parameter, RawValue, Operation, sequence);
+
     public static BmsInjectionRequest Set(ushort parameterId, decimal value, byte sequence)
     {
         var parameter = BmsInjectionParameters.Get(parameterId);

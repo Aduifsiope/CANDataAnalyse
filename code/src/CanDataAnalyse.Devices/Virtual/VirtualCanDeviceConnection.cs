@@ -232,6 +232,8 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
         }
 
         var submissionTime = _scenario.Clock.Capture();
+        request.ReportSubmission(submissionTime);
+        _scenario.SendSubmitted?.Invoke(request, submissionTime);
         _scenario.RecordSendStarted();
         try
         {

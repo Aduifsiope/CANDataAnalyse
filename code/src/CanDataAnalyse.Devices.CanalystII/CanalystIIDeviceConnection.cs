@@ -265,6 +265,7 @@ internal sealed class CanalystIIDeviceConnection : ICanDeviceConnection
             }
 
             var submissionTime = _clock.Capture();
+            request.ReportSubmission(submissionTime);
             var result = _native.Transmit(
                 _deviceIndex,
                 request.ChannelIndex,

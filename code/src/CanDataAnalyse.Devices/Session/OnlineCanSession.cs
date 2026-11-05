@@ -5,6 +5,7 @@ using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
 using CanDataAnalyse.Devices.Time;
+using CanDataAnalyse.Devices.Injection;
 
 namespace CanDataAnalyse.Devices.Session;
 
@@ -98,6 +99,20 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
     internal CancellationToken LifetimeCancellationToken =>
         _receiveLifetimeCancellation.Token;
+
+    internal IHostClock HostClock => _clock;
+
+    internal BmsInjectionChannelState GetInjectionState(int channelIndex)
+    {
+        lock (_stateGate) return _channels[channelIndex].InjectionState;
+    }
+
+    internal async Task FlushIngressAsync(CancellationToken cancellationToken)
+    {
+        var barrier = new IngressBarrier(CaptureAndObserveHostTime());
+        await _ingress.Writer.WriteAsync(barrier, cancellationToken).ConfigureAwait(false);
+        await barrier.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     public async ValueTask<CanOperationResult> ConfigureChannelAsync(
         CanChannelConfiguration configuration,
@@ -879,6 +894,9 @@ public sealed class OnlineCanSession : IAsyncDisposable
         {
             switch (ingressEvent)
             {
+                case IngressBarrier barrier:
+                    barrier.Completion.TrySetResult();
+                    break;
                 case ReceiveIngressEvent receive:
                     var batch = receive.Batch;
                     lock (_stateGate)
@@ -994,7 +1012,8 @@ public sealed class OnlineCanSession : IAsyncDisposable
             ++_sessionSequence,
             coreFrame,
             timestamp.ZeroRawTimestamp,
-            timestamp.WrapCount);
+            timestamp.WrapCount,
+            time.CaptureSequence);
     }
 
     private HostTimeSample CaptureAndObserveHostTime()
@@ -1302,6 +1321,12 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
     private abstract record SessionIngressEvent(HostTimeSample Time);
 
+    private sealed record IngressBarrier(HostTimeSample CapturedTime) : SessionIngressEvent(CapturedTime)
+    {
+        public TaskCompletionSource Completion { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     private sealed record ReceiveIngressEvent(CanReceiveBatch Batch)
         : SessionIngressEvent(
             Batch.ArrivalTime ?? throw new ArgumentException(
@@ -1320,6 +1345,8 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
     private sealed class ChannelRuntime
     {
+        public BmsInjectionChannelState InjectionState { get; } = new();
+
         private readonly Queue<RateSample> _rateSamples = new();
 
         public ChannelRuntime(int channelIndex)

@@ -525,18 +525,25 @@ public sealed class CanalystIIDeviceProviderTests
             new CanChannelConfiguration(1, CanProtocolType.ClassicCan, 250_000, null, CanChannelMode.Normal),
             CancellationToken.None);
         await connection.StartChannelAsync(1, CancellationToken.None);
+        HostTimeSample? reportedSubmission = null;
         var request = new CanSendRequest(
             1,
             CanDeviceFrame.CreateClassicDataFrame(
                 0x18FF50E5,
                 CanFrameFormat.Extended,
-                new byte[] { 0xAA, 0x55 }));
+                new byte[] { 0xAA, 0x55 }),
+            time =>
+            {
+                Assert.That(native.Transmissions, Is.Empty, "Submission must be reported before calling the SDK.");
+                reportedSubmission = time;
+            });
 
         var confirmation = await connection.SendAsync(request, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
             Assert.That(confirmation.Result.Succeeded, Is.True);
+            Assert.That(reportedSubmission, Is.SameAs(confirmation.SubmissionTime));
             Assert.That(confirmation.SubmissionTime?.LocalTimestamp, Is.EqualTo(
                 DateTimeOffset.UnixEpoch.AddMilliseconds(1)));
             Assert.That(confirmation.ConfirmationTime?.LocalTimestamp, Is.EqualTo(

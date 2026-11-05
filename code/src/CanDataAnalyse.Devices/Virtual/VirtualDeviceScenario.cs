@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Time;
 
 namespace CanDataAnalyse.Devices.Virtual;
 
@@ -59,6 +60,8 @@ public sealed class VirtualDeviceScenario
     public int ConfigureCallCount { get; internal set; }
 
     public int SendCallCount { get; internal set; }
+
+    internal Action<CanSendRequest, HostTimeSample>? SendSubmitted { get; set; }
 
     public int MaximumConcurrentSendCalls => Volatile.Read(ref _maximumConcurrentSendCalls);
 

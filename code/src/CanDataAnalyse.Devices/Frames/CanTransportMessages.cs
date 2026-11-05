@@ -84,7 +84,14 @@ public sealed record CanReceiveBatch
 
 public sealed record CanSendRequest
 {
+    private readonly Action<HostTimeSample>? _submissionObserver;
+
     public CanSendRequest(int channelIndex, CanDeviceFrame frame)
+        : this(channelIndex, frame, null)
+    {
+    }
+
+    internal CanSendRequest(int channelIndex, CanDeviceFrame frame, Action<HostTimeSample>? submissionObserver)
     {
         if (channelIndex < 0)
         {
@@ -93,11 +100,19 @@ public sealed record CanSendRequest
 
         ChannelIndex = channelIndex;
         Frame = frame ?? throw new ArgumentNullException(nameof(frame));
+        _submissionObserver = submissionObserver;
     }
 
     public int ChannelIndex { get; }
 
     public CanDeviceFrame Frame { get; }
+
+    // Adapters report their original SDK-boundary capture before invoking the SDK.
+    public void ReportSubmission(HostTimeSample submissionTime)
+    {
+        ArgumentNullException.ThrowIfNull(submissionTime);
+        _submissionObserver?.Invoke(submissionTime);
+    }
 }
 
 public sealed record CanSendConfirmation(

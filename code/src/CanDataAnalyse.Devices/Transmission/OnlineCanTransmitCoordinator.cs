@@ -1,5 +1,6 @@
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Injection;
 using CanDataAnalyse.Devices.Session;
 using System.Threading.Channels;
 
@@ -184,6 +185,7 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly Func<Guid, IPeriodicTransmitAuditStore> _auditStoreFactory;
     private readonly Dictionary<Guid, PeriodicRun> _runs = new();
+    private readonly Dictionary<int, BmsInjectionClient> _injectionClients = new();
     private readonly Channel<TransmitWorkItem> _transmitQueue;
     private readonly CancellationTokenSource _workerCancellation = new();
     private readonly Dictionary<int, CancellationTokenSource> _channelSendCancellations;
@@ -282,6 +284,36 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
         CanSendRequest request,
         CancellationToken cancellationToken = default) =>
         (await SubmitTransmitAsync(request, cancellationToken).ConfigureAwait(false)).Result;
+
+    public BmsInjectionClient GetBmsInjectionClient(int channelIndex)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_channelSendCancellations.ContainsKey(channelIndex))
+                throw new ArgumentOutOfRangeException(nameof(channelIndex));
+            if (!_injectionClients.TryGetValue(channelIndex, out var client))
+            {
+                client = new BmsInjectionClient(_session, this, channelIndex, _timeProvider);
+                _injectionClients.Add(channelIndex, client);
+            }
+            return client;
+        }
+    }
+
+    internal CancellationTokenSource CreateInjectionCancellation(int channelIndex, CancellationToken caller)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return CancellationTokenSource.CreateLinkedTokenSource(caller,
+                _channelSendCancellations[channelIndex].Token,
+                _session.LifetimeCancellationToken, _workerCancellation.Token);
+        }
+    }
+
+    internal Task<CanSessionSendResult> SendInjectionAsync(CanSendRequest request, CancellationToken token) =>
+        SubmitTransmitAsync(request, token);
 
     public PeriodicTransmitStartResult Start(PeriodicTransmitDefinition definition)
     {

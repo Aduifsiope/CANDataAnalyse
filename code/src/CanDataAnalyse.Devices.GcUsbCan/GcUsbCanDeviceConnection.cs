@@ -244,12 +244,13 @@ internal sealed class GcUsbCanDeviceConnection : ICanDeviceConnection
                         "GC USBCAN supports Classic CAN only.", "GC_CAN_FD_UNSUPPORTED").Error!));
             }
 
-            var submission = _clock.Capture();
             var frame = new GcUsbCanFrame(
                 request.Frame.Id, 0, false,
                 request.Frame.Kind == CanFrameKind.Remote,
                 request.Frame.Format == CanFrameFormat.Extended,
                 checked((byte)request.Frame.DlcCode), request.Frame.Data.ToArray());
+            var submission = _clock.Capture();
+            request.ReportSubmission(submission);
             var result = _native.Transmit(_type, _index, request.ChannelIndex, frame);
             return ValueTask.FromResult(result == 1
                 ? CanSendConfirmation.Succeeded(submission, _clock.Capture())
