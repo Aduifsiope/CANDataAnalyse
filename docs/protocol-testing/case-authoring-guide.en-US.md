@@ -1,5 +1,7 @@
 # Protocol Test Case Authoring Specification (M24 / M25, FormatVersion 1)
 
+> M26 scope change, 2026-11-04: protocol test execution will be online only, with parameter injection and live rule evaluation available together. Offline execution is retired. This guide documents the implemented V1 format and historical M24/M25 behavior, not a requirement to retain offline execution. See the [M26 online injection case design](m26-online-injection-case-design.md). The new format is not finalized; do not insert draft fields into V1 JSON.
+
 Scope: shared cases for offline ASC/CSV replay and M25 online passive testing. This specifies the production editor and runner, not a new engine. AI-authored and manually authored cases use the same execution path. Online channels and run duration are run configuration, not extra case JSON fields.
 
 ## Contents

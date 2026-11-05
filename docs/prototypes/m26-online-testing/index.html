@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Throwaway M26 case-driven interaction prototype. In-memory only; no device APIs. -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M26 · 自动注入测试用例</title>
+  <link rel="icon" href="assets/can-analyzer.ico">
+  <link rel="stylesheet" href="prototype.css?rev=20261105-parallel-checks">
+  <script src="assets/lucide-icons.js" defer></script>
+  <script src="prototype.js?rev=20261105-parallel-checks" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="brand"><img src="assets/can-analyzer.ico" alt="CAN 数据分析" width="24" height="24"><strong>协议测试</strong><span class="simulation"><span class="dot amber"></span>模拟会话</span></div>
+      <nav class="view-tabs" aria-label="工作区"><button data-view="work" class="active">用例执行</button><button data-view="editor">用例设计</button><button data-view="history">历史结果</button></nav>
+      <div class="header-actions"><button class="icon-button" data-action="help" title="用例执行帮助" aria-label="用例执行帮助" data-icon="CircleHelp"></button><button class="icon-button" data-action="settings" title="运行设置" aria-label="运行设置" data-icon="Settings2"></button></div>
+    </header>
+    <section class="source-bar" aria-label="当前数据源">
+      <div class="source-device"><span id="connection-indicator" class="dot green"></span><strong id="source-label">CANalyst-II · CAN1</strong><span class="muted">500 kbit/s · 正常</span><button class="icon-button small" data-action="connection" title="断开模拟设备" aria-label="断开模拟设备" id="connection-button" data-icon="Unplug"></button></div>
+      <span class="separator"></span><button class="file-button" data-action="dbc"><span data-icon="FileCode2"></span><span id="dbc-name">BMS_Demo.dbc</span></button>
+      <button class="file-button" data-action="open-case"><span data-icon="FolderOpen"></span><span>保护功能测试</span><span class="muted">1.0</span></button>
+      <span class="source-tail">CAN-INJ-001 <strong>V1.2</strong></span>
+    </section>
+    <section class="run-toolbar">
+      <div class="run-state" id="run-state"></div>
+      <div class="toolbar-actions">
+        <button class="primary" data-action="run-suite" id="suite-button"><span data-icon="ListChecks"></span>运行用例集</button>
+        <button data-action="prepare" id="prepare-button"><span data-icon="ListChecks"></span>执行准备</button>
+        <button data-action="start" id="start-button" disabled><span data-icon="Play"></span>开始当前用例</button>
+        <button data-action="stop" id="stop-button" disabled><span data-icon="Square"></span>停止执行</button>
+        <span class="separator"></span><button data-action="cancel-injection" id="cancel-button"><span data-icon="Unplug"></span>取消注入</button>
+      </div>
+    </section>
+    <main id="main" class="main-view"></main>
+    <footer class="status-bar"><span id="status-message">用例尚未准备。</span><span id="footer-stat">Tx 0 · 确认 0</span></footer>
+  </div>
+  <aside class="review-bar" aria-label="原型评审控制">
+    <span class="review-label">原型评审</span><label for="scenario-select">模拟情景</label>
+    <select id="scenario-select"><option value="normal">正常：确认后报出故障</option><option value="no-target">注入成功，未报故障</option><option value="late-target">故障超时后才报出</option><option value="early-target">故障早于注入确认</option><option value="error">第一条正式注入被拒绝</option><option value="second-formal-error">第二条正式注入被拒绝</option><option value="timeout">正式注入确认丢失</option><option value="prepare-error">第一条准备被拒绝</option><option value="second-prepare-error">第二条准备被拒绝</option></select>
+    <button class="icon-button" data-action="reset" title="重置模拟数据" aria-label="重置模拟数据" data-icon="RefreshCw"></button><button class="icon-button" data-action="inspect" title="查看模拟状态" aria-label="查看模拟状态" data-icon="Info"></button><span class="review-safety">仅模拟 · 不连接硬件 · 不保存文件</span>
+  </aside>
+  <dialog id="modal"><div id="modal-content"></div></dialog><div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
