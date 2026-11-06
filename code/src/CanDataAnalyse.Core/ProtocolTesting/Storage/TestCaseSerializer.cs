@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -10,13 +11,15 @@ public static class TestCaseSerializer
     {
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new SemanticCodeConverterFactory() }
+        Converters = { new ExactDecimalConverter(), new SemanticCodeConverterFactory() }
     };
+    private static readonly JsonSerializerOptions InjectionOptions = new(Options)
+        { Converters = { new ExactDoubleConverter() } };
 
     public static byte[] Serialize(TestCaseDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        if (definition.FormatVersion != TestCaseDefinition.CurrentFormatVersion)
+        if (!SupportedVersion(definition.FormatVersion))
             throw new InvalidDataException("TEST_FORMAT_VERSION_UNSUPPORTED");
         if (TestCaseStructure.GetError(definition) is { } error)
             throw new InvalidDataException($"TEST_STRUCTURE_INVALID: {error}");
@@ -40,10 +43,11 @@ public static class TestCaseSerializer
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("FormatVersion", out var version) ||
                 !version.TryGetInt32(out var number))
                 throw new InvalidDataException("TEST_FORMAT_VERSION_REQUIRED");
-            if (number != TestCaseDefinition.CurrentFormatVersion)
+            if (!SupportedVersion(number))
                 throw new InvalidDataException("TEST_FORMAT_VERSION_UNSUPPORTED");
             CheckDuplicateProperties(root);
-            var definition = JsonSerializer.Deserialize<TestCaseDefinition>(bytes, Options)
+            var definition = JsonSerializer.Deserialize<TestCaseDefinition>(bytes,
+                number == TestCaseDefinition.InjectionFormatVersion ? InjectionOptions : Options)
                 ?? throw new InvalidDataException("TEST_STRUCTURE_INVALID");
             if (TestCaseStructure.GetError(definition) is { } error)
                 throw new InvalidDataException($"TEST_STRUCTURE_INVALID: {error}");
@@ -56,6 +60,9 @@ public static class TestCaseSerializer
     }
 
     public static string ContentHash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    private static bool SupportedVersion(int version) => version is
+        TestCaseDefinition.CurrentFormatVersion or TestCaseDefinition.InjectionFormatVersion;
 
     internal static JsonSerializerOptions CreateResultOptions() => new(Options)
         { WriteIndented = false, IgnoreReadOnlyProperties = true };
@@ -75,6 +82,63 @@ public static class TestCaseSerializer
         {
             foreach (var item in element.EnumerateArray()) CheckDuplicateProperties(item);
         }
+    }
+
+    private sealed class ExactDecimalConverter : JsonConverter<decimal>
+    {
+        public override decimal Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var element = document.RootElement;
+            if (element.ValueKind != JsonValueKind.Number || !element.TryGetDecimal(out var value) ||
+                Normalize(element.GetRawText()) is not { } original ||
+                original != Normalize(value.ToString(CultureInfo.InvariantCulture)))
+                throw new JsonException("The decimal value must be exactly representable without rounding.");
+            return value;
+        }
+
+        public override void Write(Utf8JsonWriter writer, decimal value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
+    }
+
+    private sealed class ExactDoubleConverter : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var element = document.RootElement;
+            if (element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out var value) || !double.IsFinite(value) ||
+                Normalize(element.GetRawText()) is not { } original ||
+                original != Normalize(value.ToString("R", CultureInfo.InvariantCulture)))
+                throw new JsonException("The V2 numeric operand must survive a round trip without rounding.");
+            return value;
+        }
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
+    }
+
+    // JSON supplies the numeric grammar. Compare significant digits and powers to detect numeric rounding.
+    private static (bool Negative, string Digits, long Power)? Normalize(string value)
+    {
+        var number = value.AsSpan();
+        var negative = number[0] == '-';
+        if (negative) number = number[1..];
+        var exponentIndex = number.IndexOfAny('e', 'E');
+        long exponent = 0;
+        if (exponentIndex >= 0)
+        {
+            if (!long.TryParse(number[(exponentIndex + 1)..], NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture, out exponent)) return null;
+            number = number[..exponentIndex];
+        }
+        var point = number.IndexOf('.');
+        var fractionLength = point < 0 ? 0 : number.Length - point - 1;
+        var digits = number.ToString().Replace(".", "", StringComparison.Ordinal).TrimStart('0');
+        if (digits.Length == 0) return (false, "0", 0);
+        var significant = digits.TrimEnd('0');
+        try { return (negative, significant, checked(exponent - fractionLength + digits.Length - significant.Length)); }
+        catch (OverflowException) { return null; }
     }
 
     private sealed class SemanticCodeConverterFactory : JsonConverterFactory

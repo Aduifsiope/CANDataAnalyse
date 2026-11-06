@@ -6,6 +6,7 @@ namespace CanDataAnalyse.Core.ProtocolTesting;
 public sealed record TestCaseDefinition
 {
     public const int CurrentFormatVersion = 1;
+    public const int InjectionFormatVersion = 2;
     [JsonRequired]
     public int FormatVersion { get; init; } = CurrentFormatVersion;
     [JsonRequired]
@@ -18,6 +19,8 @@ public sealed record TestCaseDefinition
     public double EvidenceAfterMilliseconds { get; init; }
     public IReadOnlyList<TestParameterDefinition> Parameters { get; init; } = [];
     public IReadOnlyList<TestRuleDefinition> Rules { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TestInjectionSuite? InjectionSuite { get; init; }
 }
 
 public sealed record TestDbcBinding(string FileName, string Sha256, string? RelativePath = null);

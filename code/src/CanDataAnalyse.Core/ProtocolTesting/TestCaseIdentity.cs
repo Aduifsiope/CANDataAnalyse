@@ -14,11 +14,35 @@ public static class TestCaseIdentity
     public static TestCaseDefinition CopyAsIndependent(TestCaseDefinition source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return TestCaseSnapshot.Detach(source) with
+        var detached = TestCaseSnapshot.Detach(source);
+        return detached with
         {
             Id = Guid.NewGuid(),
             UserVersion = "1.0",
-            Rules = Array.AsReadOnly(source.Rules.Select(CopyRule).ToArray())
+            Rules = Array.AsReadOnly(detached.Rules.Select(CopyRule).ToArray()),
+            InjectionSuite = detached.InjectionSuite is { } suite ? suite with
+            { Tests = Array.AsReadOnly(suite.Tests.Select(CopyInjectionTest).ToArray()) } : null
+        };
+    }
+
+    public static TestCaseDefinition UpgradeToInjectionFormat(TestCaseDefinition source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.FormatVersion != TestCaseDefinition.CurrentFormatVersion)
+            throw new ArgumentException("Only a V1 case can be explicitly upgraded.", nameof(source));
+        return TestCaseSnapshot.Detach(source) with { FormatVersion = TestCaseDefinition.InjectionFormatVersion };
+    }
+
+    private static TestInjectionDefinition CopyInjectionTest(TestInjectionDefinition source)
+    {
+        var remap = source.Preparation.Concat(source.Steps).ToDictionary(s => s.Id, _ => Guid.NewGuid());
+        return source with
+        {
+            Id = Guid.NewGuid(),
+            Preparation = Array.AsReadOnly(source.Preparation.Select(s => s with { Id = remap[s.Id] }).ToArray()),
+            Steps = Array.AsReadOnly(source.Steps.Select(s => s with { Id = remap[s.Id] }).ToArray()),
+            Response = source.Response is { } response && remap.TryGetValue(response.TriggerStepId, out var id)
+                ? response with { TriggerStepId = id } : source.Response
         };
     }
 
@@ -31,7 +55,7 @@ public static class TestCaseIdentity
 
 public static class TestCaseSnapshot
 {
-    // Records have immutable fields; only these three collection levels need independent ownership.
+    // Detach every collection, including raw injection bytes, before background storage or execution.
     public static TestCaseDefinition Detach(TestCaseDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -41,7 +65,23 @@ public static class TestCaseSnapshot
             Rules = Array.AsReadOnly(definition.Rules.Select(rule => rule with
             {
                 Preconditions = Array.AsReadOnly(rule.Preconditions.ToArray())
-            }).ToArray())
+            }).ToArray()),
+            InjectionSuite = definition.InjectionSuite is { } suite ? suite with
+            {
+                Parameters = Array.AsReadOnly(suite.Parameters.ToArray()),
+                Tests = Array.AsReadOnly(suite.Tests.Select(item => item with
+                {
+                    Preparation = DetachSteps(item.Preparation), Steps = DetachSteps(item.Steps),
+                    PreparationConditions = Array.AsReadOnly(item.PreparationConditions.ToArray())
+                }).ToArray())
+            } : null
         };
     }
+
+    private static IReadOnlyList<TestInjectionStep> DetachSteps(IReadOnlyList<TestInjectionStep> steps) =>
+        Array.AsReadOnly(steps.Select(step => step with
+        {
+            Value = step.Value is { RawBytes: { } bytes } value
+                ? value with { RawBytes = Array.AsReadOnly(bytes.ToArray()) } : step.Value
+        }).ToArray());
 }

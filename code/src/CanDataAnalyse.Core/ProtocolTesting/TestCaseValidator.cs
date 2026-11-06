@@ -15,6 +15,52 @@ public static class TestCaseValidator
         return validation.Issues.AsReadOnly();
     }
 
+    public static IReadOnlyList<TestCaseIssue> ValidateCommonFields(TestCaseDefinition definition, CanDatabase database, string actualDbcSha256)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(database);
+        var validation = new Validation(definition, database);
+        validation.CheckCommon(actualDbcSha256);
+        return validation.Issues.AsReadOnly();
+    }
+
+    public static IReadOnlyList<TestCaseIssue> ValidateCondition(TestSignalCondition condition,
+        IReadOnlyList<TestParameterDefinition> parameters, CanDatabase database, Guid ownerId, string fieldPath)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        ArgumentNullException.ThrowIfNull(parameters);
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fieldPath);
+        var container = new TestCaseDefinition { Parameters = parameters,
+            Rules = [new() { Trigger = condition, Target = condition }] };
+        if (TestCaseStructure.GetError(container) is not null)
+            return Array.AsReadOnly(new[] { new TestCaseIssue("STRUCTURE_INVALID", ownerId, fieldPath) });
+        var validation = new Validation(container, database);
+        validation.CheckParameters();
+        validation.CheckCondition(condition, fieldPath, ownerId);
+        CheckNumber(condition.Value, ".Value");
+        if (condition.Comparison is TestComparison.Inside or TestComparison.Outside)
+            CheckNumber(condition.UpperValue, ".UpperValue");
+        var message = condition.Signal is { } reference ? database.Messages
+            .FirstOrDefault(m => m.Id == reference.MessageId && m.Format == reference.Format) : null;
+        var signal = message?.Signals.FirstOrDefault(s => s.Name == condition.Signal!.SignalName);
+        if (condition.Comparison is TestComparison.Equal or TestComparison.NotEqual && signal?.ValueDescriptions.Count == 0)
+            CheckNumber(condition.Tolerance, ".Tolerance");
+        var validity = condition.DataValidity.Mode == TestDataValidityMode.Manual
+            ? condition.DataValidity.ManualMilliseconds : message?.CycleTime?.Milliseconds ?? 100;
+        if (validity is { } milliseconds && !TestConditionComparison.TryDecimal(milliseconds, out _))
+            validation.Issues.Add(new("DATA_VALIDITY_PRECISION_UNSUPPORTED", ownerId, fieldPath + ".DataValidity"));
+        return validation.Issues.AsReadOnly();
+
+        void CheckNumber(TestOperand? operand, string suffix)
+        {
+            var resolved = operand?.Parameter is { } name
+                ? parameters.FirstOrDefault(p => p.Name == name)?.DefaultValue : operand;
+            if (resolved?.Number is { } number && !TestConditionComparison.TryDecimal(number, out _))
+                validation.Issues.Add(new("NUMERIC_PRECISION_UNSUPPORTED", ownerId, fieldPath + suffix));
+        }
+    }
+
     internal static IReadOnlyList<TestCaseIssue> ValidateParameterDefaults(TestCaseDefinition definition, CanDatabase database)
     {
         var validation = new Validation(definition, database);
@@ -31,12 +77,26 @@ public static class TestCaseValidator
 
         public void Check(string actualHash)
         {
+            if (!CheckCommon(actualHash)) return;
+            if (definition.FormatVersion != TestCaseDefinition.CurrentFormatVersion)
+                Add("FORMAT_VERSION_UNSUPPORTED", "FormatVersion");
+            var ids = new HashSet<Guid>();
+            foreach (var rule in definition.Rules)
+            {
+                if (!ids.Add(rule.Id)) Add("RULE_ID_DUPLICATE", "Id", rule.Id);
+                if (rule.Enabled) CheckRule(rule);
+            }
+            if (!definition.Rules.Any(r => r.Enabled)) Add("NO_ENABLED_RULES", "Rules");
+        }
+
+        public bool CheckCommon(string actualHash)
+        {
             if (TestCaseStructure.GetError(definition) is { } structureError)
             {
                 Add("STRUCTURE_INVALID", structureError);
-                return;
+                return false;
             }
-            if (definition.FormatVersion != TestCaseDefinition.CurrentFormatVersion)
+            if (definition.FormatVersion is not (TestCaseDefinition.CurrentFormatVersion or TestCaseDefinition.InjectionFormatVersion))
                 Add("FORMAT_VERSION_UNSUPPORTED", "FormatVersion");
             if (string.IsNullOrWhiteSpace(definition.Name)) Add("NAME_REQUIRED", "Name");
             if (string.IsNullOrWhiteSpace(definition.UserVersion)) Add("VERSION_REQUIRED", "UserVersion");
@@ -50,13 +110,7 @@ public static class TestCaseValidator
             if (database.Messages.Count == 0) Add("DBC_EMPTY", "Dbc");
 
             CheckParameters();
-            var ids = new HashSet<Guid>();
-            foreach (var rule in definition.Rules)
-            {
-                if (!ids.Add(rule.Id)) Add("RULE_ID_DUPLICATE", "Id", rule.Id);
-                if (rule.Enabled) CheckRule(rule);
-            }
-            if (!definition.Rules.Any(r => r.Enabled)) Add("NO_ENABLED_RULES", "Rules");
+            return true;
         }
 
         public void CheckParameters()
@@ -141,7 +195,7 @@ public static class TestCaseValidator
             }
         }
 
-        private void CheckCondition(TestSignalCondition condition, string path, Guid id)
+        public void CheckCondition(TestSignalCondition condition, string path, Guid id)
         {
             var signal = Bind(condition.Signal, path + ".Signal", id);
             var isEnum = signal?.ValueDescriptions.Count > 0;
@@ -245,6 +299,8 @@ internal static class TestCaseStructure
     {
         if (definition.Id == Guid.Empty || definition.Name is null || definition.Description is null || definition.UserVersion is null ||
             definition.Parameters is null || definition.Rules is null) return "Definition";
+        if (definition.InjectionSuite is not null && definition.FormatVersion != TestCaseDefinition.InjectionFormatVersion)
+            return "InjectionSuite.FormatVersion";
         foreach (var parameter in definition.Parameters)
             if (parameter is null || parameter.Name is null || parameter.Description is null || parameter.Unit is null || parameter.DefaultValue is null)
                 return "Parameters";
@@ -253,6 +309,27 @@ internal static class TestCaseStructure
             if (rule is null || rule.Id == Guid.Empty || rule.Name is null || rule.Description is null ||
                 rule.HoldMilliseconds is null || rule.Preconditions is null || !ValidCondition(rule.Trigger) || !ValidCondition(rule.Target) ||
                 rule.Preconditions.Any(c => !ValidCondition(c))) return "Rules";
+        }
+        return InjectionError(definition.InjectionSuite);
+    }
+
+    private static string? InjectionError(TestInjectionSuite? suite)
+    {
+        if (suite is null) return null;
+        if (suite.ProtocolVersion is null || suite.Parameters is null || suite.Tests is null) return "InjectionSuite";
+        if (suite.Parameters.Any(p => p is null || p.Name is null || p.Unit is null || p.Description is null))
+            return "InjectionSuite.Parameters";
+        for (var i = 0; i < suite.Tests.Count; i++)
+        {
+            var item = suite.Tests[i];
+            var path = $"InjectionSuite.Tests[{i}]";
+            if (item is null || item.Id == Guid.Empty || item.Name is null || item.Preparation is null ||
+                item.Steps is null || item.PreparationConditions is null || item.PreparationConditions.Any(c => !ValidCondition(c)))
+                return path;
+            if (item.Preparation.Concat(item.Steps).Any(s => s is null || s.Id == Guid.Empty || s.DelayAfterPreviousMilliseconds is null))
+                return path + ".Steps";
+            if (item.Response is { } response && (!ValidCondition(response.Target) || response.ResponseMilliseconds is null))
+                return path + ".Response";
         }
         return null;
     }

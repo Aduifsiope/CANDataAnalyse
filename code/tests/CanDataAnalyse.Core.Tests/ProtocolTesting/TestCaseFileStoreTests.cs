@@ -53,7 +53,7 @@ public sealed class TestCaseFileStoreTests
         var source = new TestCaseDefinition { Name = "original" };
         await store.SaveAsync(PathName, source);
         var before = File.ReadAllBytes(PathName);
-        Assert.ThrowsAsync<InvalidDataException>(async () => await store.SaveAsync(PathName, source with { FormatVersion = 2 }));
+        Assert.ThrowsAsync<InvalidDataException>(async () => await store.SaveAsync(PathName, source with { FormatVersion = 3 }));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         Assert.That(async () => await store.SaveAsync(PathName, source with { Name = "replacement" }, cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
