@@ -245,7 +245,7 @@ public static class OnlineAscV1Codec
         frame.DeviceRelativeTimeSeconds is not null &&
         frame.Direction is CanFrameDirection.Receive or CanFrameDirection.Transmit;
 
-    internal static string FormatStandardAscLine(OnlineCanFrame frame, string? ascSeconds = null)
+    internal static string FormatStandardAscLine(OnlineCanFrame frame, string? ascSeconds = null, bool alignColumns = false)
     {
         var can = frame.Frame;
         var time = ascSeconds ?? frame.DeviceRelativeTimeSeconds!.Value
@@ -254,7 +254,13 @@ public static class OnlineAscV1Codec
         var direction = frame.Direction == CanFrameDirection.Receive ? "Rx" : "Tx";
         var id = can.Id.ToString(can.Format == CanFrameFormat.Standard ? "X3" : "X8",
             CultureInfo.InvariantCulture) + (can.Format == CanFrameFormat.Extended ? "x" : "");
-        if (can.Protocol == CanProtocolType.ClassicCan && can.Kind == CanFrameKind.Remote)
+          if (alignColumns)
+          {
+              time = time.PadLeft(16);
+              channel = channel.PadRight(3);
+              id = id.PadRight(9);
+          }
+          if (can.Protocol == CanProtocolType.ClassicCan && can.Kind == CanFrameKind.Remote)
             return $"{time} {channel} {id} {direction} r {can.DlcCode}";
 
         var payload = string.Join(' ', can.Data.Select(value => value.ToString("X2", CultureInfo.InvariantCulture)));

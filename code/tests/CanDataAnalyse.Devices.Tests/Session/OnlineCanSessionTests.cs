@@ -3,7 +3,9 @@ using CanDataAnalyse.Devices.Adapters;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Recording;
 using CanDataAnalyse.Devices.Session;
+using CanDataAnalyse.Devices.Time;
 using CanDataAnalyse.Devices.Virtual;
 using CanDataAnalyse.Devices.Tests.Virtual;
 
@@ -969,6 +971,47 @@ public sealed class OnlineCanSessionTests
     }
 
     [Test]
+    public async Task BackwardDeviceTimestampFrameIsNotPublishedAndTheTimelineResumes()
+    {
+        var clock = new FakeHostClock();
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario(clock);
+        await using var manager = new CanDeviceSessionManager(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "device-time-backward-test",
+            4,
+            OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+        scenario.EnqueueReceiveBatch(0, new[]
+        {
+            CanDeviceFrame.CreateClassicDataFrame(0x100, CanFrameFormat.Standard, new byte[] { 1 }, deviceTimestampRaw: 100),
+            CanDeviceFrame.CreateClassicDataFrame(0x100, CanFrameFormat.Standard, new byte[] { 2 }, deviceTimestampRaw: 90),
+            CanDeviceFrame.CreateClassicDataFrame(0x100, CanFrameFormat.Standard, new byte[] { 3 }, deviceTimestampRaw: 101),
+        });
+
+        var first = await subscription.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+        var resumed = await subscription.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+        await session.FlushIngressAsync(CancellationToken.None);
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Frame.Data.Single(), Is.EqualTo(1));
+            Assert.That(resumed.Frame.Data.Single(), Is.EqualTo(3));
+            Assert.That(resumed.DeviceTimeEpoch, Is.Zero);
+            Assert.That(resumed.DeviceRelativeTimeSeconds, Is.GreaterThan(first.DeviceRelativeTimeSeconds));
+            Assert.That(subscription.Reader.TryRead(out _), Is.False);
+            Assert.That(snapshot.Integrity, Is.EqualTo(CanSessionIntegrity.TimeContinuityLost));
+            Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                Does.Contain(CanSessionDiagnosticCode.DeviceTimestampContinuityLost));
+            Assert.That(snapshot.IntegrityAlertVersion, Is.EqualTo(1));
+            Assert.That(snapshot.DeviceTimeDomains.Single().Continuity, Is.EqualTo(CanDeviceTimeDomainContinuity.Continuous));
+        });
+    }
+
+    [Test]
     public async Task ChannelCanStopAndRestartWithoutAffectingOtherChannel()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario();
@@ -1524,6 +1567,294 @@ public sealed class OnlineCanSessionTests
     }
 
     [Test]
+    public async Task StopDrainsAdapterSoftwareBufferBeforeStoppingChannel()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var bufferedFrames = new[]
+        {
+            CanDeviceFrame.CreateClassicDataFrame(0x120, CanFrameFormat.Standard, [1], 10),
+            CanDeviceFrame.CreateClassicDataFrame(0x121, CanFrameFormat.Standard, [2], 20),
+        };
+        var provider = new BufferedReceiveProvider(
+            new VirtualCanDeviceProvider(scenario), scenario.Clock, bufferedFrames);
+        await using var manager = new CanDeviceSessionManager([provider], scenario.Clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "stop-buffer-drain", 4, OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+
+        var stopped = await session.StopChannelAsync(0);
+        var received = await ReadFrames(subscription, bufferedFrames.Length);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stopped.Succeeded, Is.True);
+            Assert.That(received.Select(frame => frame.Frame.Id), Is.EqualTo(new uint[] { 0x120, 0x121 }));
+            Assert.That(session.GetSnapshot().Integrity, Is.EqualTo(CanSessionIntegrity.Complete));
+        });
+    }
+
+    [Test]
+    public async Task CloseAfterDisconnectDoesNotFlushAnAlreadyClosedIngressQueue()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var provider = new BufferedReceiveProvider(
+            new VirtualCanDeviceProvider(scenario), scenario.Clock, []);
+        await using var manager = new CanDeviceSessionManager([provider], scenario.Clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "disconnect-close", 4, OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+
+        scenario.Disconnect(0);
+        var disconnect = Assert.ThrowsAsync<CanDeviceOperationException>(async () =>
+            await subscription.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        var closed = await session.CloseAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(disconnect!.Error.Code, Is.EqualTo(CanDeviceErrorCode.DeviceDisconnected));
+            Assert.That(closed.Succeeded, Is.True, closed.Error?.DiagnosticMessage);
+            Assert.That(scenario.CloseCallCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task CloseAfterDisconnectDoesNotDiscardAlreadyDrainedBufferedFrames()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var bufferedFrames = Enumerable.Range(0, 625)
+            .Select(index => CanDeviceFrame.CreateClassicDataFrame(
+                0x120, CanFrameFormat.Standard, [(byte)index], (ulong)(index + 1)))
+            .ToArray();
+        var provider = new BufferedReceiveProvider(
+            new VirtualCanDeviceProvider(scenario), scenario.Clock, bufferedFrames);
+        await using var manager = new CanDeviceSessionManager([provider], scenario.Clock);
+        var session = await OpenSession(manager);
+        using var subscription = session.Frames.Subscribe(
+            "disconnect-buffer-close", 1_024, OnlineFrameDeliveryClass.Complete);
+        await ConfigureAndStart(session, 0);
+
+        scenario.Disconnect(0);
+        var received = await ReadFrames(subscription, bufferedFrames.Length);
+        Assert.ThrowsAsync<CanDeviceOperationException>(async () =>
+            await subscription.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        var closed = await session.CloseAsync();
+        var snapshot = session.GetSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(closed.Succeeded, Is.True, closed.Error?.DiagnosticMessage);
+            Assert.That(received, Has.Count.EqualTo(bufferedFrames.Length));
+            Assert.That(session.LastAssignedSequence, Is.EqualTo(bufferedFrames.Length));
+            Assert.That(snapshot.Integrity, Is.EqualTo(CanSessionIntegrity.Complete));
+            Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                Does.Not.Contain(CanSessionDiagnosticCode.BufferedFramesDiscardedAfterDisconnect));
+            Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                Does.Not.Contain(CanSessionDiagnosticCode.ApplicationQueueOverflow));
+            Assert.That(scenario.CloseCallCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task DisconnectDrainsAdapterSoftwareBufferIntoAscBeforeCompletingFrameStream()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var deliveredFrames = Enumerable.Range(0, 625)
+            .Select(index => CanDeviceFrame.CreateClassicDataFrame(
+                0x120, CanFrameFormat.Standard, [(byte)index], (ulong)(index + 1)))
+            .ToArray();
+        var bufferedFrames = Enumerable.Range(625, 625)
+            .Select(index => CanDeviceFrame.CreateClassicDataFrame(
+                0x120, CanFrameFormat.Standard, [(byte)index], (ulong)(index + 1)))
+            .ToArray();
+        var provider = new BufferedReceiveProvider(
+            new VirtualCanDeviceProvider(scenario), scenario.Clock, bufferedFrames);
+        await using var manager = new CanDeviceSessionManager([provider], scenario.Clock);
+        var session = await OpenSession(manager);
+        var path = Path.Combine(
+            Path.GetTempPath(), $"disconnect-buffer-{Guid.NewGuid():N}.asc");
+        var header = new OnlineAscV1Header(
+            Guid.NewGuid(), session.SessionId, session.Device.AdapterType,
+            session.Device.DeviceInstanceId, 1,
+            OnlineAscV1TimestampCapability.From(session.Device.Capabilities.DeviceTimestamp));
+        try
+        {
+            await using var recorder = await OnlineAscRecorder.StartAsync(
+                session.Frames,
+                header,
+                new OnlineAscRecordingOptions(
+                    path, MinimumFreeBytes: 0, MaximumVolumeBytes: null,
+                    SubscriptionCapacity: 2_048, EnableTimeRotation: false),
+                session.GetSnapshot,
+                session.ReportRecordingDiagnostic);
+            await ConfigureAndStart(session, 0);
+
+            scenario.EnqueueReceiveBatch(0, deliveredFrames);
+            await WaitUntilAsync(() => session.LastAssignedSequence == deliveredFrames.Length);
+            scenario.Disconnect(0);
+            await WaitUntilAsync(() => !recorder.GetSnapshot().IsRecording);
+            var stopped = await recorder.StopAsync();
+            using var ascReader = new StreamReader(stopped.CurrentPath);
+            using var metadataReader = new StreamReader(
+                OnlineAscStandardCodec.MetadataPath(stopped.CurrentPath));
+            var recorded = OnlineAscStandardCodec.ReadRecords(
+                    ascReader, metadataReader, allowIncompleteEnd: true)
+                .Select(item => item.Frame)
+                .ToArray();
+            var snapshot = session.GetSnapshot();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(stopped.FrameCount, Is.EqualTo(1_250));
+                Assert.That(recorded, Has.Length.EqualTo(1_250));
+                Assert.That(recorded[^1].Frame.Data[0], Is.EqualTo((byte)(1_249 & 0xFF)));
+                Assert.That(snapshot.Integrity, Is.EqualTo(CanSessionIntegrity.Incomplete));
+                Assert.That(snapshot.Diagnostics.Select(item => item.Code),
+                    Does.Not.Contain(CanSessionDiagnosticCode.BufferedFramesDiscardedAfterDisconnect));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(OnlineAscStandardCodec.MetadataPath(path));
+        }
+    }
+
+    [Test]
+    public async Task CloseStartedBeforeDisconnectDoesNotCompeteForBufferedFrames()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var deliveredFrames = Enumerable.Range(0, 625)
+            .Select(index => CanDeviceFrame.CreateClassicDataFrame(
+                0x120, CanFrameFormat.Standard, [(byte)index], (ulong)(index + 1)))
+            .ToArray();
+        var bufferedFrames = Enumerable.Range(625, 625)
+            .Select(index => CanDeviceFrame.CreateClassicDataFrame(
+                0x120, CanFrameFormat.Standard, [(byte)index], (ulong)(index + 1)))
+            .ToArray();
+        scenario.EnqueueReceiveBatch(0, deliveredFrames);
+        var provider = new CloseRaceBufferedReceiveProvider(
+            new VirtualCanDeviceProvider(scenario), scenario.Clock, bufferedFrames);
+        await using var manager = new CanDeviceSessionManager([provider], scenario.Clock);
+        var session = await OpenSession(manager);
+        var path = Path.Combine(
+            Path.GetTempPath(), $"close-disconnect-buffer-{Guid.NewGuid():N}.asc");
+        var header = new OnlineAscV1Header(
+            Guid.NewGuid(), session.SessionId, session.Device.AdapterType,
+            session.Device.DeviceInstanceId, 1,
+            OnlineAscV1TimestampCapability.From(session.Device.Capabilities.DeviceTimestamp));
+        try
+        {
+            await using var recorder = await OnlineAscRecorder.StartAsync(
+                session.Frames,
+                header,
+                new OnlineAscRecordingOptions(
+                    path, MinimumFreeBytes: 0, MaximumVolumeBytes: null,
+                    SubscriptionCapacity: 2_048, EnableTimeRotation: false),
+                session.GetSnapshot,
+                session.ReportRecordingDiagnostic);
+            await ConfigureAndStart(session, 0);
+            await WaitUntilAsync(() => session.LastAssignedSequence == deliveredFrames.Length);
+            await provider.SecondReceiveStarted;
+
+            var closeTask = session.CloseAsync().AsTask();
+            Assert.That(await Task.WhenAny(closeTask, Task.Delay(100)), Is.Not.SameAs(closeTask));
+            scenario.Disconnect(0);
+            var closed = await closeTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await WaitUntilAsync(() => !recorder.GetSnapshot().IsRecording);
+            var stopped = await recorder.StopAsync();
+            using var ascReader = new StreamReader(stopped.CurrentPath);
+            using var metadataReader = new StreamReader(
+                OnlineAscStandardCodec.MetadataPath(stopped.CurrentPath));
+            var recorded = OnlineAscStandardCodec.ReadRecords(
+                    ascReader, metadataReader, allowIncompleteEnd: true)
+                .Select(item => item.Frame)
+                .ToArray();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(closed.Succeeded, Is.True, closed.Error?.DiagnosticMessage);
+                Assert.That(stopped.FrameCount, Is.EqualTo(1_250));
+                Assert.That(recorded, Has.Length.EqualTo(1_250));
+                Assert.That(session.GetSnapshot().Diagnostics.Select(item => item.Code),
+                    Does.Not.Contain(CanSessionDiagnosticCode.BufferedFramesDiscardedAfterDisconnect));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(OnlineAscStandardCodec.MetadataPath(path));
+        }
+    }
+
+    [Test]
+    public async Task OtherChannelDisconnectCannotCloseIngressBeforeBufferedFlush()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        var channel0Frames = Enumerable.Range(0, 625)
+            .Select(index => CanDeviceFrame.CreateClassicDataFrame(
+                0x120, CanFrameFormat.Standard, [(byte)index], (ulong)(index + 1)))
+            .ToArray();
+        var channel1Frames = Enumerable.Range(625, 625)
+            .Select(index => CanDeviceFrame.CreateClassicDataFrame(
+                0x121, CanFrameFormat.Standard, [(byte)index], (ulong)(index + 1)))
+            .ToArray();
+        var provider = new DualChannelFlushRaceProvider(
+            new VirtualCanDeviceProvider(scenario),
+            scenario.Clock,
+            [channel0Frames, channel1Frames],
+            () => scenario.Disconnect(1));
+        await using var manager = new CanDeviceSessionManager([provider], scenario.Clock);
+        var session = await OpenSession(manager);
+        var path = Path.Combine(
+            Path.GetTempPath(), $"dual-channel-flush-{Guid.NewGuid():N}.asc");
+        var header = new OnlineAscV1Header(
+            Guid.NewGuid(), session.SessionId, session.Device.AdapterType,
+            session.Device.DeviceInstanceId, 1,
+            OnlineAscV1TimestampCapability.From(session.Device.Capabilities.DeviceTimestamp));
+        try
+        {
+            await using var recorder = await OnlineAscRecorder.StartAsync(
+                session.Frames,
+                header,
+                new OnlineAscRecordingOptions(
+                    path, MinimumFreeBytes: 0, MaximumVolumeBytes: null,
+                    SubscriptionCapacity: 2_048, EnableTimeRotation: false),
+                session.GetSnapshot,
+                session.ReportRecordingDiagnostic);
+            await ConfigureAndStart(session, 0);
+            await ConfigureAndStart(session, 1);
+            await provider.Channel1ReceiveStarted;
+
+            var closed = await session.CloseAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            await WaitUntilAsync(() => !recorder.GetSnapshot().IsRecording);
+            var stopped = await recorder.StopAsync();
+            using var ascReader = new StreamReader(stopped.CurrentPath);
+            using var metadataReader = new StreamReader(
+                OnlineAscStandardCodec.MetadataPath(stopped.CurrentPath));
+            var recorded = OnlineAscStandardCodec.ReadRecords(
+                    ascReader, metadataReader, allowIncompleteEnd: true)
+                .Select(item => item.Frame)
+                .ToArray();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(recorded, Has.Length.EqualTo(1_250));
+                Assert.That(recorded.Count(item => item.ChannelIndex == 0), Is.EqualTo(625));
+                Assert.That(recorded.Count(item => item.ChannelIndex == 1), Is.EqualTo(625));
+                Assert.That(closed.Succeeded, Is.True, closed.Error?.DiagnosticMessage);
+                Assert.That(closed.Error, Is.Null);
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(OnlineAscStandardCodec.MetadataPath(path));
+        }
+    }
+
+    [Test]
     public async Task ManagerDisposeWaitsForInProgressOpenAndRejectsLateSession()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario();
@@ -1545,6 +1876,35 @@ public sealed class OnlineCanSessionTests
             Assert.That(openResult.Succeeded, Is.False);
             Assert.That(manager.ActiveSession, Is.Null);
         });
+    }
+
+    [Test]
+    public async Task LateOpenedSessionRemainsOwnedIfManagerShutdownCannotCloseIt()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        scenario.SetCloseResult(CanOperationResult.Failure(CanDeviceErrorCode.CloseFailed));
+        var provider = new BlockingOpenProvider(new VirtualCanDeviceProvider(scenario), ignoresCancellation: true);
+        var manager = new CanDeviceSessionManager([provider], scenario.Clock);
+        var opening = manager.OpenAsync((await manager.EnumerateAsync()).Single()).AsTask();
+        await provider.OpenStarted;
+        try
+        {
+            var disposing = manager.DisposeAsync().AsTask();
+            provider.ReleaseOpen();
+            Assert.ThrowsAsync<CanDeviceOperationException>(() => disposing);
+            Assert.That((await opening).Succeeded, Is.False);
+            Assert.That(manager.ActiveSession!.GetSnapshot().DeviceState, Is.EqualTo(CanDeviceSessionState.Faulted));
+            Assert.That(scenario.CloseCallCount, Is.EqualTo(1));
+            Assert.That(scenario.DisposeCallCount, Is.Zero);
+        }
+        finally
+        {
+            scenario.SetCloseResult(CanOperationResult.Success());
+            provider.ReleaseOpen();
+            await manager.DisposeAsync();
+        }
+        Assert.That(manager.ActiveSession, Is.Null);
+        Assert.That(scenario.CloseCallCount, Is.EqualTo(2));
     }
 
     private static async Task<OnlineCanSession> OpenSession(CanDeviceSessionManager manager)
@@ -1593,14 +1953,16 @@ public sealed class OnlineCanSessionTests
     private sealed class BlockingOpenProvider : ICanDeviceProvider
     {
         private readonly ICanDeviceProvider _inner;
+        private readonly bool _ignoresCancellation;
         private readonly TaskCompletionSource _openStarted =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _openRelease =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public BlockingOpenProvider(ICanDeviceProvider inner)
+        public BlockingOpenProvider(ICanDeviceProvider inner, bool ignoresCancellation = false)
         {
             _inner = inner;
+            _ignoresCancellation = ignoresCancellation;
         }
 
         public CanAdapterDescriptor Adapter => _inner.Adapter;
@@ -1617,7 +1979,7 @@ public sealed class OnlineCanSessionTests
         {
             _openStarted.TrySetResult();
             await _openRelease.Task.ConfigureAwait(false);
-            return await _inner.OpenAsync(device, cancellationToken).ConfigureAwait(false);
+            return await _inner.OpenAsync(device, _ignoresCancellation ? CancellationToken.None : cancellationToken).ConfigureAwait(false);
         }
 
         public void ReleaseOpen() => _openRelease.TrySetResult();
@@ -1662,6 +2024,219 @@ public sealed class OnlineCanSessionTests
         }
 
         public void ReleaseBlockedReceive() => _blockedReceiveRelease.TrySetResult();
+    }
+
+    private sealed class BufferedReceiveProvider(
+        ICanDeviceProvider inner,
+        IHostClock clock,
+        IReadOnlyList<CanDeviceFrame> frames) : ICanDeviceProvider
+    {
+        public CanAdapterDescriptor Adapter => inner.Adapter;
+
+        public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
+            CancellationToken cancellationToken) => inner.EnumerateAsync(cancellationToken);
+
+        public async ValueTask<ICanDeviceConnection> OpenAsync(
+            CanDeviceDescriptor device,
+            CancellationToken cancellationToken) =>
+            new BufferedReceiveConnection(
+                await inner.OpenAsync(device, cancellationToken).ConfigureAwait(false),
+                clock,
+                frames);
+    }
+
+    private sealed class BufferedReceiveConnection(
+        ICanDeviceConnection inner,
+        IHostClock clock,
+        IReadOnlyList<CanDeviceFrame> frames) : ICanDeviceConnection, IBufferedCanDeviceConnection
+    {
+        private int drained;
+        private readonly HashSet<int> startedChannels = [];
+        public CanDeviceDescriptor Device => inner.Device;
+        public ValueTask<CanOperationResult> ConfigureChannelAsync(CanChannelConfiguration configuration, CancellationToken token) =>
+            inner.ConfigureChannelAsync(configuration, token);
+        public async ValueTask<CanOperationResult> StartChannelAsync(int channelIndex, CancellationToken token)
+        {
+            var result = await inner.StartChannelAsync(channelIndex, token);
+            if (result.Succeeded) lock (startedChannels) startedChannels.Add(channelIndex);
+            return result;
+        }
+        public async ValueTask<CanOperationResult> StopChannelAsync(int channelIndex, CancellationToken token)
+        {
+            lock (startedChannels)
+                if (!startedChannels.Contains(channelIndex))
+                    return CanOperationResult.Failure(CanDeviceErrorCode.ChannelStateInvalid);
+            var result = await inner.StopChannelAsync(channelIndex, token);
+            if (result.Succeeded) lock (startedChannels) startedChannels.Remove(channelIndex);
+            return result;
+        }
+        public ValueTask<CanReceiveBatch> ReceiveAsync(int channelIndex, CancellationToken token) =>
+            inner.ReceiveAsync(channelIndex, token);
+        public ValueTask<CanSendConfirmation> SendAsync(CanSendRequest request, CancellationToken token) =>
+            inner.SendAsync(request, token);
+        public ValueTask<CanDeviceRuntimeStatus> GetStatusAsync(CancellationToken token) =>
+            inner.GetStatusAsync(token);
+        public ValueTask<CanOperationResult> CloseAsync(CancellationToken token) => inner.CloseAsync(token);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+        public ValueTask<CanReceiveBatch> DrainBufferedReceiveAsync(int channelIndex, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(Interlocked.Exchange(ref drained, 1) == 0
+                ? new CanReceiveBatch(channelIndex, 1, clock.Capture(), frames, 0)
+                : CanReceiveBatch.Empty(channelIndex));
+        }
+    }
+
+    private sealed class CloseRaceBufferedReceiveProvider(
+        ICanDeviceProvider inner,
+        IHostClock clock,
+        IReadOnlyList<CanDeviceFrame> frames) : ICanDeviceProvider
+    {
+        private readonly TaskCompletionSource secondReceiveStarted =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public CanAdapterDescriptor Adapter => inner.Adapter;
+        public Task SecondReceiveStarted => secondReceiveStarted.Task;
+
+        public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
+            CancellationToken cancellationToken) => inner.EnumerateAsync(cancellationToken);
+
+        public async ValueTask<ICanDeviceConnection> OpenAsync(
+            CanDeviceDescriptor device,
+            CancellationToken cancellationToken)
+        {
+            var buffered = new BufferedReceiveConnection(
+                await inner.OpenAsync(device, cancellationToken).ConfigureAwait(false),
+                clock,
+                frames);
+            return new CloseRaceBufferedReceiveConnection(buffered, secondReceiveStarted);
+        }
+    }
+
+    private sealed class CloseRaceBufferedReceiveConnection(
+        BufferedReceiveConnection inner,
+        TaskCompletionSource secondReceiveStarted) : ICanDeviceConnection, IBufferedCanDeviceConnection
+    {
+        private int receiveCalls;
+        public CanDeviceDescriptor Device => inner.Device;
+        public ValueTask<CanOperationResult> ConfigureChannelAsync(CanChannelConfiguration configuration, CancellationToken token) =>
+            inner.ConfigureChannelAsync(configuration, token);
+        public ValueTask<CanOperationResult> StartChannelAsync(int channelIndex, CancellationToken token) =>
+            inner.StartChannelAsync(channelIndex, token);
+        public ValueTask<CanOperationResult> StopChannelAsync(int channelIndex, CancellationToken token) =>
+            inner.StopChannelAsync(channelIndex, token);
+        public ValueTask<CanReceiveBatch> ReceiveAsync(int channelIndex, CancellationToken token)
+        {
+            if (Interlocked.Increment(ref receiveCalls) == 1)
+                return inner.ReceiveAsync(channelIndex, token);
+            secondReceiveStarted.TrySetResult();
+            return inner.ReceiveAsync(channelIndex, CancellationToken.None);
+        }
+        public ValueTask<CanSendConfirmation> SendAsync(CanSendRequest request, CancellationToken token) =>
+            inner.SendAsync(request, token);
+        public ValueTask<CanDeviceRuntimeStatus> GetStatusAsync(CancellationToken token) =>
+            inner.GetStatusAsync(token);
+        public ValueTask<CanOperationResult> CloseAsync(CancellationToken token) =>
+            inner.CloseAsync(token);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+        public ValueTask<CanReceiveBatch> DrainBufferedReceiveAsync(int channelIndex, CancellationToken token) =>
+            inner.DrainBufferedReceiveAsync(channelIndex, token);
+    }
+
+    private sealed class DualChannelFlushRaceProvider(
+        ICanDeviceProvider inner,
+        IHostClock clock,
+        IReadOnlyList<IReadOnlyList<CanDeviceFrame>> framesByChannel,
+        Action disconnectChannel1) : ICanDeviceProvider
+    {
+        private readonly TaskCompletionSource channel1ReceiveStarted =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource channel1DisconnectObserved =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public CanAdapterDescriptor Adapter => inner.Adapter;
+        public Task Channel1ReceiveStarted => channel1ReceiveStarted.Task;
+
+        public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
+            CancellationToken cancellationToken) => inner.EnumerateAsync(cancellationToken);
+
+        public async ValueTask<ICanDeviceConnection> OpenAsync(
+            CanDeviceDescriptor device,
+            CancellationToken cancellationToken) =>
+            new DualChannelFlushRaceConnection(
+                await inner.OpenAsync(device, cancellationToken).ConfigureAwait(false),
+                clock,
+                framesByChannel,
+                disconnectChannel1,
+                channel1ReceiveStarted,
+                channel1DisconnectObserved);
+    }
+
+    private sealed class DualChannelFlushRaceConnection(
+        ICanDeviceConnection inner,
+        IHostClock clock,
+        IReadOnlyList<IReadOnlyList<CanDeviceFrame>> framesByChannel,
+        Action disconnectChannel1,
+        TaskCompletionSource channel1ReceiveStarted,
+        TaskCompletionSource channel1DisconnectObserved) : ICanDeviceConnection, IBufferedCanDeviceConnection
+    {
+        private readonly bool[] drained = new bool[framesByChannel.Count];
+        public CanDeviceDescriptor Device => inner.Device;
+        public ValueTask<CanOperationResult> ConfigureChannelAsync(CanChannelConfiguration configuration, CancellationToken token) =>
+            inner.ConfigureChannelAsync(configuration, token);
+        public ValueTask<CanOperationResult> StartChannelAsync(int channelIndex, CancellationToken token) =>
+            inner.StartChannelAsync(channelIndex, token);
+        public ValueTask<CanOperationResult> StopChannelAsync(int channelIndex, CancellationToken token) =>
+            inner.StopChannelAsync(channelIndex, token);
+        public async ValueTask<CanReceiveBatch> ReceiveAsync(int channelIndex, CancellationToken token)
+        {
+            if (channelIndex != 1)
+                return await inner.ReceiveAsync(channelIndex, token).ConfigureAwait(false);
+
+            channel1ReceiveStarted.TrySetResult();
+            try
+            {
+                return await inner.ReceiveAsync(channelIndex, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                channel1DisconnectObserved.TrySetResult();
+                throw;
+            }
+        }
+        public ValueTask<CanSendConfirmation> SendAsync(CanSendRequest request, CancellationToken token) =>
+            inner.SendAsync(request, token);
+        public ValueTask<CanDeviceRuntimeStatus> GetStatusAsync(CancellationToken token) =>
+            inner.GetStatusAsync(token);
+        public ValueTask<CanOperationResult> CloseAsync(CancellationToken token) =>
+            inner.CloseAsync(token);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+        public async ValueTask<CanReceiveBatch> DrainBufferedReceiveAsync(
+            int channelIndex,
+            CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (drained[channelIndex])
+                return CanReceiveBatch.Empty(channelIndex);
+
+            drained[channelIndex] = true;
+            if (channelIndex == 0)
+            {
+                disconnectChannel1();
+                await channel1DisconnectObserved.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                await Task.Delay(25, token);
+            }
+
+            return new CanReceiveBatch(
+                channelIndex,
+                1,
+                clock.Capture(),
+                framesByChannel[channelIndex],
+                0);
+        }
     }
 
     private sealed class BlockingReceiveReturnConnection : ICanDeviceConnection

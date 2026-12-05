@@ -23,6 +23,24 @@ namespace CanDataAnalyse.App.Tests.Workspace;
 [Apartment(ApartmentState.STA)]
 public sealed class MainWindowLayoutTests
 {
+    private HashSet<MainWindow> existingWindows = [];
+    [SetUp]
+    public void UseChineseUiBaseline()
+    {
+        var application = Application.Current ?? new Application();
+        application.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        existingWindows = application.Windows.OfType<MainWindow>().ToHashSet();
+        // These assertions use Chinese copy, independently of earlier fixtures' language selection.
+        if (LocalizationRuntime.IsInitialized) LocalizationRuntime.Current.ChangeLanguage(AppLanguage.SimplifiedChinese);
+    }
+
+    [TearDown]
+    public void ReleaseTheShellAndItsBackgroundTimers()
+    {
+        foreach (var window in Application.Current.Windows.OfType<MainWindow>().Where(window => !existingWindows.Contains(window)).ToArray())
+            window.Close();
+    }
+
     [Test]
     public void CsvTemplateButtonsUseTheirDedicatedClickHandlers()
     {
@@ -32,7 +50,7 @@ public sealed class MainWindowLayoutTests
             "code",
             "src",
             "CanDataAnalyse.App",
-            "MainWindow.xaml"));
+            "Workspace/AnalysisWorkspaceControl.xaml"));
         var buttons = document
             .Descendants()
             .Where(element => element.Name.LocalName == "Button")
@@ -55,7 +73,7 @@ public sealed class MainWindowLayoutTests
                 Is.EqualTo("{DynamicResource Main.Generate.ToolTip}"));
             Assert.That(
                 (string?)document.Root?.Attribute("PreviewKeyDown"),
-                Is.EqualTo("MainWindow_PreviewKeyDown"));
+                Is.EqualTo("AnalysisWorkspace_PreviewKeyDown"));
         });
     }
 
@@ -69,12 +87,12 @@ public sealed class MainWindowLayoutTests
             Assert.That(GetField<TreeView>(window, "SignalTree"), Is.Not.Null);
             Assert.That(GetField<ChartWorkspaceControl>(window, "ChartWorkspace"), Is.Not.Null);
             Assert.That(
-                typeof(MainWindow).GetField(
+                typeof(AnalysisWorkspaceControl).GetField(
                     "OpenProjectButton",
                     BindingFlags.Instance | BindingFlags.NonPublic),
                 Is.Null);
             Assert.That(
-                typeof(MainWindow).GetField(
+                typeof(AnalysisWorkspaceControl).GetField(
                     "SaveProjectButton",
                     BindingFlags.Instance | BindingFlags.NonPublic),
                 Is.Null);
@@ -85,11 +103,11 @@ public sealed class MainWindowLayoutTests
                 GetField<Button>(window, "ExportExcelButton").IsEnabled,
                 Is.False);
             Assert.That(
-                typeof(MainWindow).GetField(
+                typeof(AnalysisWorkspaceControl).GetField(
                     "SelectedSignalsList",
                     BindingFlags.Instance | BindingFlags.NonPublic),
                 Is.Null);
-            Assert.That(FindText(window, "曲线分析"), Is.False);
+            Assert.That(FindText(window.AnalysisWorkspace, "曲线分析"), Is.False);
         });
     }
 
@@ -103,18 +121,18 @@ public sealed class MainWindowLayoutTests
         chart.SetSources(new[] { Source() });
         var enabledWithSeries = exportButton.IsEnabled;
 
-        typeof(MainWindow)
+        typeof(AnalysisWorkspaceControl)
             .GetMethod(
                 "SetGeneratingState",
                 BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, new object[] { true });
+            .Invoke(window.AnalysisWorkspace, new object[] { true });
         var disabledWhileGenerating = !exportButton.IsEnabled;
 
-        typeof(MainWindow)
+        typeof(AnalysisWorkspaceControl)
             .GetMethod(
                 "SetGeneratingState",
                 BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, new object[] { false });
+            .Invoke(window.AnalysisWorkspace, new object[] { false });
         var reenabledAfterGeneration = exportButton.IsEnabled;
 
         chart.SetSources(Array.Empty<ChartSeriesSource>());
@@ -144,18 +162,18 @@ public sealed class MainWindowLayoutTests
         var disabledWhileFollowing = !exportButton.IsEnabled;
 
         SetField(window, "_isFollowing", false);
-        typeof(MainWindow)
+        typeof(AnalysisWorkspaceControl)
             .GetMethod(
                 "SetGeneratingState",
                 BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, new object[] { true });
+            .Invoke(window.AnalysisWorkspace, new object[] { true });
         var disabledWhileGenerating = !exportButton.IsEnabled;
 
-        typeof(MainWindow)
+        typeof(AnalysisWorkspaceControl)
             .GetMethod(
                 "SetGeneratingState",
                 BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, new object[] { false });
+            .Invoke(window.AnalysisWorkspace, new object[] { false });
         controller.ClearGeneratedResult();
         InvokePrivate(window, "RefreshExportAvailability");
 
@@ -512,7 +530,7 @@ public sealed class MainWindowLayoutTests
             Assert.That(GetField<TextBlock>(window, "DragImportStatusText"), Is.Not.Null);
             Assert.That(GetField<TextBlock>(window, "DragImportFileListText"), Is.Not.Null);
             Assert.That(
-                typeof(MainWindow).GetMethod(
+                typeof(AnalysisWorkspaceControl).GetMethod(
                     "ImportFilesAsync",
                     BindingFlags.Instance | BindingFlags.NonPublic),
                 Is.Not.Null);
@@ -879,12 +897,12 @@ public sealed class MainWindowLayoutTests
         var window = new MainWindow();
         var statusText = GetField<TextBlock>(window, "CsvMatchStatusText");
 
-        typeof(MainWindow)
+        typeof(AnalysisWorkspaceControl)
             .GetMethod(
                 "RefreshCsvMatchStatus",
                 BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(
-                window,
+                window.AnalysisWorkspace,
                 new object[]
                 {
                     CsvTemplateMatchResult.Failed(
@@ -910,7 +928,7 @@ public sealed class MainWindowLayoutTests
             WriteTempFile("sample.csv")
         });
 
-        var text = (string)typeof(MainWindow)
+        var text = (string)typeof(AnalysisWorkspaceControl)
             .GetMethod(
                 "FormatDragImportFileList",
                 BindingFlags.Static | BindingFlags.NonPublic)!
@@ -929,18 +947,18 @@ public sealed class MainWindowLayoutTests
     public void CsvTemplateActionsAreDisabledForAscLog()
     {
         var window = new MainWindow();
-        var controller = (MainWorkspaceController)typeof(MainWindow)
+        var controller = (MainWorkspaceController)typeof(AnalysisWorkspaceControl)
             .GetField(
                 "_controller",
                 BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(window)!;
+            .GetValue(window.AnalysisWorkspace)!;
         controller.SetLog("sample.asc", null, null);
 
-        typeof(MainWindow)
+        typeof(AnalysisWorkspaceControl)
             .GetMethod(
                 "RefreshCsvMatchStatus",
                 BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, new object[] { controller.CsvTemplateMatch });
+            .Invoke(window.AnalysisWorkspace, new object[] { controller.CsvTemplateMatch });
 
         Assert.Multiple(() =>
         {
@@ -960,12 +978,12 @@ public sealed class MainWindowLayoutTests
         Assert.Multiple(() =>
         {
             Assert.That(
-                typeof(MainWindow).GetField(
+                typeof(AnalysisWorkspaceControl).GetField(
                     "OverlayModeButton",
                     BindingFlags.Instance | BindingFlags.NonPublic),
                 Is.Null);
             Assert.That(
-                typeof(MainWindow).GetField(
+                typeof(AnalysisWorkspaceControl).GetField(
                     "StackedModeButton",
                     BindingFlags.Instance | BindingFlags.NonPublic),
                 Is.Null);
@@ -1922,10 +1940,11 @@ public sealed class MainWindowLayoutTests
                 Array.Empty<SelectedSignal>()));
 
     private static T GetField<T>(MainWindow window, string name)
-        where T : class =>
-        (T)typeof(MainWindow)
-            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(window)!;
+        where T : class
+    {
+        var (field, owner) = AnalysisField(window, name);
+        return (T)field.GetValue(owner)!;
+    }
 
     private static T GetField<T>(CsvTemplateEditorWindow window, string name)
         where T : class =>
@@ -1933,15 +1952,23 @@ public sealed class MainWindowLayoutTests
             .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(window)!;
 
-    private static void SetField<T>(MainWindow window, string name, T value) =>
-        typeof(MainWindow)
-            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(window, value);
+    private static void SetField<T>(MainWindow window, string name, T value)
+    {
+        var (field, owner) = AnalysisField(window, name); field.SetValue(owner, value);
+    }
 
-    private static T GetValue<T>(MainWindow window, string name) =>
-        (T)typeof(MainWindow)
-            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(window)!;
+    private static T GetValue<T>(MainWindow window, string name)
+    {
+        var (field, owner) = AnalysisField(window, name); return (T)field.GetValue(owner)!;
+    }
+
+    private static (FieldInfo Field, object Owner) AnalysisField(MainWindow window, string name)
+    {
+        var field = typeof(MainWindow).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+        return field is not null ? (field, window) :
+            (typeof(AnalysisWorkspaceControl).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new MissingFieldException(name), window.AnalysisWorkspace);
+    }
 
     private static T GetValue<T>(CsvTemplateEditorWindow window, string name) =>
         (T)typeof(CsvTemplateEditorWindow)
@@ -1952,7 +1979,7 @@ public sealed class MainWindowLayoutTests
         MainWindow window,
         bool useCurrentTemplate)
     {
-        var method = typeof(MainWindow).GetMethod(
+        var method = typeof(AnalysisWorkspaceControl).GetMethod(
             "CreateCsvTemplateEditor",
             BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(
@@ -1960,14 +1987,16 @@ public sealed class MainWindowLayoutTests
             Is.Not.Null,
             "MainWindow should distinguish the toolbar and bottom CSV template editor entry points.");
         return (CsvTemplateEditorWindow)method!.Invoke(
-            window,
+            window.AnalysisWorkspace,
             [useCurrentTemplate])!;
     }
 
-    private static object? InvokePrivate(MainWindow window, string name, params object?[] parameters) =>
-        typeof(MainWindow)
-            .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, parameters);
+    private static object? InvokePrivate(MainWindow window, string name, params object?[] parameters)
+    {
+        var shellMethod = typeof(MainWindow).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+        return shellMethod is not null ? shellMethod.Invoke(window, parameters) : typeof(AnalysisWorkspaceControl)
+            .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window.AnalysisWorkspace, parameters);
+    }
 
     private static bool FindText(DependencyObject root, string text)
     {

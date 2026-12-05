@@ -1,0 +1,106 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="InjectionAuthoring.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+    <Style x:Key="ExecutionCaseItem" TargetType="ListBoxItem">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="ListBoxItem">
+                <Grid>
+                    <Border x:Name="Surface" Background="{StaticResource AuthoringField}" BorderBrush="{StaticResource AuthoringDivider}"
+                            BorderThickness="0,0,0,1" Padding="12,10">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                    </Border>
+                    <Border x:Name="Selection" Width="3" HorizontalAlignment="Left" Background="{StaticResource AuthoringFocus}"
+                            Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <Border x:Name="FocusRing" BorderBrush="{StaticResource AuthoringFocus}" BorderThickness="2"
+                            Visibility="Collapsed" IsHitTestVisible="False"/>
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{StaticResource AuthoringHover}"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="Surface" Property="Background" Value="#E0E0E0"/>
+                        <Setter TargetName="Selection" Property="Visibility" Value="Visible"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ExecutionStepRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="DataGridRow">
+                <Grid>
+                    <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{StaticResource AuthoringDivider}"
+                            BorderThickness="0,0,0,1">
+                        <DataGridCellsPresenter/>
+                    </Border>
+                    <Border x:Name="Selection" Width="3" HorizontalAlignment="Left" Background="{StaticResource AuthoringFocus}"
+                            Visibility="Collapsed" IsHitTestVisible="False"/>
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{StaticResource AuthoringHover}"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="Surface" Property="Background" Value="#E0EBFF"/>
+                        <Setter TargetName="Selection" Property="Visibility" Value="Visible"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ExecutionDetailTabs" TargetType="TabControl">
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="TabControl">
+                <DockPanel KeyboardNavigation.TabNavigation="Local">
+                    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource AuthoringDivider}" BorderThickness="0,0,0,1">
+                        <TabPanel IsItemsHost="True"/>
+                    </Border>
+                    <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                </DockPanel>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ExecutionDetailTab" TargetType="TabItem">
+        <Setter Property="Foreground" Value="{StaticResource AuthoringMuted}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="TabItem">
+                <Grid>
+                    <Border x:Name="Line" MinHeight="40" BorderThickness="0,0,0,2" BorderBrush="Transparent"
+                            Background="Transparent" Padding="12,4,12,2">
+                        <ContentPresenter x:Name="Label" ContentSource="Header" VerticalAlignment="Center"/>
+                    </Border>
+                    <Border x:Name="FocusRing" BorderThickness="2" BorderBrush="{StaticResource AuthoringFocus}"
+                            Visibility="Collapsed" IsHitTestVisible="False"/>
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Line" Property="Background" Value="{StaticResource AuthoringField}"/>
+                        <Setter TargetName="Line" Property="BorderBrush" Value="#8D8D8D"/>
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="Line" Property="BorderBrush" Value="{StaticResource AuthoringFocus}"/>
+                        <Setter TargetName="Label" Property="TextElement.FontWeight" Value="SemiBold"/>
+                        <Setter Property="Foreground" Value="{StaticResource AuthoringText}"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ExecutionTechnicalText" TargetType="TextBox">
+        <Setter Property="Background" Value="{StaticResource AuthoringField}"/>
+        <Setter Property="Foreground" Value="{StaticResource AuthoringText}"/>
+        <Setter Property="Padding" Value="8"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="TextBox">
+                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                    <ScrollViewer x:Name="PART_ContentHost"/>
+                </Border>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
+</ResourceDictionary>

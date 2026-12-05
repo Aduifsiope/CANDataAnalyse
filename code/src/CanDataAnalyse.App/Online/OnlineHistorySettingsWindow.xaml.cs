@@ -44,8 +44,13 @@ public partial class OnlineHistorySettingsWindow : Window
 
     internal void ShowChannels(int count)
     {
-        Can1Tab.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Can2Tab.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        ChannelsTab.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Can1Section.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Can2Section.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (count > 0)
+        {
+            SettingsTabs.SelectedItem = ChannelsTab;
+        }
     }
 
     internal void ConfigureRecording(OnlineAscRecordingPreferences preferences, bool editable)

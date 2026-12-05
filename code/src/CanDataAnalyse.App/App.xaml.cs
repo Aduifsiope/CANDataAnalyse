@@ -7,10 +7,12 @@ using CanDataAnalyse.App.Localization;
 using CanDataAnalyse.App.Online;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Devices.CanalystII;
+using CanDataAnalyse.Devices.ChuangXinUsbCanFd;
 using CanDataAnalyse.Devices.GcUsbCan;
 using CanDataAnalyse.Devices.ZlgUsbCanII;
 using CanDataAnalyse.Devices.Session;
 using CanDataAnalyse.Devices.Time;
+using CanDataAnalyse.Devices.Errors;
 
 namespace CanDataAnalyse.App;
 
@@ -20,8 +22,20 @@ namespace CanDataAnalyse.App;
 public partial class App : Application
 {
     private OnlineCanCompositionRoot? _onlineCan;
-    private OnlineCanConsoleWindow? _onlineCanConsole;
     private bool _isExiting;
+    private bool _runtimeShutdownComplete;
+
+    internal async Task<CanOperationResult> ShutdownOnlineAsync()
+    {
+        try
+        {
+            if (_onlineCan is not null) await _onlineCan.DisposeAsync();
+            _runtimeShutdownComplete = true;
+            return CanOperationResult.Success();
+        }
+        catch (CanDeviceOperationException exception) { return new(false, exception.Error); }
+        catch (Exception exception) { return CanOperationResult.Failure(CanDeviceErrorCode.InternalError, exception.Message, exception.GetType().Name); }
+    }
 
     internal OnlineCanWorkspaceService OnlineCan =>
         _onlineCan?.Workspace ?? throw new InvalidOperationException(
@@ -45,6 +59,7 @@ public partial class App : Application
             new CanDataAnalyse.Devices.Adapters.ICanDeviceProvider[]
             {
                 new CanalystIIDeviceProvider(clock),
+                new ChuangXinUsbCanFdDeviceProvider(clock),
                 new GcUsbCanDeviceProvider(clock),
                 new ZlgUsbCanIIDeviceProvider(clock),
             },
@@ -55,35 +70,15 @@ public partial class App : Application
 
     internal void ShowOnlineCanConsole(Window owner, CanDatabase? database)
     {
-        if (_onlineCanConsole is null)
-        {
-            _onlineCanConsole = new OnlineCanConsoleWindow(OnlineCan)
-            {
-                Owner = owner,
-                Icon = owner.Icon,
-            };
-        }
-
-        _onlineCanConsole.SetDatabase(database);
-        if (!_onlineCanConsole.IsVisible)
-        {
-            _onlineCanConsole.Show();
-        }
-
-        if (_onlineCanConsole.WindowState == WindowState.Minimized)
-        {
-            _onlineCanConsole.WindowState = WindowState.Normal;
-        }
-
-        _onlineCanConsole.Activate();
+        var host = owner as MainWindow ?? MainWindow as MainWindow;
+        if (host is null) throw new InvalidOperationException("在线设备页面需要主工作台宿主。");
+        host.ShowOnlineDeviceWorkspace(database, owner is MainWindow ? "曲线分析" : "当前选择");
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         _isExiting = true;
-        _onlineCanConsole?.AllowApplicationClose();
-        _onlineCanConsole?.Close();
-        if (_onlineCan is not null)
+        if (_onlineCan is not null && !_runtimeShutdownComplete)
         {
             _onlineCan.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }

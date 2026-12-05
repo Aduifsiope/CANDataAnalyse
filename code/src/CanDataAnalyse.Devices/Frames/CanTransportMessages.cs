@@ -107,6 +107,8 @@ public sealed record CanSendRequest
 
     public CanDeviceFrame Frame { get; }
 
+    internal Guid? InjectionOwner { get; init; }
+
     // Adapters report their original SDK-boundary capture before invoking the SDK.
     public void ReportSubmission(HostTimeSample submissionTime)
     {

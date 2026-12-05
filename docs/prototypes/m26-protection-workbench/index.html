@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- Local, disposable review prototype. All data is simulated and held in memory. -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>保护测试工作台 · 交互原型</title>
+  <link rel="icon" href="../m26-online-testing/assets/can-analyzer.ico">
+  <link rel="stylesheet" href="workbench.css">
+  <script defer src="../m26-online-testing/assets/lucide-icons.js"></script>
+  <script defer src="workbench.js"></script>
+</head>
+<body>
+  <header class="appbar">
+    <a class="brand" href="./index.html">
+      <img src="../m26-online-testing/assets/can-analyzer.ico" alt="" width="28" height="28">
+      <strong>CAN 数据分析</strong>
+    </a>
+    <span class="app-separator"></span><span class="app-module">注入测试</span>
+    <div class="app-end"><span class="demo-tag"><i></i> 仅模拟 · 不连接硬件</span><span class="protocol-id mono">CAN-INJ-001 / V1.5</span></div>
+  </header>
+  <div class="shell">
+    <aside class="nav">
+      <div class="nav-group">
+        <div class="nav-label">注入测试</div>
+        <button class="nav-item active" data-page="workbench"><span data-icon="ClipboardCheck"></span>集成保护测试</button>
+        <a class="nav-item" href="../m26-online-testing/index.html" target="_blank" rel="noopener"><span data-icon="TableProperties"></span>自定义注入测试<span class="nav-launch" data-icon="ChevronRight"></span></a>
+        <button class="nav-item" data-page="results"><span data-icon="ChartNoAxesCombined"></span>运行记录</button>
+        <button class="nav-item" data-dialog="suite"><span data-icon="Settings2"></span>用例集设置</button>
+      </div>
+      <div class="nav-footer">
+        <div class="source-icon" data-icon="Plug"></div>
+        <div><strong>模拟设备</strong><small class="mono" id="nav-channel">CAN1 · 500 kbit/s</small></div>
+      </div>
+    </aside>
+    <main>
+      <header class="page-head">
+        <div><div class="eyebrow"><span></span> BMS 验证工作区</div><h1 id="page-title">集成保护测试</h1></div>
+        <div class="page-actions">
+          <button class="button" data-dialog="suite"><span data-icon="Settings2"></span>用例集设置</button>
+          <button class="button primary" id="review-button" data-dialog="review"><span data-icon="Play"></span>预览本次运行 <span class="button-count" id="run-count">2</span></button>
+        </div>
+      </header>
+      <div class="suite-strip">
+        <div><span data-icon="FolderOpen"></span><small>用例集</small><strong id="suite-name">BMS 基础保护验证</strong></div>
+        <div><span data-icon="FileCode2"></span><small>DBC</small><strong id="dbc-name">Greenway_Matrix_Protocol.dbc</strong></div>
+        <div><span data-icon="Plug"></span><small>测试通道</small><strong class="mono" id="suite-channel">CAN1</strong></div>
+      </div>
+      <div id="view"></div>
+    </main>
+  </div>
+  <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>

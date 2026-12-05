@@ -7,6 +7,8 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
 {
     private readonly Func<int, IReadOnlyList<OnlineCanFrame>> _drain;
     private readonly Func<CancellationToken, ValueTask> _waitForData;
+    private readonly Func<long> _droppedFrameCount;
+    private long _observedDroppedFrameCount;
     private readonly object _requestGate = new();
     private readonly SemaphoreSlim _queryChanged = new(0, 1);
     private readonly CancellationTokenSource _cancellation = new();
@@ -18,13 +20,17 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
     private long _lastSequence;
     private Task? _dataReady;
     private Task? _queryReady;
+    private bool _disposed;
+    private Task? _disposal;
 
     public OnlineCanDisplayPump(Func<int, IReadOnlyList<OnlineCanFrame>> drain,
         Func<CancellationToken, ValueTask> waitForData,
-        OnlineDisplaySource? initialSource = null)
+        OnlineDisplaySource? initialSource = null,
+        Func<long>? droppedFrameCount = null)
     {
         _drain = drain;
         _waitForData = waitForData;
+        _droppedFrameCount = droppedFrameCount ?? (() => 0);
         Model = new OnlineChartDataModel(synchronizationGate: _requestGate,
             retainedFrames: _model.CaptureHistory,
             retainedCapacity: () => _model.Capacity,
@@ -46,6 +52,7 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
     {
         lock (_requestGate)
         {
+            if (_disposed) return _request.Revision;
             var next = _request with { Query = query, Revision = _request.Revision + 1 };
             Volatile.Write(ref _request, next);
             SignalRequestChanged();
@@ -57,6 +64,7 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
     {
         lock (_requestGate)
         {
+            if (_disposed) return _request.Revision;
             var next = _request with { Revision = _request.Revision + 1, ClearRevision = _request.ClearRevision + 1 };
             Volatile.Write(ref _request, next);
             SignalRequestChanged();
@@ -68,10 +76,12 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
     {
         lock (_requestGate)
         {
+            if (_disposed) return _request.Revision;
             if (_request.Source == source) return _request.Revision;
 
             _model.Clear();
             Model.SetSource(source);
+            _observedDroppedFrameCount = _droppedFrameCount();
 
             var next = _request with
             {
@@ -90,6 +100,7 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(capacity));
         lock (_requestGate)
         {
+            if (_disposed) return _request.Revision;
             if (_request.Capacity == capacity) return _request.Revision;
             _model.SetCapacity(capacity);
             var next = _request with { Capacity = capacity, Revision = _request.Revision + 1 };
@@ -136,6 +147,9 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
                         dirty = true;
                     }
                     batch = hasSource ? _drain(4096) : Array.Empty<OnlineCanFrame>();
+                    var dropped = _droppedFrameCount();
+                    if (hasSource && dropped > _observedDroppedFrameCount) Model.MarkIncomplete();
+                    _observedDroppedFrameCount = dropped;
                     var now = Environment.TickCount64;
                     var lastSequence = _model.LastSequence;
                     if (request.Source is { } source)
@@ -200,9 +214,22 @@ internal sealed class OnlineCanDisplayPump : IAsyncDisposable
         if (ReferenceEquals(completed, _queryReady)) _queryReady = null;
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        _cancellation.Cancel();
+        lock (_requestGate)
+        {
+            if (_disposal is null)
+            {
+                _disposed = true;
+                _cancellation.Cancel();
+                _disposal = FinishDisposalAsync();
+            }
+            return new(_disposal);
+        }
+    }
+
+    private async Task FinishDisposalAsync()
+    {
         await _worker.ConfigureAwait(false);
         _queryChanged.Dispose();
         _cancellation.Dispose();

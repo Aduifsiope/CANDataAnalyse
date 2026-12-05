@@ -115,29 +115,33 @@ internal static class CsvTimestampPatternParser
                 continue;
             }
 
-            if (TryMatchFixedToken(pattern, patternIndex, "MM"))
+            if (pattern[patternIndex] == 'M')
             {
-                if (!TryReadInt(text, ref textIndex, 2, out var parsed) || month is not null)
+                var width = TryMatchFixedToken(pattern, patternIndex, "MM") ? 2 : 1;
+                var digits = width == 1 && textIndex + 1 < text.Length && char.IsAsciiDigit(text[textIndex + 1]) ? 2 : width;
+                if (!TryReadInt(text, ref textIndex, digits, out var parsed) || month is not null)
                 {
                     parts = default;
                     return false;
                 }
 
                 month = parsed;
-                patternIndex += 2;
+                patternIndex += width;
                 continue;
             }
 
-            if (TryMatchFixedToken(pattern, patternIndex, "dd"))
+            if (pattern[patternIndex] == 'd')
             {
-                if (!TryReadInt(text, ref textIndex, 2, out var parsed) || day is not null)
+                var width = TryMatchFixedToken(pattern, patternIndex, "dd") ? 2 : 1;
+                var digits = width == 1 && textIndex + 1 < text.Length && char.IsAsciiDigit(text[textIndex + 1]) ? 2 : width;
+                if (!TryReadInt(text, ref textIndex, digits, out var parsed) || day is not null)
                 {
                     parts = default;
                     return false;
                 }
 
                 day = parsed;
-                patternIndex += 2;
+                patternIndex += width;
                 continue;
             }
 

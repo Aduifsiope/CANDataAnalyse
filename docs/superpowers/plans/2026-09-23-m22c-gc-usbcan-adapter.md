@@ -6,7 +6,7 @@
 - Ship the supplied x64 `ECanVci64.dll` and `CHUSBDLL64.dll` in `Devices/GC-USBCAN` without replacing other vendors' runtimes.
 - Reuse the existing online device lifecycle and console. Expose Classic CAN only.
 - Support bounded device probing, board information, standard/extended data and remote frames, channel configuration, receive, single transmit, stop, and retryable close.
-- Report valid receive timestamps as 32-bit counters with a 0.1 ms tick. Keep counter scope and reset semantics unknown pending hardware evidence. Do not claim a device timestamp for Tx.
+- Report valid receive timestamps as 32-bit counters. Use 1 microsecond per tick for USBCAN-II (SDK type 4) and retain 0.1 ms for USBCAN-I (SDK type 3). Keep counter scope and reset semantics unknown. Do not claim a device timestamp for Tx.
 - Keep periodic transmit disabled until controlled-bus capability and jitter verification.
 
 ## SDK provenance
@@ -31,3 +31,8 @@
 - CAN1 and CAN2 both configured at 500 kbit/s in listen-only mode, started, completed a receive poll, stopped, and closed without transmitting. Both polls returned zero frames because no bus traffic was available in this test.
 - Type values 1-4 all returned `OpenDevice=1` for this unit; the adapter relies on board channel count plus documented type 3/4 rather than the open result alone.
 - Still unverified: reception of actual bus frames and raw timestamp continuity, data/remote transmission, disconnect/reconnect, USBCAN-I hardware, and periodic jitter. These remain M22C acceptance gates.
+
+## 2026-11-25 时间戳修正
+
+- 实物 USBCAN-II 的 CAN2 历史记录中，两帧周期为 200 ms 的报文原始计数相差 196288。旧换算得 19.6288 秒，按每计数 1 微秒换算为 196.288 毫秒，与主机观测一致。
+- 只修正适配器的计数单位；不修改原始计数、计数位宽或其他设备的时间基准。在线曲线、录制和响应判定使用在线会话的统一换算。已有结果和录制文件不重写。

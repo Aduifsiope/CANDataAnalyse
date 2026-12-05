@@ -4,6 +4,7 @@ using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
 using CanDataAnalyse.Devices.GcUsbCan;
+using CanDataAnalyse.Devices.Session;
 using CanDataAnalyse.Devices.Time;
 
 namespace CanDataAnalyse.Devices.GcUsbCan.Tests;
@@ -77,10 +78,43 @@ public sealed class GcUsbCanAdapterTests
             Assert.That(devices[1].DeviceInstanceId, Does.Contain(":4:0:"));
             Assert.That(devices[1].DisplayName, Does.Contain("USBCAN-II"));
             Assert.That(devices[1].Capabilities.Protocols, Is.EqualTo(CanProtocolCapabilities.ClassicCan));
-            Assert.That(devices[1].Capabilities.DeviceTimestamp.SecondsPerTick, Is.EqualTo(0.0001));
+            Assert.That(devices[0].Capabilities.DeviceTimestamp.SecondsPerTick, Is.EqualTo(0.0001));
+            Assert.That(devices[1].Capabilities.DeviceTimestamp.SecondsPerTick, Is.EqualTo(0.000001));
             Assert.That(devices[1].Capabilities.DeviceTimestamp.Scope, Is.EqualTo(CanDeviceTimestampScope.Unknown));
             Assert.That(devices[1].Capabilities.SoftwarePeriodicTransmit?.VerifiedMaximumJitter, Is.Null);
             Assert.That(native.Opened, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task UsbCanII_session_converts_recorded_timestamp_delta_to_seconds()
+    {
+        using var native = new FakeGcNative();
+        native.Add(4, 0, "GC-II", 2);
+        const uint firstTimestamp = 2596092875;
+        const uint secondTimestamp = 2596289163;
+        native.Rx.Enqueue(new GcUsbCanFrame(0x301, firstTimestamp, true, false, false, 8, new byte[8]));
+        native.Rx.Enqueue(new GcUsbCanFrame(0x301, secondTimestamp, true, false, false, 8, new byte[8]));
+        var clock = new SystemHostClock();
+        using var provider = new GcUsbCanDeviceProvider(native, clock);
+        await using var manager = new CanDeviceSessionManager(new[] { provider }, clock);
+        var descriptor = (await manager.EnumerateAsync()).Single();
+        var opened = await manager.OpenAsync(descriptor);
+        var session = opened.Session!;
+        using var subscription = session.Frames.Subscribe("gc-time", 8, OnlineFrameDeliveryClass.Complete);
+        Assert.That((await session.ConfigureChannelAsync(Configuration(1))).Succeeded, Is.True);
+        Assert.That((await session.StartChannelAsync(1)).Succeeded, Is.True);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var first = await subscription.Reader.ReadAsync(timeout.Token);
+        var second = await subscription.Reader.ReadAsync(timeout.Token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.DeviceTimestampRaw, Is.EqualTo(firstTimestamp));
+            Assert.That(second.DeviceTimestampRaw, Is.EqualTo(secondTimestamp));
+            Assert.That(second.DeviceTimestampResolutionSeconds, Is.EqualTo(0.000001));
+            Assert.That(second.DeviceRelativeTimeSeconds - first.DeviceRelativeTimeSeconds, Is.EqualTo(0.196288).Within(1e-9));
+            Assert.That(second.Frame.TimestampSeconds, Is.EqualTo(second.DeviceRelativeTimeSeconds));
         });
     }
 
@@ -217,6 +251,26 @@ public sealed class GcUsbCanAdapterTests
             Assert.That(exception?.Error.AdapterErrorCode, Is.EqualTo("GC_BOARD_INFO_INVALID"));
             Assert.That(native.Opened, Is.Empty);
         });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReplacedDeviceIsRejectedAndRollbackIsRetriedOnDisposal(bool failRead)
+    {
+        var native = new FakeGcNative();
+        native.Add(4, 0, "A", 2);
+        var provider = new GcUsbCanDeviceProvider(native, new SystemHostClock());
+        var selected = (await provider.EnumerateAsync(CancellationToken.None)).Single();
+        native.Add(4, 0, "B", 2);
+        native.FailReadBoard = failRead;
+        native.FailNextClose = true;
+        var error = Assert.ThrowsAsync<CanDeviceOperationException>(async () => await provider.OpenAsync(selected, CancellationToken.None));
+        Assert.That(error!.Error.Code, Is.EqualTo(CanDeviceErrorCode.CloseFailed));
+        Assert.That(native.Opened, Has.Count.EqualTo(1));
+        native.FailNextClose = true;
+        Assert.Throws<CanDeviceOperationException>(() => provider.Dispose());
+        provider.Dispose();
+        Assert.That(native.Opened, Is.Empty);
     }
 
     private static CanChannelConfiguration Configuration(int channelIndex) => new(

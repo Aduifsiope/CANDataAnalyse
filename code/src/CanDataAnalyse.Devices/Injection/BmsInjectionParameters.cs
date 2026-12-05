@@ -1,16 +1,21 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
+using CanDataAnalyse.Core.ProtocolTesting;
 
 namespace CanDataAnalyse.Devices.Injection;
 
-public enum BmsInjectionParameterGroup { CellVoltage, Temperature, ExternalRaw, PackState, Current }
+public enum BmsInjectionParameterGroup { CellVoltage, Temperature, ExternalRaw, PackState, Current, Control }
 public enum BmsInjectionValueKind { UnsignedInteger, SignedInteger, RawBytes }
+public enum BmsMosTemperatureGroup { Pmos, MainCharge, MainDischarge, ChargeBlocking, DischargeBlocking }
+public readonly record struct BmsMosTemperatureChannel(BmsMosTemperatureGroup Group, int Number);
 
 public sealed class BmsInjectionParameter
 {
     internal BmsInjectionParameter(ushort id, string key, BmsInjectionParameterGroup group,
-        BmsInjectionValueKind kind, string unit, decimal? resolution)
+        BmsInjectionValueKind kind, string unit, decimal? resolution, BmsMosTemperatureChannel? mosTemperature = null)
     {
         Id = id; Key = key; Group = group; Kind = kind; Unit = unit; Resolution = resolution;
+        MosTemperature = mosTemperature;
     }
 
     public ushort Id { get; }
@@ -19,10 +24,14 @@ public sealed class BmsInjectionParameter
     public BmsInjectionValueKind Kind { get; }
     public string Unit { get; }
     public decimal? Resolution { get; }
+    public BmsMosTemperatureChannel? MosTemperature { get; }
     public decimal? Minimum => Resolution is { } step
         ? (Kind == BmsInjectionValueKind.SignedInteger ? int.MinValue : 0m) * step : null;
     public decimal? Maximum => Resolution is { } step
         ? (Kind == BmsInjectionValueKind.SignedInteger ? int.MaxValue : uint.MaxValue) * step : null;
+
+    public bool AcceptsNamedValueUnit(string unit) =>
+        Resolution.HasValue && (unit == Unit || Group == BmsInjectionParameterGroup.CellVoltage && unit == "mV");
 
     internal uint Encode(decimal physicalValue)
     {
@@ -41,7 +50,14 @@ public sealed class BmsInjectionParameter
 
 public static class BmsInjectionParameters
 {
-    public const string ProtocolVersion = "CAN-INJ-001/V1.2";
+    public const string ProtocolVersion = TestInjectionSuite.CurrentProtocolVersion;
+    public const string Version14 = "CAN-INJ-001/V1.4";
+    public const string Version13 = "CAN-INJ-001/V1.3";
+    public const string LegacyProtocolVersion = "CAN-INJ-001/V1.2";
+    internal static BmsInjectionParameter ClearAllCommand { get; } = new(0xFFFF, "ClearAll", BmsInjectionParameterGroup.Control,
+        BmsInjectionValueKind.UnsignedInteger, string.Empty, null);
+    private static BmsInjectionParameter AllCellVoltagesCommand { get; } = new(0xFFFE, "AllCellVoltages", BmsInjectionParameterGroup.CellVoltage,
+        BmsInjectionValueKind.UnsignedInteger, "V", 0.001m);
     private static readonly IReadOnlyDictionary<ushort, BmsInjectionParameter> ById;
     public static IReadOnlyList<BmsInjectionParameter> All { get; }
 
@@ -54,6 +70,17 @@ public static class BmsInjectionParameters
         for (var i = 1; i <= 10; i++)
             parameters.Add(new((ushort)(0x0200 + i), $"Temperature{i}", BmsInjectionParameterGroup.Temperature,
                 BmsInjectionValueKind.SignedInteger, "degC", 0.1m));
+        foreach (var (firstId, group, key) in new (ushort, BmsMosTemperatureGroup, string)[]
+        {
+            (0x020B, BmsMosTemperatureGroup.Pmos, "PmosTemperature"),
+            (0x0210, BmsMosTemperatureGroup.MainCharge, "MainChargeMosTemperature"),
+            (0x0215, BmsMosTemperatureGroup.MainDischarge, "MainDischargeMosTemperature"),
+            (0x021A, BmsMosTemperatureGroup.ChargeBlocking, "ChargeBlockingMosTemperature"),
+            (0x021F, BmsMosTemperatureGroup.DischargeBlocking, "DischargeBlockingMosTemperature")
+        })
+            for (var channel = 1; channel <= 5; channel++)
+                parameters.Add(new((ushort)(firstId + channel - 1), $"{key}{channel}", BmsInjectionParameterGroup.Temperature,
+                    BmsInjectionValueKind.SignedInteger, "degC", 0.1m, new BmsMosTemperatureChannel(group, channel)));
         for (var i = 1; i <= 10; i++)
             parameters.Add(new((ushort)(0x0300 + i), $"ExternalRaw{i}", BmsInjectionParameterGroup.ExternalRaw,
                 BmsInjectionValueKind.RawBytes, string.Empty, null));
@@ -67,11 +94,30 @@ public static class BmsInjectionParameters
         })
             parameters.Add(new(id, key, BmsInjectionParameterGroup.PackState, BmsInjectionValueKind.UnsignedInteger, "mAh", 1m));
         parameters.Add(new(0x0501, "PackCurrent", BmsInjectionParameterGroup.Current,
-            BmsInjectionValueKind.SignedInteger, "A", 0.001m));
+            BmsInjectionValueKind.SignedInteger, "mA", 1m));
         All = Array.AsReadOnly(parameters.ToArray());
-        ById = new ReadOnlyDictionary<ushort, BmsInjectionParameter>(parameters.ToDictionary(p => p.Id));
+        ById = new ReadOnlyDictionary<ushort, BmsInjectionParameter>(parameters.Append(AllCellVoltagesCommand).ToDictionary(p => p.Id));
     }
 
     public static BmsInjectionParameter Get(ushort id) => ById.TryGetValue(id, out var parameter)
-        ? parameter : throw new ArgumentOutOfRangeException(nameof(id), "Unknown V1.2 injection parameter.");
+        ? parameter : throw new ArgumentOutOfRangeException(nameof(id), "Unknown injection parameter.");
+
+    public static bool TryGet(ushort id, [NotNullWhen(true)] out BmsInjectionParameter? parameter) => ById.TryGetValue(id, out parameter);
+
+    public static string MinimumProtocolVersion(ushort parameterId) => parameterId switch
+    {
+        BmsInjectionRequest.ClearAllCommandId => Version13,
+        BmsInjectionRequest.SetAllCellVoltagesCommandId => Version14,
+        _ when TryGet(parameterId, out var parameter) && parameter.MosTemperature.HasValue => ProtocolVersion,
+        _ => LegacyProtocolVersion
+    };
+
+    public static int VersionOrder(string? version) => version switch
+    {
+        LegacyProtocolVersion => 12,
+        Version13 => 13,
+        Version14 => 14,
+        ProtocolVersion => 15,
+        _ => 0
+    };
 }

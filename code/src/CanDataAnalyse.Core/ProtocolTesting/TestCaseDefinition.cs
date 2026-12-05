@@ -6,7 +6,7 @@ namespace CanDataAnalyse.Core.ProtocolTesting;
 public sealed record TestCaseDefinition
 {
     public const int CurrentFormatVersion = 1;
-    public const int InjectionFormatVersion = 2;
+    public const int InjectionFormatVersion = 3;
     [JsonRequired]
     public int FormatVersion { get; init; } = CurrentFormatVersion;
     [JsonRequired]

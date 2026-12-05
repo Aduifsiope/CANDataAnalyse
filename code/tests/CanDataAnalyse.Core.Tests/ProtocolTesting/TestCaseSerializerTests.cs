@@ -77,7 +77,8 @@ public sealed class TestCaseSerializerTests
     }
 
     [TestCase(0)]
-    [TestCase(3)]
+    [TestCase(2)]
+    [TestCase(4)]
     public void UnsupportedVersionsCannotBeSilentlyLoaded(int version)
     {
         var node = JsonNode.Parse(TestCaseSerializer.Serialize(new TestCaseDefinition()))!.AsObject();

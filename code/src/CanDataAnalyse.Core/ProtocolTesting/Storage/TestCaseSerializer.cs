@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace CanDataAnalyse.Core.ProtocolTesting.Storage;
@@ -46,6 +48,10 @@ public static class TestCaseSerializer
             if (!SupportedVersion(number))
                 throw new InvalidDataException("TEST_FORMAT_VERSION_UNSUPPORTED");
             CheckDuplicateProperties(root);
+            if (number == TestCaseDefinition.InjectionFormatVersion && root.TryGetProperty("InjectionSuite", out var suite) &&
+                suite.ValueKind == JsonValueKind.Object && suite.TryGetProperty("Tests", out var tests) && tests.ValueKind == JsonValueKind.Array &&
+                tests.EnumerateArray().Any(test => test.ValueKind == JsonValueKind.Object && test.TryGetProperty("Response", out _)))
+                throw new InvalidDataException("TEST_INJECTION_RESPONSE_FORMAT_CONFLICT");
             var definition = JsonSerializer.Deserialize<TestCaseDefinition>(bytes,
                 number == TestCaseDefinition.InjectionFormatVersion ? InjectionOptions : Options)
                 ?? throw new InvalidDataException("TEST_STRUCTURE_INVALID");
@@ -61,8 +67,52 @@ public static class TestCaseSerializer
 
     public static string ContentHash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
+    public static bool TryParseExactDecimal(string text, out decimal value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 128) return false;
+        try { value = JsonSerializer.Deserialize<decimal>(text, Options); return true; }
+        catch (JsonException) { return false; }
+    }
+
     private static bool SupportedVersion(int version) => version is
         TestCaseDefinition.CurrentFormatVersion or TestCaseDefinition.InjectionFormatVersion;
+
+    public static byte[] ConvertLegacyInjectionCase(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) bytes = bytes[3..];
+        try
+        {
+            using var document = JsonDocument.Parse(bytes.ToArray());
+            CheckDuplicateProperties(document.RootElement);
+            if (JsonNode.Parse(bytes) is not JsonObject root ||
+                root["FormatVersion"]?.GetValue<int>() != 2 || root["InjectionSuite"]?["Tests"] is not JsonArray tests)
+                throw new InvalidDataException("TEST_LEGACY_INJECTION_FORMAT_REQUIRED");
+            var suiteId = root["Id"]!.GetValue<Guid>();
+            root["FormatVersion"] = TestCaseDefinition.InjectionFormatVersion;
+            foreach (var node in tests)
+            {
+                if (node is not JsonObject test || test.ContainsKey("Responses"))
+                    throw new InvalidDataException("TEST_INJECTION_RESPONSE_FORMAT_CONFLICT");
+                var responses = new JsonArray();
+                if (test.Remove("Response", out var response) && response is not null)
+                {
+                    if (response is not JsonObject legacy || legacy.ContainsKey("Id"))
+                        throw new InvalidDataException("TEST_INJECTION_RESPONSE_FORMAT_CONFLICT");
+                    var testId = test["Id"]!.GetValue<Guid>();
+                    var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"CDA:response:v2:{suiteId:N}:{testId:N}"));
+                    legacy["Id"] = new Guid(digest.AsSpan(0, 16));
+                    responses.Add(legacy);
+                }
+                test["Responses"] = responses;
+            }
+            var converted = JsonSerializer.SerializeToUtf8Bytes(root, Options);
+            _ = Deserialize(converted);
+            return converted;
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException or FormatException or NullReferenceException)
+        { throw new InvalidDataException("TEST_JSON_INVALID", error); }
+    }
 
     internal static JsonSerializerOptions CreateResultOptions() => new(Options)
         { WriteIndented = false, IgnoreReadOnlyProperties = true };

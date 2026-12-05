@@ -51,6 +51,9 @@ public sealed class OnlineCanFrameHubTests
             Assert.That(completeFrames.Select(item => item.SessionSequence), Is.EqualTo(new long[] { 1, 2 }));
             Assert.That(display.Reader.TryRead(out var newest), Is.True);
             Assert.That(newest!.SessionSequence, Is.EqualTo(2));
+            Assert.That(display.RejectedCount, Is.EqualTo(1));
+            Assert.That(display.FirstRejectedSequence, Is.EqualTo(1));
+            Assert.That(display.LastRejectedSequence, Is.EqualTo(1));
             Assert.That(completeOverflows, Is.Zero);
         });
     }

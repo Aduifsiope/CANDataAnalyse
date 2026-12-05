@@ -309,7 +309,7 @@ internal sealed class OnlineProtocolTestRun
                 }
                 var requiredSequence = subscription.LastEnqueuedSequence > startExclusive ? subscription.LastEnqueuedSequence : 0;
                 var checkpoint = await workspace.CreateTestRecordingCheckpointAsync(lease, requiredSequence).ConfigureAwait(false);
-                files = await HashEvidenceAsync(checkpoint).ConfigureAwait(false);
+                files = await ProtocolRecordingEvidence.HashAsync(checkpoint).ConfigureAwait(false);
                 evidenceComplete = checkpoint.IsComplete && checkpoint.LastWrittenSequence >= requiredSequence;
                 if (!evidenceComplete) RequestStop(new("ONLINE_RECORDING_INCOMPLETE", ProtocolRunEndReason.InputRejected, true));
             }
@@ -425,24 +425,4 @@ internal sealed class OnlineProtocolTestRun
             ? new("ONLINE_RECORDING_UNAVAILABLE", ProtocolRunEndReason.InputRejected, true) : null;
     }
 
-    private static async Task<IReadOnlyList<ProtocolInputFileEvidence>> HashEvidenceAsync(OnlineAscRecordingCheckpoint checkpoint)
-    {
-        var files = new List<ProtocolInputFileEvidence>();
-        var buffer = new byte[64 * 1024];
-        foreach (var file in checkpoint.Files)
-        {
-            await using var stream = new FileStream(file.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
-                buffer.Length, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var remaining = file.ByteLength;
-            while (remaining > 0)
-            {
-                var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining))).ConfigureAwait(false);
-                if (read == 0) throw new EndOfStreamException("ONLINE_EVIDENCE_TRUNCATED");
-                hash.AppendData(buffer, 0, read); remaining -= read;
-            }
-            files.Add(new(file.FilePath, Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant()) { ByteLength = file.ByteLength });
-        }
-        return Array.AsReadOnly(files.ToArray());
-    }
 }

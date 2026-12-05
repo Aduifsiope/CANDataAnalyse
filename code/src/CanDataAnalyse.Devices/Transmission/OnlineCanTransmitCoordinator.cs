@@ -40,15 +40,6 @@ public sealed record SoftwarePeriodicTransmitCapability(
     public CanOperationResult Validate(PeriodicTransmitDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        if (!IsVerified)
-        {
-            return CanOperationResult.Failure(
-                CanDeviceErrorCode.ConfigurationNotSupported,
-                string.IsNullOrWhiteSpace(VerificationNote)
-                    ? "Software periodic transmission has not completed physical verification."
-                    : VerificationNote);
-        }
-
         if (definition.Period < MinimumPeriod || definition.Period > MaximumPeriod)
         {
             return CanOperationResult.Failure(
@@ -197,6 +188,8 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
     private int _progressNotificationScheduled;
     private TransmitStopResult? _lastStopResult;
     private bool _disposed;
+    private Task? _disposal;
+    private bool _workersStopped;
 
     public OnlineCanTransmitCoordinator(
         OnlineCanSession session,
@@ -312,6 +305,9 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
         }
     }
 
+    internal bool IsInjectionTransmissionBlocked(int channelIndex)
+    { lock (_gate) return _disposed || _blockedChannels.Contains(channelIndex); }
+
     internal Task<CanSessionSendResult> SendInjectionAsync(CanSendRequest request, CancellationToken token) =>
         SubmitTransmitAsync(request, token);
 
@@ -391,11 +387,19 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
                     }
                     else
                     {
-                        retiredRun = existing;
-                        _runs[definition.Id] = candidate;
-                        candidate.Task = Task.Run(
-                            () => RunAsync(candidate),
-                            CancellationToken.None);
+                        if (!_session.GetInjectionState(definition.Request.ChannelIndex).TryAdmit(null, out var admission))
+                        {
+                            raceFailure = Failure(CanDeviceErrorCode.DeviceBusy);
+                        }
+                        else
+                        {
+                            candidate.TransmitAdmission = admission;
+                            retiredRun = existing;
+                            _runs[definition.Id] = candidate;
+                            candidate.Task = Task.Run(
+                                () => RunAsync(candidate),
+                                CancellationToken.None);
+                        }
                     }
                 }
             }
@@ -621,26 +625,34 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
         return completed.Length;
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_disposed)
+        lock (_gate)
         {
-            return;
+            if (_disposal is null || _disposal.IsFaulted || _disposal.IsCanceled)
+                _disposal = Task.Run(DisposeCoreAsync);
+            return new(_disposal);
         }
+    }
 
-        _session.Faulted -= Session_Faulted;
-        _ = await StopAllAsync().ConfigureAwait(false);
-        _disposed = true;
-        _transmitQueue.Writer.TryComplete();
-        _workerCancellation.Cancel();
+    private async Task DisposeCoreAsync()
+    {
+        if (!_disposed)
+        {
+            _session.Faulted -= Session_Faulted;
+            _ = await StopAllAsync().ConfigureAwait(false);
+            _disposed = true;
+            _transmitQueue.Writer.TryComplete();
+            _workerCancellation.Cancel();
+        }
         try
         {
-            await Task.WhenAll(_transmitWorker, _progressNotificationTask)
-                .ConfigureAwait(false);
+            if (!_workersStopped) await Task.WhenAll(_transmitWorker, _progressNotificationTask).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
         }
+        _workersStopped = true;
 
         PeriodicRun[] runs;
         CancellationTokenSource[] channelCancellations;
@@ -648,19 +660,19 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
         {
             runs = _runs.Values.ToArray();
             channelCancellations = _channelSendCancellations.Values.ToArray();
-            _runs.Clear();
-            _channelSendCancellations.Clear();
         }
 
         foreach (var run in runs)
         {
             run.Dispose();
+            lock (_gate) _runs.Remove(run.Definition.Id);
         }
 
         foreach (var cancellation in channelCancellations)
         {
             cancellation.Dispose();
         }
+        lock (_gate) _channelSendCancellations.Clear();
 
         _workerCancellation.Dispose();
     }
@@ -670,6 +682,11 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.ChannelIndex >= _session.Device.Capabilities.ChannelCount)
+            return new(CanOperationResult.Failure(CanDeviceErrorCode.ChannelStateInvalid), null);
+        if (!_session.GetInjectionState(request.ChannelIndex).TryAdmit(request.InjectionOwner, out var admission))
+            return new(CanOperationResult.Failure(CanDeviceErrorCode.DeviceBusy), null);
+        using var admitted = admission;
         TransmitWorkItem work;
         lock (_gate)
         {
@@ -998,6 +1015,8 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
             run.IsRunning = false;
             run.EndReason = reason;
             run.EndedAt = _timeProvider.GetUtcNow();
+            run.TransmitAdmission?.Dispose();
+            run.TransmitAdmission = null;
         }
 
         OnChanged();
@@ -1198,6 +1217,7 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
 
     private sealed class PeriodicRun : IDisposable
     {
+        public IDisposable? TransmitAdmission { get; set; }
         public PeriodicRun(
             PeriodicTransmitDefinition definition,
             DateTimeOffset startedAt,
@@ -1296,6 +1316,8 @@ public sealed class OnlineCanTransmitCoordinator : IAsyncDisposable
 
         public void Dispose()
         {
+            TransmitAdmission?.Dispose();
+            TransmitAdmission = null;
             Cancellation.Dispose();
             TransmitAudit.Dispose();
         }

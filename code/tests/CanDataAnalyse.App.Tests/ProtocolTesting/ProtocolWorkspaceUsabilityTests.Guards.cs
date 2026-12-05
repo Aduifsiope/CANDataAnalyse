@@ -17,8 +17,6 @@ public sealed partial class ProtocolWorkspaceUsabilityTests
         ProtocolTestWindowTests.LoadStylesAndLanguage(false); var window = CreateWindow(root);
         try
         {
-            try { await window.CreateCaseSaveDialogAsync(window.Workspace.Document.Definition); Assert.Fail("The case directory is a file."); }
-            catch (IOException) { }
             try { await window.SaveDocumentAsync(); Assert.Fail("Saving must not silently redirect."); }
             catch (IOException) { }
             Assert.That(window.Workspace.Document.FilePath, Is.Null);

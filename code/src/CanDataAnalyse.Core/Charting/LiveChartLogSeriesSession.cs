@@ -35,10 +35,14 @@ public sealed class LiveChartLogSeriesSession
         CancellationToken cancellationToken = default)
     {
         var tailReader = new LogTailReader(_filePath, _encoding);
-        var result = await tailReader.ReadNewLinesAsync(cancellationToken);
-        foreach (var line in result.Lines)
+        var end = new FileInfo(_filePath).Length;
+        while (tailReader.Position < end)
         {
-            ProcessLine(line);
+            var previous = tailReader.Position;
+            var result = await tailReader.ReadNewLinesAsync(cancellationToken);
+            if (tailReader.Position == previous)
+                throw new IOException(result.Message ?? "读取初始日志时文件已更改。");
+            foreach (var line in result.Lines) ProcessLine(line);
         }
 
         return BuildResult(

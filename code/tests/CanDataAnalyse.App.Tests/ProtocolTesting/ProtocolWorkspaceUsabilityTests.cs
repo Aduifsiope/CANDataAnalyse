@@ -1,4 +1,6 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Controls;
 using CanDataAnalyse.App.ProtocolTesting;
 using CanDataAnalyse.Core.ProtocolTesting;
 using CanDataAnalyse.Core.ProtocolTesting.Storage;
@@ -22,20 +24,27 @@ public sealed partial class ProtocolWorkspaceUsabilityTests
     [Test]
     public void NewCasesUseTheApplicationCaseDirectoryAndExistingCasesKeepTheirPath() => ProtocolTestWindowTests.RunOnDispatcher(async () =>
     {
-        var root = Path.Combine(Path.GetTempPath(), "case-root-" + Guid.NewGuid().ToString("N"));
+        var root = Directory.CreateTempSubdirectory("case-root-").FullName;
         var library = new ProtocolCaseLibrary(root);
         ProtocolTestWindowTests.LoadStylesAndLanguage(false);
         var window = new ProtocolTestWindow(new(document: new(revisions: new(Path.Combine(root, "drafts")))), library);
         try
         {
-            window.SetDefinition(new() { Name = "../../CON:case", UserVersion = "1.0" });
-            var save = await window.CreateCaseSaveDialogAsync(window.Workspace.Document.Definition);
-            Assert.That(save.InitialDirectory, Is.EqualTo(Path.Combine(root, "ProtocolTests", "Cases")));
+            window.SetDefinition(new() { Name = "../../CON:case", UserVersion = "1.0",
+                FormatVersion = TestCaseDefinition.InjectionFormatVersion, InjectionSuite = new() });
+            Assert.That(library.Root, Is.EqualTo(Path.Combine(root, "ProtocolTests", "Cases")));
             Assert.That(Path.GetDirectoryName(library.DefaultPath(window.Workspace.Document.Definition)), Is.EqualTo(library.Root));
-            await window.SaveDocumentAsync();
+            var collision = library.DefaultPath(window.Workspace.Document.Definition);
+            await new TestCaseFileStore().SaveAsync(collision, new() { Name = "Previous case" });
+            var save = (Button)window.FindName("SaveCaseButton");
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (window.Workspace.Document.FilePath is null || !save.IsEnabled) await Task.Delay(10, timeout.Token);
             var saved = window.Workspace.Document.FilePath!;
             Assert.That(Path.GetDirectoryName(saved), Is.EqualTo(library.Root));
+            Assert.That(saved, Is.Not.EqualTo(collision));
             Assert.That((await new TestCaseFileStore().LoadAsync(saved)).Name, Is.EqualTo("../../CON:case"));
+            Assert.That((await new TestCaseFileStore().LoadAsync(collision)).Name, Is.EqualTo("Previous case"));
             var external = Path.Combine(root, "external.cantest.json");
             await window.SaveDocumentAsync(external); await window.SaveDocumentAsync();
             Assert.That(window.Workspace.Document.FilePath, Is.EqualTo(external));

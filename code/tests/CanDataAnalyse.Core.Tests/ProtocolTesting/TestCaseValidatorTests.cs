@@ -75,7 +75,22 @@ public sealed class TestCaseValidatorTests
         AssertCode(valid with { Parameters = [parameter with { DefaultValue = TestOperand.Reference("Other") }] }, database, "PARAMETER_REFERENCE_NOT_ALLOWED");
         AssertCode(valid with { Parameters = [parameter with { DefaultValue = TestOperand.Numeric(101) }] }, database, "PARAMETER_OUT_OF_RANGE");
         AssertCode(valid with { Parameters = [] }, database, "PARAMETER_NOT_FOUND");
-        AssertCode(valid with { Parameters = [parameter with { Unit = "A" }] }, database, "PARAMETER_UNIT_MISMATCH");
+        var unitIssue = TestCaseValidator.Validate(valid with { Parameters = [parameter with { Unit = "A" }] }, database, Hash)
+            .Single(issue => issue.Code == "PARAMETER_UNIT_MISMATCH");
+        Assert.That(unitIssue.UnitMismatch, Is.EqualTo(new TestParameterUnitMismatch("Threshold", "A", "V")));
+    }
+
+    [Test]
+    public void DurationParameterReportsMillisecondsAsTheRequiredUnit()
+    {
+        var (definition, database) = Fixture();
+        var issues = TestCaseValidator.ValidateCommonFields(definition with { Parameters = [new()
+        {
+            Name = "Delay", Type = TestParameterType.Duration, Unit = "s", DefaultValue = TestOperand.Numeric(1)
+        }] }, database, Hash);
+        var issue = issues.Single(issue => issue.Code == "PARAMETER_UNIT_MISMATCH");
+        Assert.That(issue.FieldPath, Is.EqualTo("Parameters[0].Unit"));
+        Assert.That(issue.UnitMismatch, Is.EqualTo(new TestParameterUnitMismatch("Delay", "s", "ms")));
     }
 
     [Test]

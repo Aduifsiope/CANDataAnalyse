@@ -28,6 +28,8 @@ internal sealed class PeriodicTransmitAuditStore : IPeriodicTransmitAuditStore
     private readonly BinaryWriter _indexWriter;
     private long _count;
     private bool _disposed;
+    private bool _closing;
+    private bool _writerDisposed, _indexWriterDisposed, _streamDisposed, _indexStreamDisposed;
 
     public PeriodicTransmitAuditStore(Guid definitionId)
     {
@@ -77,7 +79,7 @@ internal sealed class PeriodicTransmitAuditStore : IPeriodicTransmitAuditStore
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_disposed || _closing, this);
             var entryIndex = _count;
             if (entryIndex % IndexStride == 0)
             {
@@ -105,7 +107,7 @@ internal sealed class PeriodicTransmitAuditStore : IPeriodicTransmitAuditStore
 
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_disposed || _closing, this);
             _writer.Flush();
             _indexWriter.Flush();
             var totalEntryCount = _count;
@@ -165,11 +167,12 @@ internal sealed class PeriodicTransmitAuditStore : IPeriodicTransmitAuditStore
                 return;
             }
 
+            _closing = true;
+            if (!_writerDisposed) { _writer.Dispose(); _writerDisposed = true; }
+            if (!_indexWriterDisposed) { _indexWriter.Dispose(); _indexWriterDisposed = true; }
+            if (!_streamDisposed) { _stream.Dispose(); _streamDisposed = true; }
+            if (!_indexStreamDisposed) { _indexStream.Dispose(); _indexStreamDisposed = true; }
             _disposed = true;
-            _writer.Dispose();
-            _indexWriter.Dispose();
-            _stream.Dispose();
-            _indexStream.Dispose();
         }
     }
 

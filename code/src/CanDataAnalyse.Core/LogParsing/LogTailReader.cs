@@ -4,6 +4,8 @@ namespace CanDataAnalyse.Core.LogParsing;
 
 public sealed class LogTailReader
 {
+    public const int MaximumBatchBytes = 64 * 1024;
+    public const int MaximumPendingLineBytes = 1024 * 1024;
     private readonly string _filePath;
     private readonly Encoding _encoding;
     private byte[] _pendingBytes = Array.Empty<byte>();
@@ -92,17 +94,18 @@ public sealed class LogTailReader
             }
 
             stream.Seek(Position, SeekOrigin.Begin);
-            await using var memory = new MemoryStream();
-            await stream.CopyToAsync(memory, cancellationToken);
-            var appended = memory.ToArray();
-            Position = stream.Position;
+            var appended = new byte[(int)Math.Min(MaximumBatchBytes, stream.Length - Position)];
+            var count = await stream.ReadAsync(appended, cancellationToken);
+            if (count != appended.Length) Array.Resize(ref appended, count);
 
             if (appended.Length == 0)
             {
                 return new LogTailReadResult(Array.Empty<string>(), Position);
             }
 
-            return DecodeCompleteLines(appended);
+            var result = DecodeCompleteLines(appended);
+            Position = stream.Position;
+            return result with { Position = Position };
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException)
@@ -120,8 +123,12 @@ public sealed class LogTailReader
         var lineStart = 0;
         if (_trimPreambleOnNextRead)
         {
-            _trimPreambleOnNextRead = false;
             var preamble = _encoding.GetPreamble();
+            if (bytes.Length < preamble.Length && preamble.AsSpan(0, bytes.Length).SequenceEqual(bytes))
+            {
+                _pendingBytes = bytes;
+                return new LogTailReadResult(Array.Empty<string>(), Position);
+            }
             if (preamble.Length > 0 && StartsWith(bytes, preamble))
             {
                 lineStart = preamble.Length;
@@ -129,24 +136,34 @@ public sealed class LogTailReader
         }
 
         var lines = new List<string>();
-        for (var index = lineStart; index < bytes.Length; index++)
+        var newline = _encoding.GetBytes("\n");
+        var carriageReturn = _encoding.GetBytes("\r");
+        var unit = newline.Length;
+        for (var index = lineStart; index + unit <= bytes.Length; index += unit)
         {
-            if (bytes[index] is not ((byte)'\n') and not ((byte)'\r'))
+            var isCr = bytes.AsSpan(index, unit).SequenceEqual(carriageReturn);
+            if (!isCr && !bytes.AsSpan(index, unit).SequenceEqual(newline))
             {
                 continue;
             }
 
+            // Keep a trailing CR until the next read can distinguish CR from CRLF.
+            if (isCr && index + 2 * unit > bytes.Length) break;
+            if (index - lineStart > MaximumPendingLineBytes)
+                throw new FormatException("日志单行超过 1 MiB，无法继续跟随。");
+
             lines.Add(Decode(bytes.AsSpan(lineStart, index - lineStart)));
-            if (bytes[index] == (byte)'\r' &&
-                index + 1 < bytes.Length &&
-                bytes[index + 1] == (byte)'\n')
+            if (isCr && bytes.AsSpan(index + unit, unit).SequenceEqual(newline))
             {
-                index++;
+                index += unit;
             }
 
-            lineStart = index + 1;
+            lineStart = index + unit;
         }
 
+        if (bytes.Length - lineStart > MaximumPendingLineBytes)
+            throw new FormatException("日志单行超过 1 MiB，无法继续跟随。");
+        _trimPreambleOnNextRead = false;
         _pendingBytes = lineStart >= bytes.Length
             ? Array.Empty<byte>()
             : bytes[lineStart..];

@@ -1,3 +1,4 @@
+using System.Numerics;
 using CanDataAnalyse.Core.Domain;
 
 namespace CanDataAnalyse.Core.Dbc;
@@ -13,11 +14,12 @@ public sealed record CanMessageEncodeResult(
 
 public sealed class ClassicCanMessageEncoder
 {
-    private const double IntegerTolerance = 1e-9;
-
     public CanMessageEncodeResult Encode(
         CanMessageDefinition message,
-        IReadOnlyDictionary<string, double> physicalValues)
+        IReadOnlyDictionary<string, double> physicalValues) => Encode(message, physicalValues, null);
+
+    public CanMessageEncodeResult Encode(CanMessageDefinition message,
+        IReadOnlyDictionary<string, double> physicalValues, IReadOnlyDictionary<string, long>? enumerations)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(physicalValues);
@@ -28,9 +30,16 @@ public sealed class ClassicCanMessageEncoder
                 "The selected DBC message is not a supported Classic CAN message.");
         }
 
+        var activeSignalsResult = ResolveActiveSignals(message, physicalValues, enumerations);
+        if (activeSignalsResult.Error is { } activeSignalsError)
+            return CanMessageEncodeResult.Failure(activeSignalsError);
+        var activeSignals = activeSignalsResult.Signals;
+
         var occupiedBits = new Dictionary<int, string>();
-        foreach (var signal in message.Signals)
+        foreach (var signal in activeSignals)
         {
+            if (signal.ValueKind != SignalValueKind.Integer)
+                return CanMessageEncodeResult.Failure($"Signal '{signal.Name}' uses an unsupported floating-point encoding.");
             if (!TryGetBitPath(signal, message.Dlc, out var bitPath, out var pathError))
             {
                 return CanMessageEncodeResult.Failure(
@@ -50,12 +59,13 @@ public sealed class ClassicCanMessageEncoder
         }
 
         var data = new byte[message.Dlc];
-        foreach (var signal in message.Signals)
+        foreach (var signal in activeSignals)
         {
             var physicalValue = physicalValues.TryGetValue(signal.Name, out var supplied)
                 ? supplied
                 : 0d;
-            if (!TryConvertToRaw(signal, physicalValue, out var raw, out var error))
+            long? enumRaw = enumerations is not null && enumerations.TryGetValue(signal.Name, out var entry) ? entry : null;
+            if (!TryConvertToRaw(signal, physicalValue, enumRaw, out var raw, out var error))
             {
                 return CanMessageEncodeResult.Failure(
                     $"Signal '{signal.Name}' is invalid: {error}");
@@ -67,9 +77,49 @@ public sealed class ClassicCanMessageEncoder
         return new CanMessageEncodeResult(true, data, null);
     }
 
+    private static (IReadOnlyList<CanSignalDefinition> Signals, string? Error) ResolveActiveSignals(
+        CanMessageDefinition message,
+        IReadOnlyDictionary<string, double> physicalValues,
+        IReadOnlyDictionary<string, long>? enumerations)
+    {
+        var multiplexed = message.Signals
+            .Where(signal => signal.Multiplexing.Role == CanSignalMultiplexRole.Multiplexed)
+            .ToArray();
+        if (multiplexed.Length == 0)
+            return (message.Signals, null);
+
+        var multiplexers = message.Signals
+            .Where(signal => signal.Multiplexing.Role == CanSignalMultiplexRole.Multiplexer)
+            .ToArray();
+        if (multiplexers.Length != 1 || multiplexed.Any(signal =>
+                signal.Multiplexing.MultiplexerSignalName != multiplexers[0].Name))
+        {
+            return ([], "The message does not use supported single-level multiplexing.");
+        }
+
+        var multiplexer = multiplexers[0];
+        var physicalValue = physicalValues.TryGetValue(multiplexer.Name, out var supplied)
+            ? supplied
+            : 0d;
+        long? enumRaw = enumerations is not null && enumerations.TryGetValue(multiplexer.Name, out var entry)
+            ? entry
+            : null;
+        if (!TryConvertToRaw(multiplexer, physicalValue, enumRaw, out var raw, out var error) ||
+            raw > long.MaxValue)
+        {
+            return ([], $"Multiplexer signal '{multiplexer.Name}' is invalid: {error}");
+        }
+
+        var selector = (long)raw;
+        return (message.Signals.Where(signal =>
+            signal.Multiplexing.Role != CanSignalMultiplexRole.Multiplexed ||
+            signal.Multiplexing.IsActive(selector)).ToArray(), null);
+    }
+
     private static bool TryConvertToRaw(
         CanSignalDefinition signal,
         double physicalValue,
+        long? enumRaw,
         out ulong raw,
         out string error)
     {
@@ -83,17 +133,26 @@ public sealed class ClassicCanMessageEncoder
             return false;
         }
 
-        if (signal.Minimum is { } minimum && physicalValue < minimum ||
-            signal.Maximum is { } maximum && physicalValue > maximum)
+        int CompareBound(double bound) => enumRaw is { } n && double.IsFinite(bound)
+            ? CompareScaled(n, signal.Factor, signal.Offset, bound) : physicalValue.CompareTo(bound);
+        if (signal.Minimum is { } minimum && CompareBound(minimum) < 0 ||
+            signal.Maximum is { } maximum && CompareBound(maximum) > 0)
         {
             error = "the physical value is outside the DBC minimum/maximum range.";
             return false;
         }
 
-        var rawValue = (physicalValue - signal.Offset) / signal.Factor;
-        var rounded = Math.Round(rawValue, MidpointRounding.AwayFromZero);
-        if (!double.IsFinite(rawValue) ||
-            Math.Abs(rawValue - rounded) > IntegerTolerance * Math.Max(1, Math.Abs(rawValue)))
+        BigInteger integer;
+        if (enumRaw is { } known)
+        {
+            if (!signal.ValueDescriptions.Any(item => item.RawValue == known))
+            {
+                error = "unknown DBC enumeration value.";
+                return false;
+            }
+            integer = known;
+        }
+        else if (!TryResolveRaw(physicalValue, signal.Factor, signal.Offset, out integer))
         {
             error = "the physical value is not exactly representable by the DBC factor and offset.";
             return false;
@@ -101,31 +160,64 @@ public sealed class ClassicCanMessageEncoder
 
         if (signal.IsSigned)
         {
-            var signedMinimum = signal.Length == 64 ? long.MinValue : -(1L << (signal.Length - 1));
-            var signedMaximum = signal.Length == 64 ? long.MaxValue : (1L << (signal.Length - 1)) - 1;
-            if (rounded < signedMinimum || rounded > signedMaximum)
+            var signedLimit = BigInteger.One << (signal.Length - 1);
+            if (integer < -signedLimit || integer >= signedLimit)
             {
                 error = "the raw signed value is outside the signal bit range.";
                 return false;
             }
 
-            raw = signal.Length == 64
-                ? unchecked((ulong)(long)rounded)
-                : unchecked((ulong)(long)rounded) & ((1UL << signal.Length) - 1);
+            raw = (ulong)(integer & ((BigInteger.One << signal.Length) - 1));
             return true;
         }
 
-        var unsignedMaximum = signal.Length == 64
-            ? ulong.MaxValue
-            : (1UL << signal.Length) - 1;
-        if (rounded < 0 || rounded > unsignedMaximum)
+        var unsignedLimit = BigInteger.One << signal.Length;
+        if (integer < 0 || integer >= unsignedLimit)
         {
             error = "the raw unsigned value is outside the signal bit range.";
             return false;
         }
 
-        raw = (ulong)rounded;
+        raw = (ulong)integer;
         return true;
+    }
+
+    private static bool TryResolveRaw(double physical, double factor, double offset, out BigInteger integer)
+    {
+        // Integral input and an unshifted binary scale have an exact integer representation,
+        // including the signed 64-bit minimum (whose shortest decimal spelling differs).
+        if (offset == 0 && Math.Truncate(physical) == physical && double.IsPow2(Math.Abs(factor)))
+        {
+            var exponent = Math.ILogB(Math.Abs(factor));
+            var numerator = new BigInteger(physical) * Math.Sign(factor);
+            integer = exponent <= 0 ? numerator << -exponent : numerator >> exponent;
+            return exponent <= 0 || (integer << exponent) == numerator;
+        }
+        var p = Parts(physical); var o = Parts(offset); var f = Parts(factor);
+        var common = Math.Min(p.Exponent, Math.Min(o.Exponent, f.Exponent));
+        System.Numerics.BigInteger Scale((System.Numerics.BigInteger Mantissa, int Exponent) x) =>
+            x.Mantissa * System.Numerics.BigInteger.Pow(10, x.Exponent - common);
+        integer = BigInteger.DivRem(Scale(p) - Scale(o), Scale(f), out var remainder);
+        return remainder.IsZero;
+    }
+
+    private static int CompareScaled(long raw, double factor, double offset, double bound)
+    {
+        var f = Parts(factor); var o = Parts(offset); var b = Parts(bound);
+        var exponent = Math.Min(f.Exponent, Math.Min(o.Exponent, b.Exponent));
+        BigInteger Scale((BigInteger Mantissa, int Exponent) x) => x.Mantissa * BigInteger.Pow(10, x.Exponent - exponent);
+        return (raw * Scale(f) + Scale(o)).CompareTo(Scale(b));
+    }
+
+    private static (BigInteger Mantissa, int Exponent) Parts(double value)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var parts = value.ToString("R", culture).Split('E');
+        var mantissa = parts[0];
+        var dot = mantissa.IndexOf('.');
+        var exponent = parts.Length == 2 ? int.Parse(parts[1], culture) : 0;
+        if (dot >= 0) exponent -= mantissa.Length - dot - 1;
+        return (BigInteger.Parse(mantissa.Replace(".", ""), culture), exponent);
     }
 
     private static bool TryGetBitPath(

@@ -1,3 +1,4 @@
+using CanDataAnalyse.App.Workspace;
 using System.Threading;
 using System.Reflection;
 using System.Diagnostics;
@@ -16,6 +17,121 @@ namespace CanDataAnalyse.App.Tests.Charting;
 [Apartment(ApartmentState.STA)]
 public sealed class OnlineChartAdapterTests
 {
+    [Test]
+    public void OnlineReadoutTracksRetainedSamplesAcrossAppendAndTrim()
+    {
+        var signal = new SelectedSignal(0x123, CanFrameFormat.Standard, "Status", "A", "V", "#2563EB", true);
+        var source = new ChartSeriesSource(new SignalTimeSeries(signal, new[] { 2d }, new[] { 30d }));
+        var samples = Enumerable.Range(0, 3).Select(i => new OnlineSignalSample(signal, i + 1, i, (i + 1) * 10, (i + 1) * 10)).ToArray();
+        var control = new ChartWorkspaceControl();
+        Invoke(control, "ChartWorkspaceControl_Loaded", control, new RoutedEventArgs());
+        control.StartOnlineSources([source], samples, () => (new[] { source }, samples));
+        var controller = (ChartWorkspaceController)typeof(ChartWorkspaceControl)
+            .GetField("_controller", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(control)!;
+        var first = controller.GetCursorSamples(0).Single();
+        var legend = (ChartSignalValueItem)((System.Windows.Controls.ListBox)control.FindName("SignalItemsControl")).Items[0];
+        Assert.That(legend.StatisticsText, Is.EqualTo(controller.LegendItems.Single().StatisticsText));
+        Assert.That(legend.StatisticsText, Does.Contain("30").And.Contain("20").And.Contain("10"));
+        Assert.That(first.Value, Is.EqualTo(10));
+        Assert.That(first.Source.Series.Values, Is.EqualTo(new[] { 10d, 20d, 30d }));
+        typeof(ChartWorkspaceControl).GetField("_measurementCursorEnabled", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(control, true);
+        typeof(ChartWorkspaceControl).GetField("_cursorASeconds", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(control, 0d);
+        typeof(ChartWorkspaceControl).GetField("_cursorBSeconds", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(control, 2d);
+        Invoke(control, "RefreshMeasurementCursorValues", false);
+        Assert.That(legend.CursorAValueText, Is.EqualTo("10"));
+        Assert.That(legend.DeltaYText, Is.EqualTo("20"));
+        control.AppendOnlineSamples([new OnlineSignalSample(signal, 4, 3, 40, 40)], 3, false);
+        Assert.That(controller.GetCursorSamples(0).Single().Value, Is.EqualTo(30));
+        Assert.That(controller.GetLatestSamples().Single().Value, Is.EqualTo(40));
+        Assert.That(legend.StatisticsText, Does.Contain("35"));
+        Assert.That(controller.GetLatestSamples().Single().Source.Series.Values, Is.EqualTo(new[] { 30d, 40d }));
+        Assert.That(legend.CursorAValueText, Is.EqualTo("--"));
+        Assert.That(legend.DeltaYText, Is.EqualTo("--"));
+    }
+
+    [Test]
+    public void HidingFirstOverlaySeriesKeepsAnotherPhysicalAxisVisible()
+    {
+        var a = new SelectedSignal(0x123, CanFrameFormat.Standard, "Status", "A", "V", "#2563EB", true);
+        var b = a with { SignalName = "B" };
+        var sources = new[] { a, b }.Select(s => new ChartSeriesSource(new SignalTimeSeries(s, new[] { 0d }, new[] { 1d }))).ToArray();
+        var controller = new ChartWorkspaceController(); controller.SetSources(sources);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        adapter.RenderLive(controller.BuildSnapshot(viewport), viewport);
+        adapter.SetSeriesVisibility(sources[0].Key, false);
+        var visibleLine = adapter.Plots.Single().GetPlottables<DataLogger>().Single(line => line.IsVisible);
+        Assert.That(visibleLine.Axes.YAxis.IsVisible, Is.True);
+    }
+
+    [Test]
+    public void HistoricalOnlineSubplotRemainsWhenAnotherSeriesIsHidden()
+    {
+        var a = new SelectedSignal(0x123, CanFrameFormat.Standard, "Status", "A", "V", "#2563EB", true);
+        var b = a with { SignalName = "B" };
+        var sources = new[] { a, b }.Select(s => new ChartSeriesSource(new SignalTimeSeries(s, new[] { 100d }, new[] { 2d }))).ToArray();
+        var controller = new ChartWorkspaceController(); controller.SetSources(sources); controller.SetMode(ChartDisplayMode.StackedSignals);
+        var viewport = new ChartWorkspaceViewport(0, 10, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot()); adapter.SetOnlineRelativeTime(true);
+        adapter.RenderLive(controller.BuildSnapshot(viewport), viewport);
+        adapter.ResetOnlineSamples(new[] { new OnlineSignalSample(a, 1, 0, 1, 1), new OnlineSignalSample(b, 2, 0, 1, 1), new OnlineSignalSample(b, 3, 100, 2, 2) });
+        var retainedPlot = adapter.Plots[1];
+        adapter.SetSeriesVisibility(sources[0].Key, false);
+        Assert.That(adapter.Plots, Is.EqualTo(new[] { retainedPlot }));
+        Assert.That(retainedPlot.GetPlottables<DataLogger>().Any(line => line.IsVisible && line.LineWidth > 0), Is.True);
+    }
+
+    [Test]
+    public void StackedStaticPlotUsesViewportFitRange()
+    {
+        var signal = new SelectedSignal(0x123, CanFrameFormat.Standard, "Status", "A", "V", "#2563EB", true);
+        var source = new ChartSeriesSource(new SignalTimeSeries(signal, new[] { 0d, 1d, 2d, 3d }, new[] { 2000d, 10d, 20d, 2000d }));
+        var controller = new ChartWorkspaceController(); controller.SetSources([source]); controller.SetMode(ChartDisplayMode.StackedSignals);
+        var viewport = new ChartWorkspaceViewport(1, 2, 800); controller.FitYAxisToViewport(viewport);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot()); adapter.Render(controller.BuildSnapshot(viewport), viewport);
+        Assert.That(adapter.Plots.Single().Axes.GetLimits().Top, Is.LessThan(30));
+        Assert.That(adapter.Plots.Single().Axes.GetLimits().Bottom, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void HiddenOnlineLegendDoesNotReceiveNewValues()
+    {
+        var signal = new SelectedSignal(0x123, CanFrameFormat.Standard, "Status", "A", "V", "#2563EB", true);
+        var source = new ChartSeriesSource(new SignalTimeSeries(signal, new[] { 0d }, new[] { 1d }));
+        var samples = new[] { new OnlineSignalSample(signal, 1, 0, 1, 1) };
+        var control = new ChartWorkspaceControl();
+        Invoke(control, "ChartWorkspaceControl_Loaded", control, new RoutedEventArgs());
+        control.StartOnlineSources([source], samples, () => (new[] { source }, samples));
+        var item = (ChartSignalValueItem)((System.Windows.Controls.ListBox)control.FindName("SignalItemsControl")).Items[0];
+        Invoke(control, "ToggleSignalVisibility", item);
+        var hiddenValue = item.ValueText;
+        control.AppendOnlineSamples([new OnlineSignalSample(signal, 2, 1, 123, 123)], null, false);
+        Assert.That(item.ValueText, Is.EqualTo(hiddenValue));
+    }
+
+    [Test]
+    public void DenseOnlineStairsUseFastStrokeRenderingWithoutDiscardingSamples()
+    {
+        var signal = new SelectedSignal(0x123, CanFrameFormat.Standard, "Status", "Value", "V", "#2563EB", true);
+        var source = new ChartSeriesSource(new SignalTimeSeries(signal, new[] { 0d }, new[] { 1d }));
+        var controller = new ChartWorkspaceController(); controller.SetSources([source]);
+        var viewport = new ChartWorkspaceViewport(0, 60, 800);
+        var adapter = new ScottPlotChartAdapter(new WpfPlot());
+        adapter.SetOnlineRelativeTime(true); adapter.RenderLive(controller.BuildSnapshot(viewport), viewport);
+        var samples = Enumerable.Range(1, 10_000).Select(i => new OnlineSignalSample(signal, i, i / 1000d, i % 256, i % 256)).ToArray();
+        adapter.ResetOnlineSamples(samples);
+        var line = adapter.Plots.Single().GetPlottables<DataLogger>().Single(logger => logger.LineWidth > 0);
+        Assert.That(line.LineStyle.AntiAlias, Is.False, "Dense live stair paths must avoid Skia's expensive antialiased stroke tessellation.");
+        Assert.That(line.Data.Coordinates.Select(point => point.X), Is.EqualTo(samples.Select(sample => sample.TimeSeconds)));
+        Assert.That(line.Data.Coordinates.Select(point => point.Y), Is.EqualTo(samples.Select(sample => sample.Value)));
+        var render = Stopwatch.StartNew(); adapter.Plots.Single().RenderInMemory(980, 650);
+        TestContext.WriteLine($"10,000 dense stair points rendered in {render.Elapsed.TotalMilliseconds:F1} ms");
+        Assert.That(render.ElapsedMilliseconds, Is.LessThan(1000));
+    }
+
     [Test]
     public void StaticEvidenceRelativeAxisAndCursorsKeepSubMillisecondResolutionAcrossReload()
     {
@@ -289,8 +405,8 @@ public sealed class OnlineChartAdapterTests
     public void MainWindowResumeMovesOnlyXWithoutRebuildingOrChangingY(ChartDisplayMode mode)
     {
         var window = new MainWindow();
-        var control = (ChartWorkspaceControl)typeof(MainWindow)
-            .GetField("ChartWorkspace", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        var control = (ChartWorkspaceControl)typeof(AnalysisWorkspaceControl)
+            .GetField("ChartWorkspace", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window.AnalysisWorkspace)!;
         var signal = new SelectedSignal(0x123, CanFrameFormat.Standard,
             "Status", "Value", "A", "#2563EB", true);
         var source = new ChartSeriesSource(new SignalTimeSeries(signal, new[] { 100d }, new[] { 2d }));
@@ -310,8 +426,8 @@ public sealed class OnlineChartAdapterTests
         line.Axes.YAxis.Range.Set(-20, 30);
         plot.Axes.SetLimitsX(10, 20);
 
-        typeof(MainWindow).GetMethod("ResumeOnlineChart_Click",
-            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,
+        typeof(AnalysisWorkspaceControl).GetMethod("ResumeOnlineChart_Click",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window.AnalysisWorkspace,
             new object[] { window, new RoutedEventArgs() });
         plot.RenderInMemory(800, 400);
 
@@ -720,6 +836,8 @@ public sealed class OnlineChartAdapterTests
             .Invoke(control, new object[] { control, new RoutedEventArgs() });
         control.StartOnlineSources(new[] { source }, samples,
             () => (new[] { source }, samples));
+        var pauses = 0;
+        control.UserViewportChanged += (_, _) => pauses++;
         var adapter = (ScottPlotChartAdapter)typeof(ChartWorkspaceControl)
             .GetField("_adapter", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(control)!;
@@ -732,6 +850,7 @@ public sealed class OnlineChartAdapterTests
         {
             Assert.That(viewport.StartSeconds, Is.EqualTo(0).Within(0.001));
             Assert.That(viewport.EndSeconds, Is.EqualTo(100).Within(0.001));
+            Assert.That(pauses, Is.EqualTo(1), "Fitting X must pause follow-latest before another batch arrives.");
         });
     }
 

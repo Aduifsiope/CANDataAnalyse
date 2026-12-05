@@ -53,11 +53,22 @@ public sealed class TestCaseFileStoreTests
         var source = new TestCaseDefinition { Name = "original" };
         await store.SaveAsync(PathName, source);
         var before = File.ReadAllBytes(PathName);
-        Assert.ThrowsAsync<InvalidDataException>(async () => await store.SaveAsync(PathName, source with { FormatVersion = 3 }));
+        Assert.ThrowsAsync<InvalidDataException>(async () => await store.SaveAsync(PathName, source with { FormatVersion = 4 }));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         Assert.That(async () => await store.SaveAsync(PathName, source with { Name = "replacement" }, cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
         Assert.That(File.ReadAllBytes(PathName), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task CreateOnlyDoesNotReplaceAnExistingCase()
+    {
+        var store = new TestCaseFileStore();
+        await store.SaveAsync(PathName, new() { Name = "original" });
+        var before = File.ReadAllBytes(PathName);
+        Assert.ThrowsAsync<IOException>(async () => await store.SaveAsync(PathName, new() { Name = "replacement" }, createOnly: true));
+        Assert.That(File.ReadAllBytes(PathName), Is.EqualTo(before));
+        Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(1));
     }
 
     [Test]

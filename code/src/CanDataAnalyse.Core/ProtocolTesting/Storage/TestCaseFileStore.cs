@@ -31,7 +31,8 @@ public sealed class TestCaseFileStore
         }, cancellationToken);
     }
 
-    public Task<SavedTestCaseFile> SaveAsync(string path, TestCaseDefinition definition, CancellationToken cancellationToken = default)
+    public Task<SavedTestCaseFile> SaveAsync(string path, TestCaseDefinition definition,
+        CancellationToken cancellationToken = default, bool createOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(definition);
@@ -57,7 +58,8 @@ public sealed class TestCaseFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                committer.Commit(prepared, fullPath);
+                if (createOnly) File.Move(prepared, fullPath);
+                else committer.Commit(prepared, fullPath);
                 // Do not report cancellation after a successful atomic commit.
                 return new SavedTestCaseFile(fullPath, TestCaseSerializer.ContentHash(bytes));
             }

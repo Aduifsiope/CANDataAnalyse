@@ -15,11 +15,11 @@ namespace CanDataAnalyse.App.Tests.Workspace;
 [Apartment(ApartmentState.STA)]
 public sealed class MainWindowButtonIconTests
 {
-    [TestCase("MainWindow.xaml", "CsvTemplateButton", "MainWindow.xaml", "ExportExcelButton")]
-    [TestCase("MainWindow.xaml", "GenerateChartButton", "MainWindow.xaml", "OnlineChartButton")]
+    [TestCase("Workspace/AnalysisWorkspaceControl.xaml", "CsvTemplateButton", "Workspace/AnalysisWorkspaceControl.xaml", "ExportExcelButton")]
+    [TestCase("Workspace/AnalysisWorkspaceControl.xaml", "GenerateChartButton", "Workspace/AnalysisWorkspaceControl.xaml", "OnlineChartButton")]
     [TestCase("Charting/ChartWorkspaceControl.xaml", "FitXAxisButton", "Charting/ChartWorkspaceControl.xaml", "FitYAxisButton")]
-    [TestCase("MainWindow.xaml", "CancelGenerationButton", "MainWindow.xaml", "StopFollowButton")]
-    [TestCase("MainWindow.xaml", "ProtocolTestButton", "ProtocolTesting/ProtocolTestWindow.xaml", "ValidateCaseButton")]
+    [TestCase("Workspace/AnalysisWorkspaceControl.xaml", "CancelGenerationButton", "Workspace/AnalysisWorkspaceControl.xaml", "StopFollowButton")]
+    [TestCase("MainWindow.xaml", "ProtocolTestButton", "ProtocolTesting/InjectionTestWorkspaceControl.xaml", "ValidateCaseButton")]
     public void DifferentActionsHaveDistinctIcons(string firstFile, string firstName, string secondFile, string secondName)
     {
         var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
@@ -86,6 +86,7 @@ public sealed class MainWindowButtonIconTests
     }
 
     [TestCase("MainWindow.xaml")]
+    [TestCase("Workspace/AnalysisWorkspaceControl.xaml")]
     [TestCase("Charting/ChartWorkspaceControl.xaml")]
     [TestCase("Exporting/ExcelExportWindow.xaml")]
     [TestCase("Exporting/PngExportWindow.xaml")]

@@ -14,6 +14,7 @@ public enum CanSessionDiagnosticCode
     ApplicationQueueOverflow,
     CompleteSubscriptionOverflow,
     DeviceDisconnected,
+    BufferedFramesDiscardedAfterDisconnect,
     ChannelFaulted,
     DeviceTimestampUnavailable,
     DeviceTimestampContinuityLost,

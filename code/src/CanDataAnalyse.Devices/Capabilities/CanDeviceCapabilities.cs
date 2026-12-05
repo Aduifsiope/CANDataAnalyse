@@ -309,7 +309,8 @@ public sealed record CanDeviceCapabilities
         CanBitrateCapabilities bitrates,
         CanDeviceTimestampCapability deviceTimestamp,
         SoftwarePeriodicTransmitCapability? softwarePeriodicTransmit = null,
-        int transmitQueueCapacity = 256)
+        int transmitQueueCapacity = 256,
+        bool supportsTermination = false)
     {
         if (channelCount <= 0)
         {
@@ -339,6 +340,7 @@ public sealed record CanDeviceCapabilities
         DeviceTimestamp = deviceTimestamp ?? throw new ArgumentNullException(nameof(deviceTimestamp));
         SoftwarePeriodicTransmit = softwarePeriodicTransmit;
         TransmitQueueCapacity = transmitQueueCapacity;
+        SupportsTermination = supportsTermination;
     }
 
     public int ChannelCount { get; }
@@ -354,6 +356,8 @@ public sealed record CanDeviceCapabilities
     public SoftwarePeriodicTransmitCapability? SoftwarePeriodicTransmit { get; }
 
     public int TransmitQueueCapacity { get; }
+
+    public bool SupportsTermination { get; }
 
     public CanOperationResult Validate(CanChannelConfiguration configuration)
     {
@@ -373,6 +377,7 @@ public sealed record CanDeviceCapabilities
                 configuration.Protocol,
                 configuration.ArbitrationBitrate,
                 configuration.DataBitrate) ||
+            (configuration.TerminationEnabled is not null && !SupportsTermination) ||
             (configuration.AcceptanceFilter is not null &&
                 !Enum.IsDefined(configuration.AcceptanceFilter.Mode)))
         {
@@ -422,4 +427,14 @@ public sealed record CanChannelConfiguration(
     int ArbitrationBitrate,
     int? DataBitrate,
     CanChannelMode Mode,
-    CanAcceptanceFilter? AcceptanceFilter = null);
+    CanAcceptanceFilter? AcceptanceFilter = null,
+    bool? TerminationEnabled = null);
+
+public sealed record CanSupportedDeviceType(
+    string AdapterType,
+    string AdapterName,
+    string ModelName,
+    int ChannelCount,
+    CanProtocolCapabilities Protocols,
+    bool SupportsTermination,
+    string Notes = "");

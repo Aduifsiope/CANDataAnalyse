@@ -140,34 +140,53 @@ internal static class ProtocolReportPdf
         return new ChartDisplayDataBuilder().Build([source], new((double)window.Start, (double)window.End, 1100)).Series.Single();
     }
 
-    private sealed class Pages : IDisposable
+    internal sealed class Pages : IDisposable
     {
         private const float Width = 595, Height = 842, Margin = 38;
         private readonly SKDocument document;
         private readonly FileStream stream;
         private readonly SKTypeface typeface;
-        private readonly ProtocolReportContext context;
+        private readonly CancellationToken token;
+        private readonly Guid runId;
+        private readonly string cultureName;
         private SKCanvas canvas = null!;
         private float y;
         private int page;
         private bool completed;
         public Pages(string path, ProtocolReportContext context)
+            : this(path, context.Definition.Name, context.Summary.RunId, context.Text.CultureName, context.ExportedAt, context.Token) { }
+        public Pages(string path, string title, Guid runId, string cultureName, DateTimeOffset exportedAt, CancellationToken token)
         {
-            this.context = context;
+            this.token = token; this.runId = runId; this.cultureName = cultureName;
+            token.ThrowIfCancellationRequested();
             typeface = SKFontManager.Default.MatchFamily("Microsoft YaHei") ?? throw new InvalidDataException("REPORT_FONT_UNAVAILABLE");
-            stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-            document = SKDocument.CreatePdf(stream, new SKDocumentPdfMetadata(101) { Title = context.Definition.Name, Author = "CAN Data Analysis",
-                Subject = context.Summary.RunId.ToString(), Creator = "CAN Data Analysis", Creation = context.ExportedAt.UtcDateTime });
-            NewPage();
+            FileStream? opened = null; SKDocument? created = null;
+            try
+            {
+                stream = opened = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                document = created = SKDocument.CreatePdf(stream, new SKDocumentPdfMetadata(101) { Title = title, Author = "CAN Data Analysis",
+                    Subject = runId.ToString(), Creator = "CAN Data Analysis", Creation = exportedAt.UtcDateTime });
+                NewPage();
+            }
+            catch
+            {
+                try { created?.Abort(); }
+                finally
+                {
+                    try { created?.Dispose(); }
+                    finally { opened?.Dispose(); typeface.Dispose(); }
+                }
+                throw;
+            }
         }
         public void NewPage()
         {
-            context.Token.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
             if (page >= 10000) throw new InvalidDataException("REPORT_PDF_PAGE_LIMIT");
             if (page > 0) document.EndPage();
             canvas = document.BeginPage(Width, Height); canvas.Clear(SKColors.White); page++; y = Margin;
             using var font = new SKFont(typeface, 8); using var paint = new SKPaint { Color = SKColors.Gray, IsAntialias = true };
-            canvas.DrawText(context.Summary.RunId + " / " + context.Text.CultureName, Margin, Height - 20, font, paint);
+            canvas.DrawText(runId + " / " + cultureName, Margin, Height - 20, font, paint);
             canvas.DrawText(page.ToString(CultureInfo.InvariantCulture), Width - Margin, Height - 20, font, paint);
         }
         public void Heading(string text, float size) { Ensure(38); Text(text, size); y += 6; }
@@ -186,7 +205,7 @@ internal static class ProtocolReportPdf
                 var elements = System.Globalization.StringInfo.GetTextElementEnumerator(paragraph); var line = "";
                 while (elements.MoveNext())
                 {
-                    context.Token.ThrowIfCancellationRequested(); var part = elements.GetTextElement();
+                    token.ThrowIfCancellationRequested(); var part = elements.GetTextElement();
                     if (line.Length > 0 && font.MeasureText(line + part) > Width - 2 * Margin) { Draw(line); line = ""; }
                     line += part;
                 }
@@ -201,6 +220,14 @@ internal static class ProtocolReportPdf
         }
         private void Ensure(float height) { if (y + height > Height - 42) NewPage(); }
         public void Complete() { document.EndPage(); document.Close(); completed = true; }
-        public void Dispose() { try { if (!completed) document.Abort(); document.Dispose(); } finally { stream.Dispose(); typeface.Dispose(); } }
+        public void Dispose()
+        {
+            try { if (!completed) document.Abort(); }
+            finally
+            {
+                try { document.Dispose(); }
+                finally { stream.Dispose(); typeface.Dispose(); }
+            }
+        }
     }
 }

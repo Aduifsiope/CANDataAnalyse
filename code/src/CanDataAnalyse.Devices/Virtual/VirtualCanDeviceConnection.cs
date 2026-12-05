@@ -278,9 +278,16 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
         }
     }
 
-    public ValueTask<CanOperationResult> CloseAsync(CancellationToken cancellationToken)
+    public async ValueTask<CanOperationResult> CloseAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (_closed) return CanOperationResult.Success();
+            _scenario.CloseCallCount++;
+        }
+        if (_scenario.CloseDelay > TimeSpan.Zero) await Task.Delay(_scenario.CloseDelay, cancellationToken).ConfigureAwait(false);
+        if (!_scenario.CloseResult.Succeeded) return _scenario.CloseResult;
         var notify = false;
         lock (_gate)
         {
@@ -297,11 +304,12 @@ internal sealed class VirtualCanDeviceConnection : ICanDeviceConnection
             _onClosed();
         }
 
-        return ValueTask.FromResult(CanOperationResult.Success());
+        return CanOperationResult.Success();
     }
 
     public async ValueTask DisposeAsync()
     {
+        _scenario.DisposeCallCount++;
         await CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 

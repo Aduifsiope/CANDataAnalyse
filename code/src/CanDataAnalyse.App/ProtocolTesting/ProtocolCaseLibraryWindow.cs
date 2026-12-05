@@ -10,6 +10,7 @@ namespace CanDataAnalyse.App.ProtocolTesting;
 internal sealed class ProtocolCaseLibraryWindow : Window
 {
     private readonly ProtocolCaseLibrary library;
+    private readonly bool injectionOnly;
     private readonly CancellationTokenSource cancellation = new();
     private readonly LocalizationSubscription localization;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 8, 0, 0) };
@@ -25,12 +26,13 @@ internal sealed class ProtocolCaseLibraryWindow : Window
     internal DataGrid CaseGrid { get; } = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
         SelectionMode = DataGridSelectionMode.Single, EnableRowVirtualization = true, EnableColumnVirtualization = true, RowHeight = 32 };
 
-    public ProtocolCaseLibraryWindow(ProtocolCaseLibrary library)
+    public ProtocolCaseLibraryWindow(ProtocolCaseLibrary library, bool injectionOnly = false)
     {
         this.library = library;
+        this.injectionOnly = injectionOnly;
         Width = 1000; Height = 620; MinWidth = 760; MinHeight = 460; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Resources.MergedDictionaries.Add(new() { Source = new Uri("/CanDataAnalyse.App;component/Resources/IconButtons.xaml", UriKind.Relative) });
-        ProtocolTestUi.AttachFallback(this); SetResourceReference(TitleProperty, "Test.Library.Title");
+        ProtocolTestUi.AttachFallback(this); SetResourceReference(TitleProperty, injectionOnly ? "Injection.Library.Title" : "Test.Library.Title");
         var layout = new DockPanel { Margin = new(16) };
         var commands = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 10, 0, 0) };
         var external = ProtocolTestUi.Button("Test.Library.Other", ButtonIcon.Folder);
@@ -51,7 +53,8 @@ internal sealed class ProtocolCaseLibraryWindow : Window
         search.Children.Add(ProtocolTestUi.Row("Test.Library.Search", SearchBox)); top.Children.Add(search);
         DockPanel.SetDock(top, Dock.Top); layout.Children.Add(top);
         AddColumn("Test.CaseName", "Name", new(2, DataGridLengthUnitType.Star));
-        AddColumn("Test.Version", "Version", new(90)); AddColumn("Test.Rules", "RuleCount", new(70));
+        AddColumn("Test.Version", "Version", new(90));
+        AddColumn(injectionOnly ? "Injection.Library.CaseCount" : "Test.Rules", injectionOnly ? "InjectionTestCount" : "RuleCount", new(85));
         AddColumn("Test.Library.Modified", "Modified", new(140)); AddColumn("Test.Library.File", "RelativePath", new(2, DataGridLengthUnitType.Star));
         AddColumn("Test.Library.Status", "Status", new(100));
         layout.Children.Add(CaseGrid); Content = layout;
@@ -78,7 +81,7 @@ internal sealed class ProtocolCaseLibraryWindow : Window
     private async Task RefreshCoreAsync()
     {
         refresh.IsEnabled = false; status.Text = ProtocolTestUi.Text("Test.Library.Loading");
-        try { entries = await library.ScanAsync(cancellation.Token); if (!closed) Filter(); }
+        try { entries = await library.ScanAsync(cancellation.Token, injectionOnly); if (!closed) Filter(); }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception exception) { if (!closed) status.Text = ProtocolTestUi.Format("Test.CommandFailed", exception.Message); }
         finally { if (!closed) refresh.IsEnabled = true; }

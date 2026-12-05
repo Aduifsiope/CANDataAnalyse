@@ -20,6 +20,24 @@ internal interface IZlgUsbCanNativeApi : IDisposable
         int channelIndex,
         int bitrate);
 
+    uint SetDataBitrate(
+        nint deviceHandle,
+        ZlgUsbCanDeviceProfile profile,
+        int channelIndex,
+        int bitrate);
+
+    uint SetProtocol(
+        nint deviceHandle,
+        ZlgUsbCanDeviceProfile profile,
+        int channelIndex,
+        CanDataAnalyse.Core.Domain.CanProtocolType protocol);
+
+    uint SetTermination(
+        nint deviceHandle,
+        ZlgUsbCanDeviceProfile profile,
+        int channelIndex,
+        bool enabled);
+
     nint InitializeChannel(
         nint deviceHandle,
         ZlgUsbCanDeviceProfile profile,
@@ -34,14 +52,23 @@ internal interface IZlgUsbCanNativeApi : IDisposable
 
     uint IsDeviceOnline(nint deviceHandle);
 
-    uint GetReceiveCount(nint channelHandle);
+    uint GetReceiveCount(
+        nint channelHandle,
+        CanDataAnalyse.Core.Domain.CanProtocolType protocol);
 
     ZlgUsbCanReceiveResult Receive(
         nint channelHandle,
         int capacity,
         int waitTimeMilliseconds);
 
+    ZlgUsbCanFdReceiveResult ReceiveCanFd(
+        nint channelHandle,
+        int capacity,
+        int waitTimeMilliseconds);
+
     uint Transmit(nint channelHandle, IReadOnlyList<ZlgUsbCanObject> frames);
+
+    uint TransmitCanFd(nint channelHandle, IReadOnlyList<ZlgUsbCanFdObject> frames);
 }
 
 internal sealed record ZlgUsbCanBoardInfo(
@@ -68,6 +95,18 @@ internal sealed record ZlgUsbCanObject(
     ulong Timestamp,
     uint TransmitType = 0);
 
+internal sealed record ZlgUsbCanFdObject(
+    uint CanId,
+    int DataLength,
+    IReadOnlyList<byte> Data,
+    byte Flags,
+    ulong Timestamp,
+    uint TransmitType = 0);
+
 internal sealed record ZlgUsbCanReceiveResult(
     uint NativeResult,
     IReadOnlyList<ZlgUsbCanObject> Frames);
+
+internal sealed record ZlgUsbCanFdReceiveResult(
+    uint NativeResult,
+    IReadOnlyList<ZlgUsbCanFdObject> Frames);

@@ -41,6 +41,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
     private readonly Channel<SessionIngressEvent> _ingress;
     private readonly CancellationTokenSource _receiveLifetimeCancellation = new();
     private readonly SemaphoreSlim _commandGate = new(1, 1);
+    private readonly SemaphoreSlim _bufferDrainGate = new(1, 1);
     private readonly Dictionary<int, ChannelRuntime> _channels;
     private readonly List<CanSessionDiagnostic> _diagnostics = new();
     private long _integrityAlertVersion;
@@ -54,8 +55,10 @@ public sealed class OnlineCanSession : IAsyncDisposable
     private long _completeSubscriptionOverflows;
     private int _closedNotificationSent;
     private int _faultedFrameCompletionStarted;
-    private readonly TaskCompletionSource<CanOperationResult> _closeCompletion =
+    private readonly TaskCompletionSource _faultedFrameCompletion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Task<CanOperationResult>? _closeTask;
+    private bool _adapterClosed, _connectionDisposed, _streamsStopped;
 
     internal OnlineCanSession(
         ICanDeviceConnection connection,
@@ -107,7 +110,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
         lock (_stateGate) return _channels[channelIndex].InjectionState;
     }
 
-    internal async Task FlushIngressAsync(CancellationToken cancellationToken)
+    public async Task FlushIngressAsync(CancellationToken cancellationToken)
     {
         var barrier = new IngressBarrier(CaptureAndObserveHostTime());
         await _ingress.Writer.WriteAsync(barrier, cancellationToken).ConfigureAwait(false);
@@ -401,6 +404,11 @@ public sealed class OnlineCanSession : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (!TryGetChannel(request.ChannelIndex, out _)) return new(StateFailure(), null);
+        var ownership = GetInjectionState(request.ChannelIndex);
+        if (!ownership.TryAdmit(request.InjectionOwner, out var admission))
+            return new(CanOperationResult.Failure(CanDeviceErrorCode.DeviceBusy), null);
+        using var admitted = admission;
         using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             _receiveLifetimeCancellation.Token);
@@ -418,6 +426,8 @@ public sealed class OnlineCanSession : IAsyncDisposable
             CanChannelConfiguration configuration;
             lock (_stateGate)
             {
+                if (!ownership.IsAuthorized(request.InjectionOwner))
+                    return new(CanOperationResult.Failure(CanDeviceErrorCode.DeviceBusy), null);
                 if (_deviceState != CanDeviceSessionState.Open ||
                     !_channels.TryGetValue(request.ChannelIndex, out var channel) ||
                     channel.State != CanChannelState.Running ||
@@ -596,7 +606,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
             return CanceledResult();
         }
 
-        Task<CanOperationResult>? existingClose = null;
+        Task<CanOperationResult> closeTask;
         lock (_stateGate)
         {
             if (_deviceState == CanDeviceSessionState.Closed)
@@ -604,41 +614,40 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 return CanOperationResult.Success();
             }
 
-            if (_deviceState == CanDeviceSessionState.Closing)
-            {
-                existingClose = _closeCompletion.Task;
-            }
-            else
+            if (_deviceState != CanDeviceSessionState.Closing)
             {
                 _deviceState = CanDeviceSessionState.Closing;
+                _closeTask = Task.Run(CloseCoreAsync);
             }
+            closeTask = _closeTask!;
         }
-
-        if (existingClose is not null)
-        {
-            try
-            {
-                return await existingClose.WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return CanceledResult();
-            }
-        }
-
-        _receiveLifetimeCancellation.Cancel();
-        await _commandGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-
         try
         {
+            return await closeTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { return CanceledResult(); }
+    }
+
+    private async Task<CanOperationResult> CloseCoreAsync()
+    {
+        var entered = false;
+        try
+        {
+            _receiveLifetimeCancellation.Cancel();
+            await _commandGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            entered = true;
+            if (Volatile.Read(ref _faultedFrameCompletionStarted) != 0)
+                await _faultedFrameCompletion.Task.ConfigureAwait(false);
             int[] channelsToStop;
             lock (_stateGate)
             {
                 channelsToStop = _channels.Values
-                    .Where(channel => channel.State is CanChannelState.Running or
-                        CanChannelState.Starting or
-                        CanChannelState.Stopping or
-                        CanChannelState.Faulted)
+                    .Where(channel => !_streamsStopped &&
+                        (channel.State is CanChannelState.Running or
+                            CanChannelState.Starting or
+                            CanChannelState.Stopping ||
+                         channel.State == CanChannelState.Faulted &&
+                            (channel.ReceiveTask is not null || channel.RequiresStopBeforeConfigure)))
                     .Select(channel => channel.ChannelIndex)
                     .ToArray();
             }
@@ -646,7 +655,8 @@ public sealed class OnlineCanSession : IAsyncDisposable
             var closeResult = CanOperationResult.Success();
             foreach (var channelIndex in channelsToStop)
             {
-                var stopResult = await StopChannelCoreAsync(channelIndex, CancellationToken.None)
+                var stopResult = await StopChannelCoreAsync(
+                        channelIndex, CancellationToken.None, closingSession: true)
                     .ConfigureAwait(false);
                 if (!stopResult.Succeeded && closeResult.Succeeded)
                 {
@@ -656,11 +666,11 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
             try
             {
-                var adapterCloseResult = await _connection.CloseAsync(CancellationToken.None)
-                    .ConfigureAwait(false);
-                if (!adapterCloseResult.Succeeded && closeResult.Succeeded)
+                if (!_adapterClosed)
                 {
-                    closeResult = adapterCloseResult;
+                    var adapterCloseResult = await _connection.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+                    _adapterClosed = adapterCloseResult.Succeeded;
+                    if (!adapterCloseResult.Succeeded) closeResult = adapterCloseResult;
                 }
             }
             catch (CanDeviceOperationException exception)
@@ -691,9 +701,14 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 }
             }
 
+            _streamsStopped = true;
             try
             {
-                await _connection.DisposeAsync().ConfigureAwait(false);
+                if (_adapterClosed && !_connectionDisposed)
+                {
+                    await _connection.DisposeAsync().ConfigureAwait(false);
+                    _connectionDisposed = true;
+                }
             }
             catch (Exception exception)
             {
@@ -710,18 +725,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 ? null
                 : new CanDeviceOperationException(closeResult.Error!));
 
-            lock (_stateGate)
-            {
-                if (!closeResult.Succeeded)
-                {
-                    RecordErrorLocked(closeResult.Error!);
-                }
-
-                _deviceState = CanDeviceSessionState.Closed;
-            }
-
-            NotifyClosedOnce();
-            _closeCompletion.TrySetResult(closeResult);
+            FinishCloseAttempt(closeResult);
             return closeResult;
         }
         catch (Exception exception)
@@ -730,22 +734,28 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 CanDeviceErrorCode.InternalError,
                 exception.Message,
                 exception.GetType().Name);
-            lock (_stateGate)
-            {
-                RecordErrorLocked(failure.Error!);
-                _deviceState = CanDeviceSessionState.Closed;
-            }
-
             _ingress.Writer.TryComplete(exception);
             _frames.Complete(exception);
-            NotifyClosedOnce();
-            _closeCompletion.TrySetResult(failure);
+            FinishCloseAttempt(failure);
             return failure;
         }
         finally
         {
-            _commandGate.Release();
+            if (entered) _commandGate.Release();
         }
+    }
+
+    private void FinishCloseAttempt(CanOperationResult result)
+    {
+        var released = _adapterClosed && _connectionDisposed;
+        lock (_stateGate)
+        {
+            if (!result.Succeeded) RecordErrorLocked(result.Error!);
+            _deviceState = released ? CanDeviceSessionState.Closed : CanDeviceSessionState.Faulted;
+            if (!released)
+                foreach (var channel in _channels.Values) channel.State = CanChannelState.Faulted;
+        }
+        if (released) NotifyClosedOnce();
     }
 
     public async ValueTask DisposeAsync()
@@ -761,114 +771,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
             {
                 var batch = await _connection.ReceiveAsync(channelIndex, cancellationToken)
                     .ConfigureAwait(false);
-                if (batch.ChannelIndex != channelIndex)
-                {
-                    throw new CanDeviceOperationException(new CanDeviceError(
-                        CanDeviceErrorCode.ReceiveFailed,
-                        string.Empty,
-                        "The adapter returned a batch for a different channel.",
-                        false));
-                }
-
-                if (batch.Frames.Count == 0)
-                {
-                    lock (_stateGate)
-                    {
-                        var channel = _channels[channelIndex];
-                        channel.DevicePendingFrames = batch.DevicePendingFrames;
-                        channel.KnownDeviceDrops += batch.KnownDeviceDrops;
-                        channel.KnownDeviceOverflows += batch.KnownDeviceOverflows;
-                        var observedAt = batch.ArrivalTime?.LocalTimestamp ??
-                            _sessionStartTime.LocalTimestamp;
-                        if (batch.ReportedErrorFrames > 0)
-                        {
-                            AddDiagnosticLocked(new CanSessionDiagnostic(
-                                CanSessionDiagnosticCode.DeviceErrorFrameReported,
-                                $"The adapter reported {batch.ReportedErrorFrames} CAN error frame(s) on channel {channelIndex}.",
-                                observedAt));
-                        }
-
-                        if (batch.KnownDeviceDrops > 0)
-                        {
-                            LatchIncompleteLocked(new CanSessionDiagnostic(
-                                CanSessionDiagnosticCode.DeviceDropsReported,
-                                "The adapter reported dropped frames.",
-                                observedAt));
-                        }
-
-                        if (batch.KnownDeviceOverflows > 0)
-                        {
-                            LatchIncompleteLocked(new CanSessionDiagnostic(
-                                CanSessionDiagnosticCode.DriverOverflowReported,
-                                "The adapter reported a device or driver buffer overflow.",
-                                observedAt));
-                        }
-                    }
-
-                    continue;
-                }
-
-                var arrivalTime = batch.ArrivalTime ?? throw new CanDeviceOperationException(
-                    new CanDeviceError(
-                        CanDeviceErrorCode.ReceiveFailed,
-                        string.Empty,
-                        "A non-empty receive batch did not contain an arrival timestamp.",
-                        false));
-                ObserveHostTime(arrivalTime);
-
-                lock (_stateGate)
-                {
-                    var channel = _channels[channelIndex];
-                    channel.DevicePendingFrames = batch.DevicePendingFrames;
-                    channel.KnownDeviceDrops += batch.KnownDeviceDrops;
-                    channel.KnownDeviceOverflows += batch.KnownDeviceOverflows;
-                    channel.TotalReceivedFrames += batch.Frames.Count;
-                    channel.LastReceiveTime = arrivalTime.LocalTimestamp;
-                    channel.AddRateSample(arrivalTime.MonotonicTicks, batch.Frames.Count);
-
-                    if (batch.ReportedErrorFrames > 0)
-                    {
-                        AddDiagnosticLocked(new CanSessionDiagnostic(
-                            CanSessionDiagnosticCode.DeviceErrorFrameReported,
-                            $"The adapter reported {batch.ReportedErrorFrames} CAN error frame(s) on channel {channelIndex}.",
-                            arrivalTime.LocalTimestamp));
-                    }
-
-                    if (batch.KnownDeviceDrops > 0)
-                    {
-                        LatchIncompleteLocked(new CanSessionDiagnostic(
-                            CanSessionDiagnosticCode.DeviceDropsReported,
-                            "The adapter reported dropped frames.",
-                            arrivalTime.LocalTimestamp));
-                    }
-
-                    if (batch.KnownDeviceOverflows > 0)
-                    {
-                        LatchIncompleteLocked(new CanSessionDiagnostic(
-                            CanSessionDiagnosticCode.DriverOverflowReported,
-                            "The adapter reported a device or driver buffer overflow.",
-                            arrivalTime.LocalTimestamp));
-                    }
-                }
-
-                lock (_stateGate)
-                {
-                    _channels[channelIndex].IngressQueueDepth++;
-                }
-
-                if (!_ingress.Writer.TryWrite(new ReceiveIngressEvent(batch)))
-                {
-                    lock (_stateGate)
-                    {
-                        var channel = _channels[channelIndex];
-                        channel.IngressQueueDepth--;
-                        channel.ApplicationQueueOverflows += batch.Frames.Count;
-                        LatchIncompleteLocked(new CanSessionDiagnostic(
-                            CanSessionDiagnosticCode.ApplicationQueueOverflow,
-                            $"The complete receive batch of {batch.Frames.Count} frames was dropped.",
-                            arrivalTime.LocalTimestamp));
-                    }
-                }
+                AcceptReceiveBatch(channelIndex, batch);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -885,6 +788,159 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 exception.GetType().Name,
                 exception.Message,
                 false));
+        }
+    }
+
+    private void AcceptReceiveBatch(int channelIndex, CanReceiveBatch batch)
+    {
+        var ingress = PrepareReceiveBatch(channelIndex, batch);
+        if (ingress is null || _ingress.Writer.TryWrite(ingress))
+            return;
+
+        RejectPreparedReceiveBatch(
+            batch,
+            CanSessionDiagnosticCode.ApplicationQueueOverflow,
+            $"The complete receive batch of {batch.Frames.Count} frames was dropped.",
+            countAsApplicationOverflow: true);
+    }
+
+    private ReceiveIngressEvent? PrepareReceiveBatch(int channelIndex, CanReceiveBatch batch)
+    {
+        if (batch.ChannelIndex != channelIndex)
+        {
+            throw new CanDeviceOperationException(new CanDeviceError(
+                CanDeviceErrorCode.ReceiveFailed,
+                string.Empty,
+                "The adapter returned a batch for a different channel.",
+                false));
+        }
+
+        if (batch.Frames.Count == 0)
+        {
+            lock (_stateGate)
+            {
+                var channel = _channels[channelIndex];
+                channel.DevicePendingFrames = batch.DevicePendingFrames;
+                channel.KnownDeviceDrops += batch.KnownDeviceDrops;
+                channel.KnownDeviceOverflows += batch.KnownDeviceOverflows;
+                var observedAt = batch.ArrivalTime?.LocalTimestamp ??
+                    _sessionStartTime.LocalTimestamp;
+                if (batch.ReportedErrorFrames > 0)
+                {
+                    AddDiagnosticLocked(new CanSessionDiagnostic(
+                        CanSessionDiagnosticCode.DeviceErrorFrameReported,
+                        $"The adapter reported {batch.ReportedErrorFrames} CAN error frame(s) on channel {channelIndex}.",
+                        observedAt));
+                }
+
+                if (batch.KnownDeviceDrops > 0)
+                {
+                    LatchIncompleteLocked(new CanSessionDiagnostic(
+                        CanSessionDiagnosticCode.DeviceDropsReported,
+                        "The adapter reported dropped frames.",
+                        observedAt));
+                }
+
+                if (batch.KnownDeviceOverflows > 0)
+                {
+                    LatchIncompleteLocked(new CanSessionDiagnostic(
+                        CanSessionDiagnosticCode.DriverOverflowReported,
+                        "The adapter reported a device or driver buffer overflow.",
+                        observedAt));
+                }
+            }
+
+            return null;
+        }
+
+        var arrivalTime = batch.ArrivalTime ?? throw new CanDeviceOperationException(
+            new CanDeviceError(
+                CanDeviceErrorCode.ReceiveFailed,
+                string.Empty,
+                "A non-empty receive batch did not contain an arrival timestamp.",
+                false));
+        ObserveHostTime(arrivalTime);
+
+        lock (_stateGate)
+        {
+            var channel = _channels[channelIndex];
+            channel.DevicePendingFrames = batch.DevicePendingFrames;
+            channel.KnownDeviceDrops += batch.KnownDeviceDrops;
+            channel.KnownDeviceOverflows += batch.KnownDeviceOverflows;
+            channel.TotalReceivedFrames += batch.Frames.Count;
+            channel.LastReceiveTime = arrivalTime.LocalTimestamp;
+            channel.AddRateSample(arrivalTime.MonotonicTicks, batch.Frames.Count);
+
+            if (batch.ReportedErrorFrames > 0)
+            {
+                AddDiagnosticLocked(new CanSessionDiagnostic(
+                    CanSessionDiagnosticCode.DeviceErrorFrameReported,
+                    $"The adapter reported {batch.ReportedErrorFrames} CAN error frame(s) on channel {channelIndex}.",
+                    arrivalTime.LocalTimestamp));
+            }
+
+            if (batch.KnownDeviceDrops > 0)
+            {
+                LatchIncompleteLocked(new CanSessionDiagnostic(
+                    CanSessionDiagnosticCode.DeviceDropsReported,
+                    "The adapter reported dropped frames.",
+                    arrivalTime.LocalTimestamp));
+            }
+
+            if (batch.KnownDeviceOverflows > 0)
+            {
+                LatchIncompleteLocked(new CanSessionDiagnostic(
+                    CanSessionDiagnosticCode.DriverOverflowReported,
+                    "The adapter reported a device or driver buffer overflow.",
+                    arrivalTime.LocalTimestamp));
+            }
+            // A received-frame watermark must not become visible before its ingress
+            // event. Deadline barriers may run as soon as these counters are observed.
+            _channels[channelIndex].IngressQueueDepth++;
+        }
+
+        return new ReceiveIngressEvent(batch);
+    }
+
+    private async ValueTask AcceptBufferedReceiveBatchAfterDisconnectAsync(CanReceiveBatch batch)
+    {
+        var ingress = PrepareReceiveBatch(batch.ChannelIndex, batch);
+        if (ingress is null)
+            return;
+
+        try
+        {
+            await _ingress.Writer.WriteAsync(ingress, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            RejectPreparedReceiveBatch(
+                batch,
+                CanSessionDiagnosticCode.BufferedFramesDiscardedAfterDisconnect,
+                $"{batch.Frames.Count} adapter-buffered frame(s) could not be delivered after " +
+                $"the device disconnected: {exception.Message}",
+                countAsApplicationOverflow: false);
+        }
+    }
+
+    private void RejectPreparedReceiveBatch(
+        CanReceiveBatch batch,
+        CanSessionDiagnosticCode code,
+        string message,
+        bool countAsApplicationOverflow)
+    {
+        lock (_stateGate)
+        {
+            var channel = _channels[batch.ChannelIndex];
+            if (channel.IngressQueueDepth > 0)
+                channel.IngressQueueDepth--;
+            if (countAsApplicationOverflow)
+                channel.ApplicationQueueOverflows += batch.Frames.Count;
+            LatchIncompleteLocked(new CanSessionDiagnostic(
+                code,
+                message,
+                batch.ArrivalTime?.LocalTimestamp ?? CaptureAndObserveHostTime().LocalTimestamp));
         }
     }
 
@@ -917,6 +973,10 @@ public sealed class OnlineCanSession : IAsyncDisposable
                             batch.AdapterBatchSequence,
                             index,
                             batch.Frames[index].DeviceTimestampRaw);
+                        if (onlineFrame is null)
+                        {
+                            continue;
+                        }
                         lock (_stateGate)
                         {
                             _channels[batch.ChannelIndex]
@@ -929,14 +989,18 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
                     break;
                 case TransmitIngressEvent transmit:
-                    _frames.Publish(CreateOnlineFrame(
+                    var transmitted = CreateOnlineFrame(
                         transmit.Request.Frame,
                         transmit.Request.ChannelIndex,
                         CanFrameDirection.Transmit,
                         transmit.ConfirmationTime,
                         adapterBatchSequence: 0,
                         batchIndex: 0,
-                        transmit.DeviceTimestampRaw));
+                        transmit.DeviceTimestampRaw);
+                    if (transmitted is not null)
+                    {
+                        _frames.Publish(transmitted);
+                    }
                     lock (_stateGate)
                     {
                         _channels[transmit.Request.ChannelIndex].TotalTransmittedFrames++;
@@ -963,7 +1027,7 @@ public sealed class OnlineCanSession : IAsyncDisposable
         await ingressEvent.Completion.Task.ConfigureAwait(false);
     }
 
-    private OnlineCanFrame CreateOnlineFrame(
+    private OnlineCanFrame? CreateOnlineFrame(
         CanDeviceFrame deviceFrame,
         int channelIndex,
         CanFrameDirection direction,
@@ -988,6 +1052,10 @@ public sealed class OnlineCanSession : IAsyncDisposable
                     _integrity = CanSessionIntegrity.TimeContinuityLost;
                 }
             }
+        }
+        if (timestamp.DiscardFrame)
+        {
+            return null;
         }
 
         var coreFrame = deviceFrame.ToCoreFrame(
@@ -1047,7 +1115,8 @@ public sealed class OnlineCanSession : IAsyncDisposable
 
     private async ValueTask<CanOperationResult> StopChannelCoreAsync(
         int channelIndex,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool closingSession = false)
     {
         Task? receiveTask;
         CancellationTokenSource? receiveCancellation;
@@ -1081,8 +1150,51 @@ public sealed class OnlineCanSession : IAsyncDisposable
         CanOperationResult result;
         try
         {
-            result = await _connection.StopChannelAsync(channelIndex, cancellationToken)
-                .ConfigureAwait(false);
+            if (_connection is IBufferedCanDeviceConnection bufferedConnection)
+            {
+                var drainedFrameCount = 0;
+                await _bufferDrainGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (Volatile.Read(ref _faultedFrameCompletionStarted) == 0)
+                    {
+                        while (true)
+                        {
+                            var bufferedBatch = await bufferedConnection
+                                .DrainBufferedReceiveAsync(channelIndex, cancellationToken)
+                                .ConfigureAwait(false);
+                            AcceptReceiveBatch(channelIndex, bufferedBatch);
+                            drainedFrameCount += bufferedBatch.Frames.Count;
+                            if (bufferedBatch.Frames.Count == 0)
+                                break;
+                        }
+
+                        if (drainedFrameCount > 0)
+                            await FlushIngressAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    _bufferDrainGate.Release();
+                }
+            }
+
+            if (Volatile.Read(ref _faultedFrameCompletionStarted) != 0)
+            {
+                await _faultedFrameCompletion.Task.ConfigureAwait(false);
+                if (closingSession)
+                    result = CanOperationResult.Success();
+                else
+                {
+                    lock (_stateGate)
+                        result = CurrentStateFailureLocked();
+                }
+            }
+            else
+            {
+                result = await _connection.StopChannelAsync(channelIndex, cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -1194,17 +1306,17 @@ public sealed class OnlineCanSession : IAsyncDisposable
             }
         }
 
+        if (cancelReceivers)
+        {
+            _receiveLifetimeCancellation.Cancel();
+            CompleteFrameStreamAfterDeviceDisconnect(error);
+        }
+
         if (cancelReceivers || faultedChannel is not null)
         {
             Faulted?.Invoke(
                 this,
                 new OnlineCanSessionFaultedEventArgs(faultedChannel, error));
-        }
-
-        if (cancelReceivers)
-        {
-            _receiveLifetimeCancellation.Cancel();
-            CompleteFrameStreamAfterDeviceDisconnect(error);
         }
     }
 
@@ -1216,18 +1328,21 @@ public sealed class OnlineCanSession : IAsyncDisposable
             try
             {
                 Task[] receivers;
+                int[] startedChannels;
                 lock (_stateGate)
                 {
-                    receivers = _channels.Values
-                        .Select(channel => channel.ReceiveTask)
-                        .Where(task => task is not null)
-                        .Cast<Task>()
+                    var started = _channels.Values
+                        .Where(channel => channel.ReceiveTask is not null)
                         .ToArray();
+                    receivers = started.Select(channel => channel.ReceiveTask!).ToArray();
+                    startedChannels = started.Select(channel => channel.ChannelIndex).ToArray();
                 }
 
                 await Task.WhenAll(receivers).ConfigureAwait(false);
+                await DrainBufferedFramesAfterDisconnectAsync(startedChannels).ConfigureAwait(false);
                 _ingress.Writer.TryComplete();
                 await _dispatcherTask.ConfigureAwait(false);
+                _streamsStopped = true;
                 _frames.Complete(new CanDeviceOperationException(error));
             }
             catch (Exception exception)
@@ -1235,7 +1350,53 @@ public sealed class OnlineCanSession : IAsyncDisposable
                 _ingress.Writer.TryComplete(exception);
                 _frames.Complete(exception);
             }
+            finally
+            {
+                _faultedFrameCompletion.TrySetResult();
+            }
         });
+    }
+
+    private async Task DrainBufferedFramesAfterDisconnectAsync(IEnumerable<int> channelIndices)
+    {
+        if (_connection is not IBufferedCanDeviceConnection bufferedConnection)
+            return;
+
+        await _bufferDrainGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            foreach (var channelIndex in channelIndices)
+            {
+                try
+                {
+                    while (true)
+                    {
+                        var batch = await bufferedConnection
+                            .DrainBufferedReceiveAsync(channelIndex, CancellationToken.None)
+                            .ConfigureAwait(false);
+                        await AcceptBufferedReceiveBatchAfterDisconnectAsync(batch)
+                            .ConfigureAwait(false);
+                        if (batch.Frames.Count == 0)
+                            break;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    lock (_stateGate)
+                    {
+                        LatchIncompleteLocked(new CanSessionDiagnostic(
+                            CanSessionDiagnosticCode.BufferedFramesDiscardedAfterDisconnect,
+                            $"Adapter-buffered frames on channel {channelIndex} could not be read after " +
+                            $"the device disconnected: {exception.Message}",
+                            CaptureAndObserveHostTime().LocalTimestamp));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _bufferDrainGate.Release();
+        }
     }
 
     private void OnCompleteSubscriptionOverflow(long count)

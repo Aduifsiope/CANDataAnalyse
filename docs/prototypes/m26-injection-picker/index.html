@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>注入参数选择 · 交互原型</title>
+  <link rel="icon" href="../m26-online-testing/assets/can-analyzer.ico">
+  <link rel="stylesheet" href="../m26-signal-picker/prototype.css">
+  <link rel="stylesheet" href="prototype.css">
+</head>
+<body>
+  <header class="app-title"><img src="../m26-online-testing/assets/can-analyzer.ico" alt="">CAN 数据分析 <span>交互原型 · 不连接设备</span></header>
+  <nav class="app-nav"><span data-icon="ChartNoAxesCombined"></span>曲线分析 <span data-icon="Plug"></span>在线设备 <strong><span data-icon="ClipboardCheck"></span>注入测试</strong></nav>
+  <div class="toolbar"><span data-icon="FilePlus2"></span><span data-icon="FileInput"></span><span data-icon="Save"></span><span data-icon="Settings2"></span><i></i><button disabled><span data-icon="Play"></span>运行用例集</button><button disabled><span data-icon="Square"></span>停止</button><button disabled><span data-icon="Unplug"></span>取消参数注入</button></div>
+  <main class="host">
+    <div class="suite"><label>用例集名称<input value="电池保护功能测试" readonly></label><label>用户版本<input value="1.0" readonly></label><span data-icon="FileCode2"></span><span>Greenway_Matrix_Protocol.dbc</span></div>
+    <div class="host-tabs">执行 <strong>用例设计</strong> 历史</div>
+    <section class="host-editor">
+      <aside class="host-cases"><h3>参数注入</h3><div class="active">1. 单节欠压测试<small>准备 1 项 / 正式注入 1 项</small></div><div>2. 低温保护测试<small>准备 1 项 / 正式注入 1 项</small></div></aside>
+      <div class="host-form"><h2>正式测试注入</h2><div class="host-step"><span>注入参数</span><span>设置值</span><strong id="step-parameter"></strong><strong id="step-value">2000 mV</strong></div>
+        <div class="form-row"><span>注入参数</span><button id="open-picker" class="signal-field"><span id="applied-parameter"></span><span data-icon="FolderSearch"></span></button></div>
+        <div class="form-row"><span>操作</span><select id="host-operation" aria-label="注入操作"><option value="set">设置注入</option><option value="cancel">取消该参数注入</option></select></div>
+        <div class="form-row" id="host-value-row"><span>设置值</span><div class="host-value"><input id="host-value" type="text" value="2000" aria-label="设置值"><select id="host-external" aria-label="外部原始信号值" hidden><option value="0">0</option><option value="1">1</option></select><span id="host-unit">mV</span></div></div>
+        <div class="form-row"><span>前项确认后间隔</span><input value="200 ms" readonly></div><p id="applied-note" role="status"></p><h2 class="host-check-title">并行响应检查</h2><p>BMS_ErrorCode 大于 0 · 响应期限 5000 ms</p>
+      </div>
+    </section>
+  </main>
+  <div id="overlay" class="overlay"></div>
+  <aside class="prototype-switcher" aria-label="原型方案切换"><button id="previous" title="上一个方案" aria-label="上一个方案"></button><div><span>弹窗方案 <b id="variant-label"></b></span><small id="variant-description"></small></div><div class="variant-tabs"><button data-variant="A">A</button><button data-variant="B">B</button><button data-variant="C">C</button></div><button id="next" title="下一个方案" aria-label="下一个方案"></button></aside>
+  <script src="../m26-online-testing/assets/lucide-icons.js"></script>
+  <script src="prototype.js"></script>
+</body>
+</html>

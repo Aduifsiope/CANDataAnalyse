@@ -63,6 +63,8 @@ public sealed class MainWorkspaceController
 
     public bool ShowOnlySelectedSignals { get; private set; }
 
+    public bool HideMissingMessages { get; private set; }
+
     public SignalTreeSortMode SignalSortMode { get; private set; } =
         SignalTreeSortMode.Id;
 
@@ -114,6 +116,7 @@ public sealed class MainWorkspaceController
         Database = parseResult.Database;
         AdvanceWorkspaceRevision();
         ClearCoverageState();
+        RefreshVisibleMessages();
         ClearGeneratedResult();
 
         return WorkspaceOperationResult.Success(
@@ -130,6 +133,12 @@ public sealed class MainWorkspaceController
     public void SetShowOnlySelectedSignals(bool showOnlySelectedSignals)
     {
         ShowOnlySelectedSignals = showOnlySelectedSignals;
+        RefreshVisibleMessages();
+    }
+
+    public void SetHideMissingMessages(bool hideMissing)
+    {
+        HideMissingMessages = hideMissing;
         RefreshVisibleMessages();
     }
 
@@ -169,7 +178,8 @@ public sealed class MainWorkspaceController
             foreach (var message in _messages)
             {
                 var hasSelectedSignal = message.Signals.Any(signal => signal.IsSelected);
-                message.IsVisible = !ShowOnlySelectedSignals || hasSelectedSignal;
+                var hiddenByMissing = HideMissingMessages && message.IsMissingInLatestLog;
+                message.IsVisible = (!ShowOnlySelectedSignals || hasSelectedSignal) && !hiddenByMissing;
                 message.IsSearchMatch = false;
                 if (hasSelectedSignal || ShowOnlySelectedSignals)
                 {
@@ -208,7 +218,8 @@ public sealed class MainWorkspaceController
             }
 
             var hasCandidateSignal = message.Signals.Any(signal => signal.IsVisible);
-            message.IsVisible = hasCandidateSignal && (messageMatches || hasSignalMatch);
+            var hiddenByMissing = HideMissingMessages && message.IsMissingInLatestLog;
+            message.IsVisible = hasCandidateSignal && (messageMatches || hasSignalMatch) && !hiddenByMissing;
             message.IsSearchMatch = messageMatches;
             message.IsExpanded = message.IsVisible;
         }
@@ -258,6 +269,7 @@ public sealed class MainWorkspaceController
         ResetCsvTemplateMatch();
         CsvTemplateDiscovery = CsvTemplateDiscoveryResult.Idle;
         ClearCoverageState();
+        RefreshVisibleMessages();
         ClearGeneratedResult();
     }
 
@@ -272,6 +284,7 @@ public sealed class MainWorkspaceController
             Array.Empty<CsvTemplateCandidateResult>(),
             Array.Empty<CsvTemplateCandidateResult>());
         ClearCoverageState();
+        RefreshVisibleMessages();
         ClearGeneratedResult();
     }
 
@@ -321,6 +334,7 @@ public sealed class MainWorkspaceController
         ResetCsvTemplateMatch();
         AdvanceWorkspaceRevision();
         ClearCoverageState();
+        RefreshVisibleMessages();
         ClearGeneratedResult();
     }
 
@@ -396,6 +410,7 @@ public sealed class MainWorkspaceController
         }
 
         ApplyLatestCoverage(workspaceResult);
+        RefreshVisibleMessages();
 
         return workspaceResult;
     }
@@ -430,6 +445,8 @@ public sealed class MainWorkspaceController
                     messageMissing || missingSignals.Contains(signal.Key));
             }
         }
+
+        RefreshVisibleMessages();
     }
 
     public void ClearCoverageState()

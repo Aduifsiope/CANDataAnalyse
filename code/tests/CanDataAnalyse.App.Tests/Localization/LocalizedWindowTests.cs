@@ -236,11 +236,11 @@ public sealed class LocalizedWindowTests
                 [candidate]),
             revision);
 
-        typeof(MainWindow)
+        typeof(AnalysisWorkspaceControl)
             .GetMethod(
                 "RefreshCsvMatchStatus",
                 BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, [controller.CsvTemplateMatch]);
+            .Invoke(window.AnalysisWorkspace, [controller.CsvTemplateMatch]);
 
         var status = GetNamedField<TextBlock>(
             window,
@@ -295,14 +295,14 @@ public sealed class LocalizedWindowTests
         window.Close();
     }
 
-    private static T GetPrivateField<T>(object owner, string name) =>
-        (T)owner.GetType()
-            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(owner)!;
+    private static T GetPrivateField<T>(object owner, string name)
+    {
+        if (owner is MainWindow main) owner = main.AnalysisWorkspace;
+        return (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
+    }
 
     private static T GetNamedField<T>(object owner, string name)
         where T : class =>
-        (T)owner.GetType()
-            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(owner)!;
+        owner is MainWindow main ? (T)main.FindName(name) :
+        (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
 }

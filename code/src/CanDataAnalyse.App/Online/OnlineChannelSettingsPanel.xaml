@@ -9,18 +9,27 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBlock VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Column.Bitrate}"/>
-        <ComboBox x:Name="BitrateBox" Grid.Column="1" MinHeight="34"/>
-        <TextBlock Grid.Row="1" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Column.Mode}"/>
-        <ComboBox x:Name="ModeBox" Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" MinHeight="34"/>
-        <TextBlock Grid.Row="2" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Field.AcceptanceCode}"/>
-        <TextBox x:Name="AcceptanceCodeBox" Grid.Row="2" Grid.Column="1" Margin="0,10,0,0" MinHeight="34" VerticalContentAlignment="Center"/>
-        <TextBlock Grid.Row="3" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Field.AcceptanceMask}"/>
-        <TextBox x:Name="AcceptanceMaskBox" Grid.Row="3" Grid.Column="1" Margin="0,10,0,0" MinHeight="34" VerticalContentAlignment="Center"/>
-        <TextBlock Grid.Row="4" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Field.FilterMode}"/>
-        <ComboBox x:Name="AcceptanceModeBox" Grid.Row="4" Grid.Column="1" Margin="0,10,0,0" MinHeight="34"/>
-        <Button Grid.Row="5" Grid.Column="1" Margin="0,12,0,0" HorizontalAlignment="Right" MinHeight="32"
+        <TextBlock x:Name="ProtocolLabel" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Column.Protocol}"/>
+        <ComboBox x:Name="ProtocolBox" Grid.Column="1" MinHeight="34" SelectionChanged="Protocol_Changed"/>
+        <TextBlock Grid.Row="1" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Column.Bitrate}"/>
+        <ComboBox x:Name="BitrateBox" Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" MinHeight="34"/>
+        <TextBlock x:Name="DataBitrateLabel" Grid.Row="2" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Column.DataBitrate}"/>
+        <ComboBox x:Name="DataBitrateBox" Grid.Row="2" Grid.Column="1" Margin="0,10,0,0" MinHeight="34"/>
+        <TextBlock Grid.Row="3" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Column.Mode}"/>
+        <ComboBox x:Name="ModeBox" Grid.Row="3" Grid.Column="1" Margin="0,10,0,0" MinHeight="34"/>
+        <TextBlock x:Name="TerminationLabel" Grid.Row="4" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Field.Termination}"/>
+        <CheckBox x:Name="TerminationCheckBox" Grid.Row="4" Grid.Column="1" Margin="0,10,0,0"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" Style="{DynamicResource ToggleSwitchCheckBoxStyle}"
+                  Content="{DynamicResource OnlineConsole.Field.Termination120}"/>
+        <TextBlock Grid.Row="5" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Field.AcceptanceCode}"/>
+        <TextBox x:Name="AcceptanceCodeBox" Grid.Row="5" Grid.Column="1" Margin="0,10,0,0" MinHeight="34" VerticalContentAlignment="Center"/>
+        <TextBlock Grid.Row="6" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Field.AcceptanceMask}"/>
+        <TextBox x:Name="AcceptanceMaskBox" Grid.Row="6" Grid.Column="1" Margin="0,10,0,0" MinHeight="34" VerticalContentAlignment="Center"/>
+        <TextBlock Grid.Row="7" Margin="0,10,8,0" VerticalAlignment="Center" Text="{DynamicResource OnlineConsole.Field.FilterMode}"/>
+        <ComboBox x:Name="AcceptanceModeBox" Grid.Row="7" Grid.Column="1" Margin="0,10,0,0" MinHeight="34"/>
+        <Button Grid.Row="8" Grid.Column="1" Margin="0,12,0,0" HorizontalAlignment="Right" MinHeight="32"
                 ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Filter}"
                 Content="{DynamicResource OnlineConsole.Action.AcceptAll}" Click="AcceptAll_Click"/>
     </Grid>

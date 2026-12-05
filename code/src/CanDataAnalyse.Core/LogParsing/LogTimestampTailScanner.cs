@@ -75,8 +75,9 @@ internal static class LogTimestampTailScanner
         return parsedAny ? total : null;
     }
 
-    public static double? FindLastAscTimestamp(string filePath, Encoding encoding)
+    public static double? FindLastAscTimestamp(string filePath, Encoding encoding, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var parser = new AscIncrementalLogLineParser(emitFrames: false);
         var normalizer = new AscAbsoluteTimestampNormalizer();
         using var stream = new FileStream(
@@ -97,6 +98,7 @@ internal static class LogTimestampTailScanner
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             parser.ParseLine(line);
             if (parser.LastParsedDataTimestampSeconds is not null)
             {

@@ -36,8 +36,17 @@ public sealed class AscLogFrameParser : ILogFrameParser, ILogEventParser
     {
 
         var encoding = new UTF8Encoding(false, true);
-        var lineParser = new AscIncrementalLogLineParser(
-            captureEvidence ? null : LogTimestampResolver.ForAsc(request.FilePath, encoding), captureEvidence);
+        AscIncrementalLogLineParser lineParser;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lineParser = new AscIncrementalLogLineParser(
+                captureEvidence ? null : LogTimestampResolver.ForAsc(request.FilePath, encoding, cancellationToken), captureEvidence);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new AscIncrementalLogLineParser().BuildSummary(LogParseStatus.Canceled);
+        }
         await using var stream = new FileStream(
             request.FilePath,
             FileMode.Open,

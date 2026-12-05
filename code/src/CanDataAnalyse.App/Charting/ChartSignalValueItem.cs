@@ -60,9 +60,11 @@ public sealed class ChartSignalValueItem : INotifyPropertyChanged
 
     public string StatisticsText
     {
-        get => _statisticsText;
+        get => OnlineStatistics?.Invoke() ?? _statisticsText;
         private set => SetField(ref _statisticsText, value);
     }
+
+    internal Func<string>? OnlineStatistics { get; set; }
 
     public bool IsVisible
     {

@@ -116,6 +116,39 @@ public sealed class CsvPreviewParserTests
     }
 
     [Test]
+    public void ParseFileLetsNonDataRowsAdvanceTheSharedTimeOfDayTimeline()
+    {
+        var path = WriteUtf8Csv(
+            "Time,ID,Kind,DLC,Data" + Environment.NewLine +
+            "01:00:00.000,0x241,data,1,11" + Environment.NewLine +
+            "23:59:59.000,0x241,remote,0," + Environment.NewLine +
+            "00:00:01.000,0x241,data,1,12");
+        var template = CsvTemplate.CreateCurrentSampleTemplate() with
+        {
+            Encoding = CsvFileEncoding.Utf8,
+            Columns = new CsvColumnMappings(
+                Timestamp: 1,
+                CanId: 2,
+                Dlc: 4,
+                Data: 5,
+                FrameKind: 3),
+            TimestampFormat = CsvTimestampFormat.TimeOfDayText,
+            TimestampPattern = @"hh\:mm\:ss\.fff",
+        };
+
+        var preview = new CsvPreviewParser().ParseFile(path, template, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(preview.SuccessCount, Is.EqualTo(3));
+            Assert.That(preview.Rows, Has.Count.EqualTo(2));
+            Assert.That(
+                preview.Rows[1].Frame.TimestampSeconds - preview.Rows[0].Frame.TimestampSeconds,
+                Is.EqualTo(82_801d).Within(0.001));
+        });
+    }
+
+    [Test]
     public void ParseFileReportsDlcDataLengthMismatch()
     {
         var path = WriteUtf8Csv(

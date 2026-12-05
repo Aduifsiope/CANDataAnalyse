@@ -41,8 +41,11 @@ public static class TestCaseIdentity
             Id = Guid.NewGuid(),
             Preparation = Array.AsReadOnly(source.Preparation.Select(s => s with { Id = remap[s.Id] }).ToArray()),
             Steps = Array.AsReadOnly(source.Steps.Select(s => s with { Id = remap[s.Id] }).ToArray()),
-            Response = source.Response is { } response && remap.TryGetValue(response.TriggerStepId, out var id)
-                ? response with { TriggerStepId = id } : source.Response
+            Responses = Array.AsReadOnly(source.Responses.Select(response => response with
+            {
+                Id = Guid.NewGuid(),
+                TriggerStepId = remap.GetValueOrDefault(response.TriggerStepId, Guid.Empty)
+            }).ToArray())
         };
     }
 
@@ -72,7 +75,8 @@ public static class TestCaseSnapshot
                 Tests = Array.AsReadOnly(suite.Tests.Select(item => item with
                 {
                     Preparation = DetachSteps(item.Preparation), Steps = DetachSteps(item.Steps),
-                    PreparationConditions = Array.AsReadOnly(item.PreparationConditions.ToArray())
+                    PreparationConditions = Array.AsReadOnly(item.PreparationConditions.ToArray()),
+                    Responses = Array.AsReadOnly(item.Responses.ToArray())
                 }).ToArray())
             } : null
         };

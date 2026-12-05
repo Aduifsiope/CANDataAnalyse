@@ -11,6 +11,165 @@ public sealed class BmsInjectionSuitePreflightTests
 {
     private const string Hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Version13SupportsClearAllInPreparationAndFormalSteps(bool preparation)
+    {
+        var (definition, database) = Fixture();
+        var item = definition.InjectionSuite!.Tests[0];
+        var clear = new TestInjectionStep { ParameterId = 0xFFFF, Operation = TestInjectionOperation.Cancel };
+        item = preparation ? item with { Preparation = [clear] } : item with { Steps = [.. item.Steps, clear] };
+        var result = BmsInjectionSuitePreflight.Prepare(WithItem(definition, item), database, Hash);
+        Assert.That(result.Issues, Is.Empty);
+        var steps = preparation ? result.Plan!.Tests[0].Preparation : result.Plan!.Tests[0].Steps;
+        Assert.That(steps.Last().RequestTemplate.Frame.Data, Is.EqualTo(new byte[] { 255, 255, 0, 0, 0, 0, 1, 0 }));
+    }
+
+    [TestCase("CAN-INJ-001/V1.2", false)]
+    [TestCase("CAN-INJ-001/V1.3", false)]
+    [TestCase("CAN-INJ-001/V1.2", true)]
+    public void LegacyProtocolRemainsUsableButCannotDeclareClearAll(string protocol, bool clearAll)
+    {
+        var (definition, database) = Fixture();
+        var item = definition.InjectionSuite!.Tests[0];
+        if (clearAll) item = item with { Preparation = [new() { ParameterId = 0xFFFF, Operation = TestInjectionOperation.Cancel }] };
+        definition = WithItem(definition, item);
+        definition = definition with { InjectionSuite = definition.InjectionSuite! with { ProtocolVersion = protocol } };
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Succeeded, Is.EqualTo(!clearAll));
+        Assert.That(definition.InjectionSuite.ProtocolVersion, Is.EqualTo(protocol));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ClearAllRejectsSetAndAnySuppliedValue(bool hasValue)
+    {
+        var (definition, database) = Fixture();
+        var item = definition.InjectionSuite!.Tests[0];
+        var clear = new TestInjectionStep { ParameterId = 0xFFFF,
+            Operation = hasValue ? TestInjectionOperation.Cancel : TestInjectionOperation.Set,
+            Value = hasValue ? new() { PhysicalValue = 0m } : null };
+        Assert.That(BmsInjectionSuitePreflight.Prepare(WithItem(definition, item with { Preparation = [clear] }), database, Hash).Succeeded, Is.False);
+    }
+
+    [TestCase(0)]
+    [TestCase(3000)]
+    [TestCase(5000)]
+    public void PreparationWaitIsFrozenAndRoundTrips(double milliseconds)
+    {
+        var (definition, database) = Fixture();
+        definition = WithItem(definition, definition.InjectionSuite!.Tests[0] with
+            { PreparationTimeoutMilliseconds = TestOperand.Numeric(milliseconds) });
+        var reopened = TestCaseSerializer.Deserialize(TestCaseSerializer.Serialize(definition));
+        var result = BmsInjectionSuitePreflight.Prepare(reopened, database, Hash);
+        Assert.That(result.Issues, Is.Empty);
+        Assert.That(result.Plan!.Tests[0].PreparationLimit, Is.EqualTo(TimeSpan.FromMilliseconds(milliseconds)));
+    }
+
+    [Test]
+    public void OldCasesDefaultToThreeSecondsAndInvalidWaitsAreRejected()
+    {
+        var (definition, database) = Fixture();
+        var json = JsonNode.Parse(TestCaseSerializer.Serialize(definition))!;
+        json["InjectionSuite"]!["Tests"]![0]!.AsObject().Remove("PreparationTimeoutMilliseconds");
+        var reopened = TestCaseSerializer.Deserialize(Encoding.UTF8.GetBytes(json.ToJsonString()));
+        Assert.That(reopened.InjectionSuite!.Tests[0].PreparationTimeoutMilliseconds.Number, Is.EqualTo(3000));
+        var invalid = WithItem(definition, definition.InjectionSuite!.Tests[0] with { PreparationTimeoutMilliseconds = TestOperand.Numeric(-1) });
+        Assert.That(BmsInjectionSuitePreflight.Prepare(invalid, database, Hash).Issues.Select(i => i.Code), Does.Contain("INJECTION_DURATION_INVALID"));
+    }
+
+    [Test]
+    public void ImportedNonBinaryExternalValueIsRejectedDuringPurePreflight()
+    {
+        var (definition, database) = Fixture();
+        var item = definition.InjectionSuite!.Tests[0];
+        definition = WithItem(definition, item with { Steps = [item.Steps[0] with
+            { ParameterId = 0x0301, Value = new() { RawBytes = new byte[] { 2, 0, 0, 0 } } }] });
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Plan, Is.Null);
+        Assert.That(result.Issues.Select(issue => issue.Code), Does.Contain("INJECTION_VALUE_OUT_OF_RANGE"));
+    }
+
+    [TestCase(0x0204, "degC", null)]
+    [TestCase(0x0101, "mV", "V")]
+    [TestCase(0xFFFE, "mV", "V")]
+    public void InjectionUnitErrorReportsActualAndAcceptedUnits(int parameterId, string expected, string? alternative)
+    {
+        var (definition, database) = Fixture();
+        var item = definition.InjectionSuite!.Tests[0];
+        definition = WithItem(definition, item with
+        {
+            Steps = [item.Steps[0] with { ParameterId = (ushort)parameterId, Value = new() { Parameter = "Threshold" } }]
+        });
+        definition = definition with { InjectionSuite = definition.InjectionSuite! with
+            { Parameters = [new() { Name = "Threshold", Unit = "A", DefaultValue = 65 }] } };
+
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Plan, Is.Null);
+        var issue = result.Issues.Single(issue => issue.Code == "PARAMETER_UNIT_MISMATCH");
+        Assert.That(issue.FieldPath, Is.EqualTo("InjectionSuite.Tests[0].Steps[0].Value.Parameter"));
+        Assert.That(issue.RuleId, Is.EqualTo(item.Id));
+        Assert.That(issue.UnitMismatch, Is.EqualTo(new TestParameterUnitMismatch("Threshold", "A", expected, alternative)));
+    }
+
+    [TestCase("mV", 4350, 4350u)]
+    [TestCase("V", 4.35, 4350u)]
+    public void NamedVoltageUsesExplicitUnitWithoutChangingLegacyValues(string unit, double value, uint expected)
+    {
+        var (definition, database) = Fixture();
+        var item = definition.InjectionSuite!.Tests[0];
+        definition = WithItem(definition, item with { Steps = [item.Steps[0] with { Value = new() { Parameter = "voltage" } }] });
+        definition = definition with { InjectionSuite = definition.InjectionSuite! with
+            { Parameters = [new() { Name = "voltage", Unit = unit, DefaultValue = (decimal)value }] } };
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Issues, Is.Empty);
+        Assert.That(result.Plan!.Tests[0].Steps[0].RequestTemplate.RawValue, Is.EqualTo(expected));
+        var overridden = BmsInjectionSuitePreflight.Prepare(definition, database, Hash,
+            new Dictionary<string, decimal> { ["voltage"] = unit == "mV" ? 3700m : 3.7m });
+        Assert.That(overridden.Issues, Is.Empty);
+        Assert.That(overridden.Plan!.Tests[0].Steps[0].RequestTemplate.RawValue, Is.EqualTo(3700u));
+    }
+
+    [Test]
+    public void NamedCurrentUsesProtocolMilliampsWithoutAUnitMismatch()
+    {
+        var (definition, database) = Fixture();
+        var item = definition.InjectionSuite!.Tests[0];
+        definition = WithItem(definition, item with
+        {
+            Preparation = [],
+            Steps = [item.Steps[0] with { ParameterId = 0x0501, Value = new() { Parameter = "current" } }]
+        });
+        definition = definition with
+        {
+            InjectionSuite = definition.InjectionSuite! with
+            {
+                Parameters = [new() { Name = "current", Unit = "mA", DefaultValue = 2000m }]
+            }
+        };
+
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+
+        Assert.That(result.Issues, Is.Empty);
+        Assert.That(result.Plan!.Tests[0].Steps[0].RequestTemplate.RawValue, Is.EqualTo(2000u));
+    }
+
+    [TestCase("0.1", "INJECTION_VALUE_NOT_REPRESENTABLE")]
+    [TestCase("0.0000000000000000000000000001", "INJECTION_VALUE_NOT_REPRESENTABLE")]
+    [TestCase("-1", "INJECTION_VALUE_OUT_OF_RANGE")]
+    [TestCase("4294967296", "INJECTION_VALUE_OUT_OF_RANGE")]
+    public void MillivoltParametersRejectFractionalCountsAndOverflow(string text, string code)
+    {
+        var (definition, database) = Fixture();
+        var item = definition.InjectionSuite!.Tests[0];
+        definition = WithItem(definition, item with { Steps = [item.Steps[0] with { Value = new() { Parameter = "voltage" } }] });
+        definition = definition with { InjectionSuite = definition.InjectionSuite! with
+        { Parameters = [new() { Name = "voltage", Unit = "mV", DefaultValue = decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture) }] } };
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Plan, Is.Null);
+        Assert.That(result.Issues.Select(i => i.Code), Does.Contain(code));
+    }
+
     [Test]
     public void FreezesAllPreparationAndFormalStepsBeforeAnyExecution()
     {
@@ -190,14 +349,14 @@ public sealed class BmsInjectionSuitePreflightTests
         var item = definition.InjectionSuite!.Tests.Single();
         definition = WithItem(definition, item with { Steps = [item.Steps[0],
             new() { ParameterId = 0x0201, Value = new() { PhysicalValue = -40.1m } },
-            new() { ParameterId = 0x0301, Value = new() { RawBytes = new byte[] { 0xff, 0, 0x12, 0x80 } } },
+            new() { ParameterId = 0x0301, Value = new() { RawBytes = new byte[] { 1, 0, 0, 0 } } },
             new() { ParameterId = 0x0101, Operation = TestInjectionOperation.Cancel }] });
         var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
         Assert.That(result.Issues, Is.Empty);
         Assert.That(result.Plan!.Tests[0].Steps[1].RequestTemplate.Frame.Data,
             Is.EqualTo(new byte[] { 1, 2, 0x6f, 0xfe, 0xff, 0xff, 0, 0 }));
         Assert.That(result.Plan.Tests[0].Steps[2].RequestTemplate.Frame.Data,
-            Is.EqualTo(new byte[] { 1, 3, 0xff, 0, 0x12, 0x80, 0, 0 }));
+            Is.EqualTo(new byte[] { 1, 3, 1, 0, 0, 0, 0, 0 }));
         Assert.That(result.Plan.Tests[0].Steps[3].RequestTemplate.Frame.Data,
             Is.EqualTo(new byte[] { 1, 1, 0, 0, 0, 0, 1, 0 }));
     }
@@ -258,7 +417,7 @@ public sealed class BmsInjectionSuitePreflightTests
     {
         var (definition, _) = Fixture();
         var json = JsonNode.Parse(TestCaseSerializer.Serialize(definition))!;
-        json["InjectionSuite"]!["Tests"]![0]!["Response"]!["ResponseMilliseconds"]!["Number"] = JsonNode.Parse(literal);
+        json["InjectionSuite"]!["Tests"]![0]!["Responses"]![0]!["ResponseMilliseconds"]!["Number"] = JsonNode.Parse(literal);
         Assert.Throws<InvalidDataException>(() => TestCaseSerializer.Deserialize(Encoding.UTF8.GetBytes(json.ToJsonString())));
     }
 
@@ -284,7 +443,7 @@ public sealed class BmsInjectionSuitePreflightTests
             case "range-override": injection = new() { ["Voltage"] = 5m }; break;
             case "precision-override": injection = new() { ["Voltage"] = 2.0000000000000000000000000001m }; break;
             case "default-hidden-by-override": parameter = parameter with { DefaultValue = 3.6001m }; injection = new() { ["Voltage"] = 2m }; break;
-            case "unit-mismatch": parameter = parameter with { Unit = "mV" }; break;
+            case "unit-mismatch": parameter = parameter with { Unit = "mA" }; break;
             case "cross-namespace-duplicate": definition = definition with { Parameters = [definition.Parameters[0] with { Name = "Voltage" }] }; break;
             case "duration-wrong-type": definition = definition with { Parameters = [definition.Parameters[0] with { Type = TestParameterType.Number }] }; break;
             case "duration-wrong-unit": definition = definition with { Parameters = [definition.Parameters[0] with { Unit = "s" }] }; break;
@@ -378,6 +537,125 @@ public sealed class BmsInjectionSuitePreflightTests
         Assert.That(plan.CreateDatabaseSnapshot().Messages[0].Name, Is.EqualTo("Faults"));
     }
 
+    [TestCase(-1d)]
+    [TestCase(0.00001d)]
+    [TestCase(double.MaxValue)]
+    public void InvalidOrUnrepresentableTimingToleranceCannotStart(double value)
+    {
+        var (definition, database) = Fixture(); var item = definition.InjectionSuite!.Tests[0];
+        definition = WithItem(definition, item with { Response = item.Response! with
+            { UseTimingTolerance = true, TimingToleranceMilliseconds = value } });
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Issues.Any(issue => issue.FieldPath.EndsWith("TimingToleranceMilliseconds")), Is.True);
+    }
+
+    [Test]
+    public void TimingWindowUpperBoundaryMustBeRepresentableEvenWhenEachDurationFits()
+    {
+        var (definition, database) = Fixture(); var item = definition.InjectionSuite!.Tests[0];
+        definition = WithItem(definition, item with { Response = item.Response! with
+            { UseTimingTolerance = true, TimingToleranceMilliseconds = 500000000000000d,
+                ResponseMilliseconds = TestOperand.Numeric(500000000000000d) } });
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Issues.Any(issue => issue.Code == "INJECTION_DURATION_NOT_REPRESENTABLE" && issue.FieldPath.EndsWith("TimingToleranceMilliseconds")), Is.True);
+    }
+
+    [TestCase("CAN-INJ-001/V1.2", false)]
+    [TestCase("CAN-INJ-001/V1.3", false)]
+    [TestCase("CAN-INJ-001/V1.4", true)]
+    [TestCase("CAN-INJ-001/V1.5", true)]
+    public void AllCellVoltagesRequiresVersion14OrLater(string version, bool succeeds)
+    {
+        var (definition, database) = Fixture(); var item = definition.InjectionSuite!.Tests[0];
+        item = item with { Preparation = [new() { ParameterId = 0xFFFE, Value = new() { PhysicalValue = 3.7m } }] };
+        definition = WithItem(definition, item) with { InjectionSuite = definition.InjectionSuite with { Tests = [item], ProtocolVersion = version } };
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Succeeded, Is.EqualTo(succeeds));
+        if (succeeds) Assert.That(result.Plan!.Tests[0].Preparation.Single().RequestTemplate.RawValue, Is.EqualTo(3700));
+        else Assert.That(result.Issues.Any(issue => issue.Code == "INJECTION_PROTOCOL_UNSUPPORTED"), Is.True);
+    }
+
+    [TestCase("CAN-INJ-001/V1.3")]
+    [TestCase("CAN-INJ-001/V1.4")]
+    [TestCase("CAN-INJ-001/V1.5")]
+    public void SupportedVersionsFrom13ContinueToAcceptClearAll(string version)
+    {
+        var (definition, database) = Fixture(); var item = definition.InjectionSuite!.Tests[0] with
+            { Preparation = [new() { ParameterId = 0xFFFF, Operation = TestInjectionOperation.Cancel }] };
+        definition = definition with { InjectionSuite = definition.InjectionSuite with { Tests = [item], ProtocolVersion = version } };
+        Assert.That(BmsInjectionSuitePreflight.Prepare(definition, database, Hash).Succeeded, Is.True);
+    }
+
+    [TestCase("CAN-INJ-001/V1.2", false)]
+    [TestCase("CAN-INJ-001/V1.3", false)]
+    [TestCase("CAN-INJ-001/V1.4", false)]
+    [TestCase("CAN-INJ-001/V1.5", true)]
+    public void MosTemperatureRequiresVersion15InBothPhases(string version, bool succeeds)
+    {
+        var (definition, database) = Fixture(); var item = definition.InjectionSuite!.Tests[0];
+        var preparation = item.Preparation[0] with { ParameterId = 0x020B, Value = new() { Parameter = "Temperature" } };
+        var formal = item.Steps[0] with { ParameterId = 0x0223, Value = new() { PhysicalValue = 25.6m } };
+        var cancel = item.Steps[1] with { ParameterId = 0x0223, Operation = TestInjectionOperation.Cancel, Value = null };
+        definition = definition with { InjectionSuite = definition.InjectionSuite with
+        {
+            ProtocolVersion = version, Tests = [item with { Preparation = [preparation], Steps = [formal, cancel] }],
+            Parameters = [new() { Name = "Temperature", Unit = "degC", DefaultValue = -12.3m }]
+        } };
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Succeeded, Is.EqualTo(succeeds));
+        if (succeeds)
+        {
+            var test = result.Plan!.Tests[0];
+            Assert.That(Convert.ToHexString(test.Preparation[0].RequestTemplate.Frame.Data.ToArray()), Is.EqualTo("0B0285FFFFFF0000"));
+            Assert.That(Convert.ToHexString(test.Steps[0].RequestTemplate.Frame.Data.ToArray()), Is.EqualTo("2302000100000000"));
+            Assert.That(Convert.ToHexString(test.Steps[1].RequestTemplate.Frame.Data.ToArray()), Is.EqualTo("2302000000000100"));
+        }
+        else Assert.That(result.Issues.Where(issue => issue.Code == "INJECTION_MOS_TEMPERATURE_REQUIRES_V15").Select(issue => issue.FieldPath),
+            Is.EquivalentTo(new[] { "InjectionSuite.Tests[0].Preparation[0].ParameterId",
+                "InjectionSuite.Tests[0].Steps[0].ParameterId", "InjectionSuite.Tests[0].Steps[1].ParameterId" }));
+    }
+
+    [TestCase("mV", 3700d)]
+    [TestCase("V", 3.7d)]
+    public void AllCellVoltagesSupportsNamedValuesInBothPreparationAndFormalSteps(string unit, double value)
+    {
+        var (definition, database) = Fixture(); var item = definition.InjectionSuite!.Tests[0];
+        var step = item.Steps[0] with { ParameterId = 0xFFFE, Value = new() { Parameter = "Voltage" } };
+        item = item with { Preparation = [step with { Id = Guid.NewGuid() }], Steps = [step] };
+        definition = definition with { InjectionSuite = definition.InjectionSuite with
+            { Tests = [item], Parameters = [new() { Name = "Voltage", Unit = unit, DefaultValue = (decimal)value }] } };
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Issues, Is.Empty);
+        foreach (var actual in result.Plan!.Tests[0].Preparation.Concat(result.Plan.Tests[0].Steps))
+            Assert.That(actual.RequestTemplate.Frame.Data.Take(7), Is.EqualTo(new byte[] { 0xFE, 0xFF, 0x74, 0x0E, 0, 0, 0 }));
+    }
+
+    [Test]
+    public void AllCellVoltageCancellationIsRejectedBeforeRequestCreation()
+    {
+        var (definition, database) = Fixture(); var item = definition.InjectionSuite!.Tests[0];
+        definition = WithItem(definition, item with { Preparation = [new() { ParameterId = 0xFFFE, Operation = TestInjectionOperation.Cancel }] });
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Issues.Any(issue => issue.Code == "INJECTION_OPERATION_INVALID"), Is.True);
+    }
+
+    [TestCase(-1d, 3)]
+    [TestCase(10d, 0)]
+    [TestCase(1e300, 3)]
+    [TestCase(1e-100, 3)]
+    public void InvalidSuiteDataAvailabilityIsRejectedBeforeAnyRun(double percent, int count)
+    {
+        var (definition, database) = Fixture();
+        definition = definition with { InjectionSuite = definition.InjectionSuite! with
+            { DataAvailability = new() { AllowedPeriodDeviationPercent = percent, ConsecutiveExceededIntervals = count } } };
+        var result = BmsInjectionSuitePreflight.Prepare(definition, database, Hash);
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Issues.Any(issue => issue.Code == "INJECTION_DATA_AVAILABILITY_INVALID"), Is.True);
+    }
+
     private static (TestCaseDefinition Definition, CanDatabase Database) ParameterFixture()
     {
         var (definition, database) = Fixture();
@@ -407,7 +685,7 @@ public sealed class BmsInjectionSuitePreflightTests
             Response = new() { TriggerStepId = step.Id, ResponseMilliseconds = TestOperand.Numeric(500),
                 Target = new() { Signal = new(0x100, CanFrameFormat.Standard, null, "Faults", "Undervoltage", ""), Value = TestOperand.Numeric(1) } }
         };
-        return (new() { FormatVersion = 2, Name = "Protection suite", Dbc = new("bms.dbc", Hash),
+        return (new() { FormatVersion = TestCaseDefinition.InjectionFormatVersion, Name = "Protection suite", Dbc = new("bms.dbc", Hash),
             InjectionSuite = new() { Tests = [item] } }, database);
     }
 }

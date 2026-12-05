@@ -5,6 +5,67 @@ namespace CanDataAnalyse.Core.Tests.LogParsing;
 
 public sealed class LogTailReaderTests
 {
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public async Task UnicodeLinesSurviveEveryByteBoundary(bool bigEndian, bool utf32)
+    {
+        Encoding encoding = utf32 ? new UTF32Encoding(bigEndian, true, true) : new UnicodeEncoding(bigEndian, true, true);
+        var bytes = Combine(encoding.GetPreamble(), encoding.GetBytes("电压\r\n值\n"));
+        var path = WriteTempBytes([]);
+        try
+        {
+            var reader = new LogTailReader(path, encoding);
+            var lines = new List<string>();
+            foreach (var value in bytes)
+            {
+                await AppendBytesAsync(path, [value]);
+                lines.AddRange((await reader.ReadNewLinesAsync()).Lines);
+            }
+            Assert.That(lines, Is.EqualTo(new[] { "电压", "值" }));
+            Assert.That(reader.PendingBytes, Is.Empty);
+            Assert.That(reader.Position, Is.EqualTo(bytes.Length));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
+    public async Task LargeInputIsReadInBoundedBatchesWithoutLosingLines()
+    {
+        var bytes = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("1234567\n", 50000)));
+        var path = WriteTempBytes(bytes);
+        try
+        {
+            var reader = new LogTailReader(path, new UTF8Encoding(false, true));
+            var lines = new List<string>();
+            while (reader.Position < bytes.Length)
+            {
+                var previous = reader.Position;
+                lines.AddRange((await reader.ReadNewLinesAsync()).Lines);
+                Assert.That(reader.Position - previous, Is.InRange(1, LogTailReader.MaximumBatchBytes));
+            }
+            Assert.That(lines, Has.Count.EqualTo(50000));
+            Assert.That(lines.All(line => line == "1234567"), Is.True);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
+    public async Task DecodeFailureDoesNotAdvancePosition()
+    {
+        var path = WriteTempBytes([0xff, 10]);
+        try
+        {
+            var reader = new LogTailReader(path, new UTF8Encoding(false, true));
+            Assert.ThrowsAsync<DecoderFallbackException>(async () => await reader.ReadNewLinesAsync());
+            Assert.That(reader.Position, Is.Zero);
+            await File.WriteAllBytesAsync(path, [65, 10]);
+            Assert.That((await reader.ReadNewLinesAsync()).Lines, Is.EqualTo(new[] { "A" }));
+        }
+        finally { File.Delete(path); }
+    }
+
     [Test]
     public async Task Reads_only_appended_complete_lines()
     {

@@ -752,6 +752,22 @@
                                                   Grid.Column="1" />
                                     </Grid>
 
+                                    <StackPanel x:Name="SingleDataPrefixPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                                        <CheckBox x:Name="DataPrefixCheckBox" Content="使用固定前缀"
+                                                  Checked="DataPrefix_Changed" Unchecked="DataPrefix_Changed"
+                                                  ToolTip="仅移除 Data 字段开头匹配的固定前缀，区分大小写。未匹配时报告错误，不跳过任意字符。"/>
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="118"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="固定前缀" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="DataPrefixTextBox" TextChanged="DataPrefix_Changed" Grid.Column="1" MaxWidth="240"
+                                                     HorizontalAlignment="Left" MinWidth="120" IsEnabled="False"
+                                                     ToolTip="例如 x|。首尾空白忽略；只移除一次前缀，之后仍校验字节和 DLC。"/>
+                                        </Grid>
+                                    </StackPanel>
+
                                     <UniformGrid x:Name="MultipleDataMappingPanel"
                                                  Columns="4"
                                                  Margin="0,10,0,0"

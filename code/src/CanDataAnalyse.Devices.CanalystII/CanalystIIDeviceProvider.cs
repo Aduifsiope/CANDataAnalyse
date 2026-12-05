@@ -59,6 +59,7 @@ public sealed class CanalystIIDeviceProvider : ICanDeviceProvider, IDisposable
     private readonly Func<ICanalystNativeApi> _nativeFactory;
     private readonly IHostClock _clock;
     private readonly HashSet<int> _openDeviceIndexes = new();
+    private readonly HashSet<int> _rollbackDevices = new();
     private ICanalystNativeApi? _native;
     private bool _disposed;
 
@@ -95,15 +96,25 @@ public sealed class CanalystIIDeviceProvider : ICanDeviceProvider, IDisposable
 
     public CanAdapterDescriptor Adapter { get; } = new(AdapterType, "CANalyst-II");
 
+    public IReadOnlyList<CanSupportedDeviceType> SupportedDeviceTypes { get; } =
+    [
+        new(AdapterType, "CANalyst-II", "CANalyst-II", 2,
+            CanProtocolCapabilities.ClassicCan, false),
+    ];
+
     public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        IReadOnlyList<CanDeviceDescriptor> devices = GetNative().FindDevices()
+        lock (_gate)
+        {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        IReadOnlyList<CanDeviceDescriptor> devices = GetNativeLocked().FindDevices()
             .Select(CreateDescriptor)
             .ToArray();
         return ValueTask.FromResult(devices);
+        }
     }
 
     public ValueTask<ICanDeviceConnection> OpenAsync(
@@ -126,6 +137,7 @@ public sealed class CanalystIIDeviceProvider : ICanDeviceProvider, IDisposable
         ICanalystNativeApi native;
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_openDeviceIndexes.Contains(deviceIndex))
             {
                 return ValueTask.FromException<ICanDeviceConnection>(CreateException(
@@ -145,41 +157,72 @@ public sealed class CanalystIIDeviceProvider : ICanDeviceProvider, IDisposable
                     "CANalyst-II could not be opened."));
             }
 
+            _openDeviceIndexes.Add(deviceIndex);
+            _rollbackDevices.Add(deviceIndex);
+            try
+            {
             var infoResult = native.ReadBoardInfo(deviceIndex, out var boardInfo);
             if (infoResult != 1)
             {
-                _ = native.CloseDevice(deviceIndex);
-                return ValueTask.FromException<ICanDeviceConnection>(CreateNativeException(
+                throw CreateNativeException(
                     infoResult,
                     "READ_BOARD_INFO",
-                    "CANalyst-II board information could not be read."));
+                    "CANalyst-II board information could not be read.");
             }
 
-            _openDeviceIndexes.Add(deviceIndex);
+            var actual = CreateDescriptor(boardInfo);
+            if (!StringComparer.Ordinal.Equals(actual.DeviceInstanceId, device.DeviceInstanceId))
+                throw CreateException(CanDeviceErrorCode.DeviceNotFound, "CANALYST_DEVICE_CHANGED",
+                    "The selected CANalyst-II device changed after enumeration. Refresh the device list.", true);
             ICanDeviceConnection connection = new CanalystIIDeviceConnection(
                 native,
                 deviceIndex,
-                CreateDescriptor(boardInfo),
+                actual,
                 _clock,
                 ReleaseDeviceIndex);
+            _rollbackDevices.Remove(deviceIndex);
             return ValueTask.FromResult(connection);
+            }
+            catch
+            {
+                CloseRollbackDevice(deviceIndex);
+                throw;
+            }
         }
     }
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
         lock (_gate)
         {
-            _native?.Dispose();
-            _native = null;
-            _openDeviceIndexes.Clear();
+            if (_disposed) return;
+            foreach (var index in _rollbackDevices.ToArray()) CloseRollbackDevice(index);
+            _disposed = true;
+            if (_openDeviceIndexes.Count == 0)
+            {
+                _native?.Dispose();
+                _native = null;
+            }
         }
+    }
+
+    private void CloseRollbackDevice(int index)
+    {
+        try
+        {
+            if (_native!.CloseDevice(index) == 1)
+            {
+                _rollbackDevices.Remove(index);
+                _openDeviceIndexes.Remove(index);
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            throw CreateException(CanDeviceErrorCode.CloseFailed, "CANALYST_OPEN_ROLLBACK_CLOSE_FAILED", exception.Message, true);
+        }
+        throw CreateException(CanDeviceErrorCode.CloseFailed, "CANALYST_OPEN_ROLLBACK_CLOSE_FAILED",
+            "The failed open attempt still owns the device. Retry disposal.", true);
     }
 
     private static CanDeviceDescriptor CreateDescriptor(CanalystBoardInfo board)
@@ -223,6 +266,11 @@ public sealed class CanalystIIDeviceProvider : ICanDeviceProvider, IDisposable
         lock (_gate)
         {
             _openDeviceIndexes.Remove(deviceIndex);
+            if (_disposed && _openDeviceIndexes.Count == 0)
+            {
+                _native?.Dispose();
+                _native = null;
+            }
         }
     }
 

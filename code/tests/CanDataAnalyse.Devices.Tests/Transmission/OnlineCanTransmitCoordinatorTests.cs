@@ -11,6 +11,52 @@ namespace CanDataAnalyse.Devices.Tests.Transmission;
 
 public sealed class OnlineCanTransmitCoordinatorTests
 {
+    [Test]
+    public async Task FailedAuditDisposalRetainsTheRunAndRetriesItsResourceCleanup()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        await using var manager = new CanDeviceSessionManager([new VirtualCanDeviceProvider(scenario)], scenario.Clock);
+        var session = await OpenRunningSession(manager);
+        var store = new FailingAuditStore(int.MaxValue) { DisposeFailuresRemaining = 1 };
+        await using var coordinator = new OnlineCanTransmitCoordinator(session, Capability, null, _ => store);
+        coordinator.UnlockChannel(0);
+        var definition = new PeriodicTransmitDefinition(Guid.NewGuid(), "cleanup", CreateRequest(0),
+            TimeSpan.FromMilliseconds(10), PeriodicTransmitEndMode.Count, 1, TimeSpan.Zero, TimeSpan.Zero);
+        Assert.That(coordinator.Start(definition).Succeeded, Is.True);
+        await WaitUntilAsync(() => !coordinator.GetSnapshots().Single().IsRunning);
+        Assert.ThrowsAsync<IOException>(() => coordinator.DisposeAsync().AsTask());
+        Assert.That(store.IsDisposed, Is.False);
+        Assert.That(coordinator.GetSnapshots(), Has.Count.EqualTo(1));
+        await coordinator.DisposeAsync();
+        Assert.That(store.IsDisposed, Is.True);
+        Assert.That(coordinator.GetSnapshots(), Is.Empty);
+        Assert.That(scenario.SendCallCount, Is.EqualTo(1));
+    }
+    [Test]
+    public async Task PeriodicLifetimeAndInjectionOwnershipAreMutuallyExclusiveAcrossCoordinators()
+    {
+        var scenario = VirtualCanDeviceProviderTests.CreateScenario();
+        await using var manager = new CanDeviceSessionManager([new VirtualCanDeviceProvider(scenario)], scenario.Clock);
+        var session = await OpenRunningSession(manager);
+        await using var first = new OnlineCanTransmitCoordinator(session, Capability);
+        await using var second = new OnlineCanTransmitCoordinator(session, Capability);
+        Assert.That(first.UnlockChannel(0).Succeeded, Is.True);
+        var client = second.GetBmsInjectionClient(0);
+        var definition = new PeriodicTransmitDefinition(Guid.NewGuid(), "lifetime", CreateRequest(0),
+            TimeSpan.FromHours(1), PeriodicTransmitEndMode.Count, 2, TimeSpan.Zero, TimeSpan.Zero);
+        Assert.That(first.Start(definition).Succeeded, Is.True);
+        await WaitUntilAsync(() => scenario.SendCallCount == 1);
+        Assert.That(client.TryAcquireRun(), Is.Null, "A sleeping periodic run still owns admission.");
+        await first.StopAsync(definition.Id);
+        using var lease = client.TryAcquireRun();
+        Assert.That(lease, Is.Not.Null);
+        var denied = first.Start(definition with { Id = Guid.NewGuid() });
+        Assert.That(denied.Error!.Code, Is.EqualTo(CanDeviceErrorCode.DeviceBusy));
+        lease!.Dispose();
+        Assert.That(first.Start(definition with { Id = Guid.NewGuid() }).Succeeded, Is.True);
+        await first.StopAllAsync();
+    }
+
     private static SoftwarePeriodicTransmitCapability Capability { get; } = new(
         TimeSpan.FromMilliseconds(10),
         TimeSpan.FromHours(1),
@@ -537,7 +583,7 @@ public sealed class OnlineCanTransmitCoordinatorTests
     }
 
     [Test]
-    public async Task UnverifiedPeriodicCapabilityCannotStartTask()
+    public async Task DeclaredPeriodicCapabilityCanStartWithoutJitterVerificationMetadata()
     {
         var scenario = VirtualCanDeviceProviderTests.CreateScenario();
         await using var manager = new CanDeviceSessionManager(
@@ -558,12 +604,11 @@ public sealed class OnlineCanTransmitCoordinatorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Succeeded, Is.False);
-            Assert.That(
-                result.Error?.Code,
-                Is.EqualTo(CanDeviceErrorCode.ConfigurationNotSupported));
-            Assert.That(scenario.SendCallCount, Is.Zero);
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.DefinitionId, Is.Not.Null);
+            Assert.That(coordinator.GetSnapshots().Single().IsRunning, Is.True);
         });
+        await coordinator.StopAsync(result.DefinitionId!.Value);
     }
 
     [Test]
@@ -1063,6 +1108,7 @@ public sealed class OnlineCanTransmitCoordinatorTests
         public long Count => _entries.Count;
 
         public bool IsDisposed { get; private set; }
+        public int DisposeFailuresRemaining { get; set; }
 
         public void Append(PeriodicTransmitAuditEntry entry)
         {
@@ -1087,6 +1133,7 @@ public sealed class OnlineCanTransmitCoordinatorTests
 
         public void Dispose()
         {
+            if (DisposeFailuresRemaining-- > 0) throw new IOException("Injected audit disposal failure.");
             IsDisposed = true;
         }
     }

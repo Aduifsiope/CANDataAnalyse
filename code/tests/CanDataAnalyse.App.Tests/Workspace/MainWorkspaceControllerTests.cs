@@ -383,6 +383,88 @@ public sealed class MainWorkspaceControllerTests
     }
 
     [Test]
+    public void HideMissingMessagesHidesUnobservedMessagesAndRestoresWhenDisabledOrLogReplaced()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.ApplyLatestCoverage(new WorkspaceGenerationResult(
+            Array.Empty<CanDataAnalyse.Core.Charting.ChartSeriesSource>(),
+            CompletedSummary(),
+            new SignalDecodingSummary(
+                1,
+                0,
+                Array.Empty<uint>(),
+                0,
+                Array.Empty<SelectedSignal>(),
+                new[] { new ObservedMessageKey(0x200, CanFrameFormat.Standard) })));
+
+        controller.SetHideMissingMessages(true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.HideMissingMessages, Is.True);
+            Assert.That(
+                controller.VisibleMessages.Select(message => message.Name),
+                Is.EqualTo(new[] { "SecondMessage" }));
+            Assert.That(controller.Messages[1].IsVisible, Is.False);
+        });
+
+        controller.SetLog("other.asc", null, null);
+
+        Assert.That(
+            controller.VisibleMessages.Select(message => message.Name),
+            Is.EqualTo(new[] { "FirstMessage", "SecondMessage" }));
+
+        controller.ApplyLatestCoverage(new WorkspaceGenerationResult(
+            Array.Empty<CanDataAnalyse.Core.Charting.ChartSeriesSource>(),
+            CompletedSummary(),
+            new SignalDecodingSummary(
+                1,
+                0,
+                Array.Empty<uint>(),
+                0,
+                Array.Empty<SelectedSignal>(),
+                new[] { new ObservedMessageKey(0x200, CanFrameFormat.Standard) })));
+
+        Assert.That(
+            controller.VisibleMessages.Select(message => message.Name),
+            Is.EqualTo(new[] { "SecondMessage" }));
+
+        controller.SetHideMissingMessages(false);
+
+        Assert.That(
+            controller.VisibleMessages.Select(message => message.Name),
+            Is.EqualTo(new[] { "FirstMessage", "SecondMessage" }));
+    }
+
+    [Test]
+    public void HideMissingMessagesCombinesWithSearchAndOnlySelected()
+    {
+        var controller = new MainWorkspaceController();
+        controller.LoadDatabase("sample.dbc", SuccessfulResult());
+        controller.Messages[0].Signals[0].IsSelected = true;
+        controller.Messages[1].Signals[0].IsSelected = true;
+        controller.ApplyLatestCoverage(new WorkspaceGenerationResult(
+            Array.Empty<CanDataAnalyse.Core.Charting.ChartSeriesSource>(),
+            CompletedSummary(),
+            new SignalDecodingSummary(
+                1,
+                0,
+                Array.Empty<uint>(),
+                0,
+                Array.Empty<SelectedSignal>(),
+                new[] { new ObservedMessageKey(0x200, CanFrameFormat.Standard) })));
+
+        controller.SetShowOnlySelectedSignals(true);
+        controller.SetHideMissingMessages(true);
+        controller.ApplySearch("Signal");
+
+        Assert.That(
+            controller.VisibleMessages.Select(message => message.Name),
+            Is.EqualTo(new[] { "SecondMessage" }));
+    }
+
+    [Test]
     public void SelectedSignalsAlwaysFollowDbcTreeOrder()
     {
         var controller = new MainWorkspaceController();

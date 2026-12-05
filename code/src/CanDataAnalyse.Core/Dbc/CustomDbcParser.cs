@@ -33,6 +33,8 @@ public sealed partial class CustomDbcParser : IDbcParser
     {
         var valueTables = new Dictionary<string, IReadOnlyList<CanValueDescription>>(StringComparer.Ordinal);
         var signalValueDescriptions = new List<SignalValueDescriptions>();
+        var signalValueTypes = new List<SignalValueTypeAssignment>();
+        var multiplexRangeAssignments = new List<MultiplexRangeAssignment>();
         var diagnostics = new List<DbcParseDiagnostic>();
         var messages = new List<MutableMessage>();
         IReadOnlyList<string>? vFrameFormatLabels = null;
@@ -130,17 +132,27 @@ public sealed partial class CustomDbcParser : IDbcParser
                 }
 
                 var multiplexMarker = signalMatch.Groups["multiplex"].Value;
-                if (!string.IsNullOrWhiteSpace(multiplexMarker))
+                if (multiplexMarker.Length > 1 && multiplexMarker.EndsWith('M'))
                 {
+                    currentMessage.RejectNestedMultiplexer(signalMatch.Groups["name"].Value);
                     diagnostics.Add(new DbcParseDiagnostic(
                         DbcDiagnosticSeverity.Warning,
-                        "DBC_MULTIPLEXED_SIGNAL",
-                        $"Multiplexed signal '{signalMatch.Groups["name"].Value}' is unsupported and was skipped.",
+                        "DBC_NESTED_MULTIPLEXING_UNSUPPORTED",
+                        $"Nested multiplexing on signal '{signalMatch.Groups["name"].Value}' is unsupported and was skipped.",
                         index + 1));
                     continue;
                 }
 
-                var signal = CreateSignal(signalMatch, valueTables);
+                var multiplexing = multiplexMarker switch
+                {
+                    "M" => CanSignalMultiplexing.Multiplexer(),
+                    { Length: > 1 } when multiplexMarker[0] == 'm' =>
+                        CanSignalMultiplexing.Multiplexed(
+                            PendingMultiplexerName,
+                            [new(ParseLong(multiplexMarker[1..]), ParseLong(multiplexMarker[1..]))]),
+                    _ => CanSignalMultiplexing.None,
+                };
+                var signal = CreateSignal(signalMatch, valueTables, multiplexing);
                 if (signal.Length is < 1 or > 64)
                 {
                     diagnostics.Add(new DbcParseDiagnostic(
@@ -166,6 +178,30 @@ public sealed partial class CustomDbcParser : IDbcParser
                 continue;
             }
 
+            var multiplexRangeMatch = MultiplexRangeRegex().Match(line);
+            if (multiplexRangeMatch.Success)
+            {
+                if (!TryParseMultiplexRanges(
+                        multiplexRangeMatch.Groups["ranges"].Value,
+                        out var ranges))
+                {
+                    diagnostics.Add(new DbcParseDiagnostic(
+                        DbcDiagnosticSeverity.Warning,
+                        "DBC_MULTIPLEX_RANGE_INVALID",
+                        $"Multiplex ranges for signal '{multiplexRangeMatch.Groups["signal"].Value}' are invalid.",
+                        index + 1));
+                    continue;
+                }
+
+                multiplexRangeAssignments.Add(new MultiplexRangeAssignment(
+                    ParseUnsigned(multiplexRangeMatch.Groups["id"].Value),
+                    multiplexRangeMatch.Groups["signal"].Value,
+                    multiplexRangeMatch.Groups["multiplexer"].Value,
+                    ranges,
+                    index + 1));
+                continue;
+            }
+
             if (line.Length > 3 &&
                 line.StartsWith("SG_", StringComparison.Ordinal) &&
                 char.IsWhiteSpace(line[3]))
@@ -186,6 +222,40 @@ public sealed partial class CustomDbcParser : IDbcParser
                     signalValueMatch.Groups["signal"].Value,
                     ParseValueDescriptions(signalValueMatch.Groups["body"].Value),
                     index + 1));
+                continue;
+            }
+
+            var signalValueTypeMatch = SignalValueTypeRegex().Match(line);
+            if (signalValueTypeMatch.Success)
+            {
+                signalValueTypes.Add(new SignalValueTypeAssignment(
+                    ParseUnsigned(signalValueTypeMatch.Groups["id"].Value),
+                    signalValueTypeMatch.Groups["signal"].Value,
+                    ParseInt(signalValueTypeMatch.Groups["type"].Value),
+                    index + 1));
+            }
+        }
+
+        foreach (var message in messages)
+            message.ResolveSingleLevelMultiplexer(diagnostics);
+
+        foreach (var assignment in multiplexRangeAssignments)
+        {
+            var message = messages.FirstOrDefault(item => item.Id == assignment.MessageId);
+            string? error = null;
+            if (message is null || !message.TrySetMultiplexRanges(
+                    assignment.SignalName,
+                    assignment.MultiplexerSignalName,
+                    assignment.Ranges,
+                    out error))
+            {
+                diagnostics.Add(new DbcParseDiagnostic(
+                    DbcDiagnosticSeverity.Warning,
+                    error ?? "DBC_MULTIPLEX_TARGET_NOT_FOUND",
+                    error is null
+                        ? $"Multiplex ranges for signal '{assignment.SignalName}' could not be assigned."
+                        : $"Multiplex ranges for signal '{assignment.SignalName}' are unsupported.",
+                    assignment.LineNumber));
             }
         }
 
@@ -199,6 +269,25 @@ public sealed partial class CustomDbcParser : IDbcParser
                     DbcDiagnosticSeverity.Warning,
                     "DBC_VALUE_DESCRIPTION_TARGET_NOT_FOUND",
                     $"Value descriptions for signal '{assignment.SignalName}' could not be assigned.",
+                    assignment.LineNumber));
+            }
+        }
+
+        foreach (var assignment in signalValueTypes)
+        {
+            var message = messages.FirstOrDefault(item => item.Id == assignment.MessageId);
+            string? error = null;
+            if (message is null || !message.TrySetValueKind(
+                    assignment.SignalName,
+                    assignment.Type,
+                    out error))
+            {
+                diagnostics.Add(new DbcParseDiagnostic(
+                    DbcDiagnosticSeverity.Warning,
+                    error ?? "DBC_SIGNAL_VALUE_TYPE_TARGET_NOT_FOUND",
+                    error is null
+                        ? $"Value type for signal '{assignment.SignalName}' could not be assigned."
+                        : $"Signal '{assignment.SignalName}' has an unsupported SIG_VALTYPE_ declaration and was skipped.",
                     assignment.LineNumber));
             }
         }
@@ -368,7 +457,12 @@ public sealed partial class CustomDbcParser : IDbcParser
             .Split('\n');
     }
 
-    private static CanSignalDefinition CreateSignal(Match signalMatch, IReadOnlyDictionary<string, IReadOnlyList<CanValueDescription>> valueTables)
+    private const string PendingMultiplexerName = "__DBC_PENDING_MULTIPLEXER__";
+
+    private static CanSignalDefinition CreateSignal(
+        Match signalMatch,
+        IReadOnlyDictionary<string, IReadOnlyList<CanValueDescription>> valueTables,
+        CanSignalMultiplexing multiplexing)
     {
         var name = signalMatch.Groups["name"].Value;
         var byteOrder = signalMatch.Groups["byteOrder"].Value == "1" ? SignalByteOrder.Intel : SignalByteOrder.Motorola;
@@ -391,7 +485,39 @@ public sealed partial class CustomDbcParser : IDbcParser
             Maximum: ParseDouble(signalMatch.Groups["maximum"].Value),
             Unit: signalMatch.Groups["unit"].Value,
             Receivers: receivers,
-            ValueDescriptions: valueDescriptions);
+            ValueDescriptions: valueDescriptions,
+            Multiplexing: multiplexing);
+    }
+
+    private static bool TryParseMultiplexRanges(
+        string text,
+        out IReadOnlyList<CanSignalMultiplexRange> ranges)
+    {
+        var result = new List<CanSignalMultiplexRange>();
+        foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var match = MultiplexRangePartRegex().Match(part);
+            if (!match.Success)
+            {
+                ranges = [];
+                return false;
+            }
+
+            var minimum = ParseLong(match.Groups["minimum"].Value);
+            var maximum = match.Groups["maximum"].Success
+                ? ParseLong(match.Groups["maximum"].Value)
+                : minimum;
+            if (minimum < 0 || maximum < minimum)
+            {
+                ranges = [];
+                return false;
+            }
+
+            result.Add(new CanSignalMultiplexRange(minimum, maximum));
+        }
+
+        ranges = result;
+        return result.Count > 0;
     }
 
     private static bool IsSignalWithinPayload(
@@ -465,6 +591,15 @@ public sealed partial class CustomDbcParser : IDbcParser
     [GeneratedRegex(@"^VAL_\s+(?<id>\d+)\s+(?<signal>\w+)\s+(?<body>.+)\s*;$")]
     private static partial Regex SignalValueRegex();
 
+    [GeneratedRegex(@"^SIG_VALTYPE_\s+(?<id>\d+)\s+(?<signal>\w+)\s*:\s*(?<type>-?\d+)\s*;$")]
+    private static partial Regex SignalValueTypeRegex();
+
+    [GeneratedRegex(@"^SG_MUL_VAL_\s+(?<id>\d+)\s+(?<signal>\w+)\s+(?<multiplexer>\w+)\s+(?<ranges>[^;]+)\s*;$")]
+    private static partial Regex MultiplexRangeRegex();
+
+    [GeneratedRegex(@"^(?<minimum>\d+)(?:\s*-\s*(?<maximum>\d+))?$")]
+    private static partial Regex MultiplexRangePartRegex();
+
     [GeneratedRegex(@"^SG_\s+(?<name>\w+)(?:\s+(?<multiplex>M|m\d+M?|m\d+))?\s*:\s*(?<startBit>\d+)\|(?<length>\d+)@(?<byteOrder>[01])(?<sign>[+-])\s+\((?<factor>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?),(?<offset>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\)\s+\[(?<minimum>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\|(?<maximum>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\]\s+""(?<unit>[^""]*)""\s+(?<receivers>.*)$")]
     private static partial Regex SignalRegex();
 
@@ -486,6 +621,19 @@ public sealed partial class CustomDbcParser : IDbcParser
         IReadOnlyList<CanValueDescription> Descriptions,
         int LineNumber);
 
+    private sealed record SignalValueTypeAssignment(
+        uint MessageId,
+        string SignalName,
+        int Type,
+        int LineNumber);
+
+    private sealed record MultiplexRangeAssignment(
+        uint MessageId,
+        string SignalName,
+        string MultiplexerSignalName,
+        IReadOnlyList<CanSignalMultiplexRange> Ranges,
+        int LineNumber);
+
     private sealed record VFrameFormatAssignment(
         uint RawMessageId,
         int EnumIndex,
@@ -498,6 +646,8 @@ public sealed partial class CustomDbcParser : IDbcParser
 
     private sealed class MutableMessage
     {
+        private readonly HashSet<string> rejectedNestedMultiplexers = new(StringComparer.Ordinal);
+
         private const uint ExtendedFrameFlag = 0x80000000;
         private const uint CanIdMask = 0x1FFFFFFF;
 
@@ -575,9 +725,140 @@ public sealed partial class CustomDbcParser : IDbcParser
                 signal.Maximum,
                 signal.Unit,
                 signal.Receivers,
-                mergedDescriptions);
+                mergedDescriptions,
+                signal.ValueKind,
+                signal.Multiplexing);
             return true;
         }
+
+        public bool TrySetValueKind(string signalName, int type, out string? error)
+        {
+            error = null;
+            var index = Signals.FindIndex(signal =>
+                string.Equals(signal.Name, signalName, StringComparison.Ordinal));
+            if (index < 0) return false;
+
+            var signal = Signals[index];
+            var kind = type switch
+            {
+                0 => SignalValueKind.Integer,
+                1 => SignalValueKind.Float32,
+                2 => SignalValueKind.Float64,
+                _ => (SignalValueKind?)null,
+            };
+            var expectedLength = kind switch
+            {
+                SignalValueKind.Float32 => 32,
+                SignalValueKind.Float64 => 64,
+                _ => signal.Length,
+            };
+            if (kind is null || signal.Length != expectedLength)
+            {
+                Signals.RemoveAt(index);
+                error = "DBC_SIGNAL_VALUE_TYPE_UNSUPPORTED";
+                return false;
+            }
+
+            Signals[index] = new CanSignalDefinition(
+                signal.Name,
+                signal.StartBit,
+                signal.Length,
+                signal.ByteOrder,
+                signal.IsSigned,
+                signal.Factor,
+                signal.Offset,
+                signal.Minimum,
+                signal.Maximum,
+                signal.Unit,
+                signal.Receivers,
+                signal.ValueDescriptions,
+                kind.Value,
+                signal.Multiplexing);
+            return true;
+        }
+
+        public void ResolveSingleLevelMultiplexer(ICollection<DbcParseDiagnostic> diagnostics)
+        {
+            var multiplexers = Signals
+                .Where(signal => signal.Multiplexing.Role == CanSignalMultiplexRole.Multiplexer)
+                .ToArray();
+            var multiplexed = Signals
+                .Where(signal => signal.Multiplexing.Role == CanSignalMultiplexRole.Multiplexed)
+                .ToArray();
+            if (multiplexed.Length == 0)
+                return;
+
+            if (multiplexers.Length != 1 ||
+                multiplexers[0].IsSigned ||
+                multiplexers[0].ValueKind != SignalValueKind.Integer ||
+                multiplexers[0].Length > 63)
+            {
+                diagnostics.Add(new DbcParseDiagnostic(
+                    DbcDiagnosticSeverity.Warning,
+                    "DBC_SINGLE_MULTIPLEXER_REQUIRED",
+                    $"Message '{Name}' must declare exactly one unsigned integer multiplexer no wider than 63 bits.",
+                    null));
+                Signals.RemoveAll(signal =>
+                    signal.Multiplexing.Role == CanSignalMultiplexRole.Multiplexed);
+                return;
+            }
+
+            var multiplexerName = multiplexers[0].Name;
+            for (var index = 0; index < Signals.Count; index++)
+            {
+                var signal = Signals[index];
+                if (signal.Multiplexing.Role == CanSignalMultiplexRole.Multiplexed &&
+                    signal.Multiplexing.MultiplexerSignalName == PendingMultiplexerName)
+                {
+                    Signals[index] = signal with
+                    {
+                        Multiplexing = CanSignalMultiplexing.Multiplexed(
+                            multiplexerName,
+                            signal.Multiplexing.Ranges),
+                    };
+                }
+            }
+        }
+
+        public bool TrySetMultiplexRanges(
+            string signalName,
+            string multiplexerSignalName,
+            IReadOnlyList<CanSignalMultiplexRange> ranges,
+            out string? error)
+        {
+            error = null;
+            var signalIndex = Signals.FindIndex(signal => signal.Name == signalName);
+            if (rejectedNestedMultiplexers.Contains(multiplexerSignalName))
+            {
+                if (signalIndex >= 0)
+                    Signals.RemoveAt(signalIndex);
+                error = "DBC_NESTED_MULTIPLEXING_UNSUPPORTED";
+                return false;
+            }
+            var multiplexer = Signals.FirstOrDefault(signal =>
+                signal.Name == multiplexerSignalName &&
+                signal.Multiplexing.Role == CanSignalMultiplexRole.Multiplexer);
+            if (signalIndex < 0 || multiplexer is null)
+                return false;
+
+            var signal = Signals[signalIndex];
+            if (signal.Multiplexing.Role == CanSignalMultiplexRole.Multiplexer)
+            {
+                error = "DBC_NESTED_MULTIPLEXING_UNSUPPORTED";
+                return false;
+            }
+
+            Signals[signalIndex] = signal with
+            {
+                Multiplexing = CanSignalMultiplexing.Multiplexed(
+                    multiplexerSignalName,
+                    ranges),
+            };
+            return true;
+        }
+
+        public void RejectNestedMultiplexer(string signalName) =>
+            rejectedNestedMultiplexers.Add(signalName);
 
         public CanMessageDefinition ToDefinition()
         {

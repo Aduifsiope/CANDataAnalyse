@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DBC 信号选择 · 交互方案</title>
+  <link rel="icon" href="../m26-online-testing/assets/can-analyzer.ico">
+  <link rel="stylesheet" href="prototype.css">
+</head>
+<body>
+  <header class="app-title"><img src="../m26-online-testing/assets/can-analyzer.ico" alt="">CAN 数据分析 <span>交互原型</span></header>
+  <nav class="app-nav"><span data-icon="ChartNoAxesCombined"></span>曲线分析 <span data-icon="Plug"></span>在线设备 <strong><span data-icon="ClipboardCheck"></span>注入测试</strong></nav>
+  <div class="toolbar"><span data-icon="FilePlus2"></span><span data-icon="FileInput"></span><span data-icon="Save"></span><span data-icon="Settings2"></span><i></i><button disabled><span data-icon="Play"></span>运行用例集</button><button disabled><span data-icon="Square"></span>停止</button><button disabled><span data-icon="Unplug"></span>取消参数注入</button></div>
+  <main class="host">
+    <div class="suite"><label>用例集名称<input value="单节电压保护测试" readonly></label><label>用户版本<input value="1.0" readonly></label><span data-icon="FileCode2"></span><span>Greenway_Matrix_Protocol.dbc</span></div>
+    <div class="host-tabs">执行 <strong>用例设计</strong> 历史</div>
+    <section class="host-editor">
+      <aside class="host-cases"><h3>参数注入</h3><div>1. 单节过压测试<small>准备 1 项 / 正式注入 1 项</small></div><div class="active">2. 单节过压恢复<small>准备 0 项 / 正式注入 1 项</small></div></aside>
+      <div class="host-form"><h2>并行响应检查</h2><label><input type="checkbox" checked> 检查业务响应</label><div class="form-row"><span>起算注入步骤</span><input value="1. 单体电压 1 (0x0101)" readonly></div><div class="form-row"><span>响应期限（ms）</span><input value="5000" readonly></div><div class="form-row"><span>DBC 信号</span><button id="open-picker" class="signal-field"><span id="applied-signal"></span><span data-icon="FolderSearch"></span></button></div><div class="form-row"><span>比较关系</span><input value="等于" readonly></div><div class="form-row"><span>期望值</span><input value="0" readonly></div><div class="form-row"><span>数据有效期</span><input value="自动 · DBC 报文周期" readonly></div><p id="applied-note" role="status"></p></div>
+    </section>
+  </main>
+  <div id="overlay" class="overlay"></div>
+  <aside class="prototype-switcher" aria-label="原型方案切换"><button id="previous" title="上一个方案" aria-label="上一个方案"></button><div><span>弹窗方案 <b id="variant-label"></b></span><small id="variant-description"></small></div><div class="variant-tabs"><button data-variant="A">A</button><button data-variant="B">B</button><button data-variant="C">C</button></div><button id="next" title="下一个方案" aria-label="下一个方案"></button></aside>
+  <script src="../m26-online-testing/assets/lucide-icons.js"></script>
+  <script src="assets/dbc-data.js"></script>
+  <script src="prototype.js"></script>
+</body>
+</html>

@@ -9,7 +9,7 @@ namespace CanDataAnalyse.Core.Tests.ProtocolTesting;
 public sealed class InjectionTestCaseFormatTests
 {
     [Test]
-    public void VersionTwoRoundTripsExactValuesAndStableStepReferences()
+    public void NewFormatRoundTripsExactValuesAndStableStepReferences()
     {
         var step = new TestInjectionStep { ParameterId = 0x0101, Value = new() { PhysicalValue = 2.000m } };
         var definition = new TestCaseDefinition
@@ -25,6 +25,33 @@ public sealed class InjectionTestCaseFormatTests
         Assert.That(loaded.InjectionSuite.Tests[0].Response!.TriggerStepId, Is.EqualTo(step.Id));
         Assert.That(TestCaseSerializer.Serialize(loaded), Is.EqualTo(bytes));
         Assert.That(Encoding.UTF8.GetString(bytes), Does.Not.Contain("SubmissionTime"));
+    }
+
+    [Test]
+    public void LegacyMigrationCopiesExactNumbersAndAssignsStableResponseIdsWithoutChangingAnchor()
+    {
+        var source = Fixture();
+        var json = JsonNode.Parse(TestCaseSerializer.Serialize(source))!.AsObject();
+        json["FormatVersion"] = 2;
+        var test = json["InjectionSuite"]!["Tests"]![0]!.AsObject();
+        var check = test["Responses"]![0]!.DeepClone().AsObject();
+        check.Remove("Id");
+        test.Remove("Responses");
+        test["Response"] = check;
+        var exact = "3.600000000000000000000000001";
+        test["Steps"]![0]!["Value"]!["PhysicalValue"] = JsonNode.Parse(exact);
+        var old = Encoding.UTF8.GetBytes(json.ToJsonString());
+        Assert.Throws<InvalidDataException>(() => TestCaseSerializer.Deserialize(old));
+        var converted = TestCaseSerializer.ConvertLegacyInjectionCase(old);
+        Assert.That(TestCaseSerializer.ConvertLegacyInjectionCase(old), Is.EqualTo(converted));
+        Assert.That(Encoding.UTF8.GetString(converted), Does.Contain(exact));
+        var migrated = TestCaseSerializer.Deserialize(converted).InjectionSuite!.Tests.Single();
+        Assert.That(migrated.Id, Is.EqualTo(source.InjectionSuite!.Tests.Single().Id));
+        Assert.That(migrated.Responses.Single().TriggerStepId, Is.EqualTo(migrated.Steps.Single().Id));
+
+        var newJson = JsonNode.Parse(converted)!.AsObject();
+        newJson["InjectionSuite"]!["Tests"]![0]!["Response"] = check.DeepClone();
+        Assert.Throws<InvalidDataException>(() => TestCaseSerializer.Deserialize(Encoding.UTF8.GetBytes(newJson.ToJsonString())));
     }
 
     [Test]
@@ -63,7 +90,7 @@ public sealed class InjectionTestCaseFormatTests
         var upgraded = TestCaseIdentity.UpgradeToInjectionFormat(source);
         Assert.Multiple(() =>
         {
-            Assert.That(upgraded.FormatVersion, Is.EqualTo(2));
+            Assert.That(upgraded.FormatVersion, Is.EqualTo(TestCaseDefinition.InjectionFormatVersion));
             Assert.That(upgraded.InjectionSuite, Is.Null);
             Assert.That(upgraded.Rules.Single().Id, Is.EqualTo(source.Rules.Single().Id));
             Assert.That(TestCaseSerializer.Serialize(source), Is.EqualTo(before));
@@ -212,7 +239,7 @@ public sealed class InjectionTestCaseFormatTests
     private static TestCaseDefinition Fixture()
     {
         var step = new TestInjectionStep { ParameterId = 0x0101, Value = new() { PhysicalValue = 2m } };
-        return new() { FormatVersion = 2, Name = "Undervoltage suite", InjectionSuite = new() { Tests = [new()
+        return new() { FormatVersion = TestCaseDefinition.InjectionFormatVersion, Name = "Undervoltage suite", InjectionSuite = new() { Tests = [new()
         {
             Name = "Cell 1 undervoltage",
             Preparation = [new() { ParameterId = 0x0101, Value = new() { PhysicalValue = 3.6m } }],

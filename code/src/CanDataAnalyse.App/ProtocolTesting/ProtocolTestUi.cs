@@ -8,6 +8,8 @@ namespace CanDataAnalyse.App.ProtocolTesting;
 
 internal static class ProtocolTestUi
 {
+    internal const double NumberWidth = 220, ChoiceWidth = 240, UnitWidth = 160,
+        NameWidth = 420, NotesWidth = 640, SignalWidth = 800, OperandWidth = 440;
     private static ResourceDictionary? fallback;
     public static string Text(string key) => LocalizationRuntime.IsInitialized
         ? LocalizationRuntime.Current.GetString(key)
@@ -20,11 +22,11 @@ internal static class ProtocolTestUi
         label.SetResourceReference(TextBlock.TextProperty, key);
         return label;
     }
-    public static Grid Row(string key, FrameworkElement editor)
+    public static Grid Row(string key, FrameworkElement editor, double maximumEditorWidth = double.PositiveInfinity)
     {
         var row = new Grid { Margin = new(0, 0, 0, 10) };
         row.ColumnDefinitions.Add(new() { Width = new(150) });
-        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star), MaxWidth = maximumEditorWidth });
         var label = Label(key); label.Margin = new(0, 0, 10, 0);
         row.Children.Add(label); Grid.SetColumn(editor, 1); row.Children.Add(editor);
         return row;
@@ -58,8 +60,12 @@ internal static class ProtocolTestUi
         return path.StartsWith(prefix + "[", StringComparison.Ordinal) && end > start &&
             int.TryParse(path.AsSpan(start, end - start), NumberStyles.None, CultureInfo.InvariantCulture, out index) && index >= 0;
     }
-    public static void AttachFallback(Window window)
+    public static void AttachFallback(FrameworkElement window)
     {
+        foreach (var name in new[] { "WorkspaceTheme.xaml", "InjectionWorkspace.xaml" })
+            if (!window.Resources.MergedDictionaries.Any(dictionary => dictionary.Source?.OriginalString.EndsWith("/" + name, StringComparison.Ordinal) == true))
+                window.Resources.MergedDictionaries.Add(new() { Source = new Uri("/CanDataAnalyse.App;component/Resources/" + name, UriKind.Relative) });
+        if (!window.Resources.Contains(typeof(Button))) window.Resources.Add(typeof(Button), new Style(typeof(Button), (Style)window.FindResource("RoundedButtonStyle")));
         if (!LocalizationRuntime.IsInitialized)
             window.Resources.MergedDictionaries.Add(new() { Source = new Uri("/CanDataAnalyse.App;component/Resources/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
     }

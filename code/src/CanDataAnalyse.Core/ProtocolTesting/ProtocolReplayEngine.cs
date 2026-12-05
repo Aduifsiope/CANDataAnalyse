@@ -1,4 +1,3 @@
-using System.Globalization;
 using CanDataAnalyse.Core.Dbc;
 using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Core.LogParsing;
@@ -13,7 +12,6 @@ internal sealed partial class ProtocolReplayEngine
     private readonly Dictionary<TestSignalCondition, ResolvedTestDataValidity> validities;
     private readonly Dictionary<TestSignalCondition, decimal> validityMilliseconds;
     private readonly IReadOnlyDictionary<string, TestParameterDefinition> parameters;
-    private readonly CanSignalDecoder decoder = new();
     private readonly Func<ProtocolAssertionResult, CancellationToken, ValueTask> consumer;
     private readonly Guid runId;
     private readonly Func<ProtocolTriggerAudit, CancellationToken, ValueTask>? auditConsumer;
@@ -64,20 +62,9 @@ internal sealed partial class ProtocolReplayEngine
         foreach (var (reference, binding) in bindings)
         {
             if (reference.MessageId != frame.Id || reference.Format != frame.Format) continue;
-            var isEnum = binding.Signal.ValueDescriptions.Count > 0;
-            var result = decoder.Decode(frame, isEnum ? binding.RawSignal : binding.Signal);
-            string? invalid = reference.RequiredProtocol is { } required && required != frame.Protocol
-                ? "PROTOCOL_MISMATCH" : !result.IsSupported ? "DECODE_INVALID" : null;
-            decimal? numeric = null;
-            if (invalid is null)
-            {
-                if (result.RawValue is not { } raw) invalid = "NUMERIC_PRECISION_UNSUPPORTED";
-                else if (TryDecimal(binding.Signal.Factor, out var factor) && TryDecimal(binding.Signal.Offset, out var offset) &&
-                    TryPhysicalValue(raw, factor, offset, out var physical))
-                    numeric = physical;
-                else if (!isEnum) invalid = "NUMERIC_PRECISION_UNSUPPORTED";
-            }
-            samples[reference] = new(now, numeric, result.RawValue, Position(item.Source), invalid);
+            if (!binding.IsActive(frame)) continue;
+            var result = binding.Decoder.Decode(frame, reference.RequiredProtocol);
+            samples[reference] = new(now, result.NumericValue, result.RawValue, Position(item.Source), result.InvalidReason);
             updated.Add(reference);
         }
 
@@ -406,21 +393,6 @@ internal sealed partial class ProtocolReplayEngine
             ?? throw new InvalidOperationException("Invalid or unimplemented comparison.");
     }
 
-    private static bool TryPhysicalValue(long raw, decimal factor, decimal offset, out decimal value)
-    {
-        // Decimal arithmetic can round without overflowing; preserve the exact scaled integer first.
-        var scaled = raw * Scaled(factor) + Scaled(offset);
-        var scale = 28;
-        while (scale > 0 && scaled % 10 == 0) { scaled /= 10; scale--; }
-        var coefficient = System.Numerics.BigInteger.Abs(scaled);
-        value = 0;
-        if (coefficient >= System.Numerics.BigInteger.One << 96) return false;
-        value = new decimal(unchecked((int)(uint)(coefficient & uint.MaxValue)),
-            unchecked((int)(uint)((coefficient >> 32) & uint.MaxValue)),
-            unchecked((int)(uint)(coefficient >> 64)), scaled.Sign < 0, (byte)scale);
-        return true;
-    }
-
     private static System.Numerics.BigInteger Scaled(decimal value) => TestConditionComparison.Scaled(value);
 
     internal static bool TryDecimal(double value, out decimal exact) =>
@@ -443,9 +415,16 @@ internal sealed partial class ProtocolReplayEngine
         new(source.FilePath, source.RecordNumber, source.FirstLine, source.LastLine) { Recording = source.Recording, Online = source.Online };
     private sealed record Binding(CanMessageDefinition Message, CanSignalDefinition Signal)
     {
-        public CanSignalDefinition RawSignal { get; } = new(Signal.Name, Signal.StartBit, Signal.Length,
-            Signal.ByteOrder, Signal.IsSigned, 1, 0, Signal.Minimum, Signal.Maximum, Signal.Unit,
-            Signal.Receivers, Signal.ValueDescriptions);
+        public TestSignalValueDecoder Decoder { get; } = new(Signal);
+
+        private CanSignalDecoder MultiplexingDecoder { get; } = new();
+
+        public bool IsActive(CanFrame frame) =>
+            CanSignalMultiplexingEvaluator.IsActive(
+                frame,
+                Message,
+                Signal,
+                MultiplexingDecoder);
     }
     private sealed record Sample(decimal Time, decimal? Numeric, long? Raw, ProtocolEvidenceSource Source, string? Invalid);
     private sealed record HoldCandidate(ProtocolAssertionResult Result, decimal Due, ResponseWait? Response)

@@ -2,6 +2,7 @@ using System.IO;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
+using CanDataAnalyse.Devices.Injection;
 using CanDataAnalyse.Devices.Recording;
 using CanDataAnalyse.Devices.Session;
 using CanDataAnalyse.Devices.Transmission;
@@ -19,6 +20,7 @@ internal sealed class OnlineCanWorkspaceService
     internal const int DisplaySubscriptionCapacity = 50_000;
     private readonly object _gate = new();
     private readonly SemaphoreSlim _commandGate = new(1, 1);
+    private readonly CancellationTokenSource _shutdownCancellation = new();
     private readonly CanDeviceSessionManager _sessionManager;
     private OnlineCanFrameSubscription? _displaySubscription;
     private OnlineDisplaySource? _displaySource;
@@ -28,6 +30,8 @@ internal sealed class OnlineCanWorkspaceService
     private OnlineAscRecorder? _recorder;
     private OnlineCanDisplayPump? _displayPump;
     private bool _shuttingDown;
+    private bool _shutdownCompleted;
+    internal bool IsShuttingDown { get { lock (_gate) return _shuttingDown; } }
     private OnlineCanSession? _alertSession;
     private long _observedAlertVersion;
     private OnlineIntegrityAlertSnapshot _integrityAlert = new(0, null, null);
@@ -41,12 +45,16 @@ internal sealed class OnlineCanWorkspaceService
 
     public OnlineCanSession? ActiveSession => _sessionManager.ActiveSession;
 
+    public IReadOnlyList<CanSupportedDeviceType> SupportedDeviceTypes =>
+        _sessionManager.SupportedDeviceTypes;
+
     public OnlineCanDisplayPump DisplayPump
     {
         get
         {
             lock (_gate) return _displayPump ??= new OnlineCanDisplayPump(
-                DrainDisplayFrames, WaitForDisplayFramesAsync, _displaySource);
+                DrainDisplayFrames, WaitForDisplayFramesAsync, _displaySource,
+                () => _displaySubscription?.RejectedCount ?? 0);
         }
     }
 
@@ -114,7 +122,7 @@ internal sealed class OnlineCanWorkspaceService
         await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_shuttingDown)
+            if (IsShuttingDown)
             {
                 return CanSessionOpenResult.Failure(new CanDeviceError(
                     CanDeviceErrorCode.Canceled,
@@ -123,13 +131,17 @@ internal sealed class OnlineCanWorkspaceService
                     false));
             }
 
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownCancellation.Token);
             var result = await RunBlockingDeviceOperationAsync(
-                    () => _sessionManager.OpenAsync(device, cancellationToken))
+                    () => _sessionManager.OpenAsync(device, linked.Token))
                 .ConfigureAwait(false);
             if (!result.Succeeded)
             {
                 return result;
             }
+            if (IsShuttingDown)
+                return CanSessionOpenResult.Failure(new CanDeviceError(CanDeviceErrorCode.Canceled, string.Empty,
+                    "Opening completed after application shutdown began; the connection will be closed.", false));
 
             var subscription = result.Session!.Frames.Subscribe(
                 "online-console-display",
@@ -168,6 +180,7 @@ internal sealed class OnlineCanWorkspaceService
         await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (IsShuttingDown) return CanOperationResult.Failure(CanDeviceErrorCode.Canceled);
             var session = ActiveSession;
             var transmitter = GetTransmitter();
             if (session is null || transmitter is null)
@@ -568,24 +581,35 @@ internal sealed class OnlineCanWorkspaceService
         }
     }
 
-    public async ValueTask ShutdownAsync()
+    public async ValueTask<CanOperationResult> ShutdownAsync()
     {
+        lock (_gate)
+        {
+            if (_shutdownCompleted) return CanOperationResult.Success();
+            _shuttingDown = true;
+        }
+        // Start session cancellation before waiting for a workspace command such as channel initialization.
+        _shutdownCancellation.Cancel();
+        var closing = ActiveSession?.CloseAsync(CancellationToken.None).AsTask();
         await _commandGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
-            if (_shuttingDown) return;
-            _shuttingDown = true;
-            await DisconnectCoreAsync(CancellationToken.None).ConfigureAwait(false);
+            var result = await DisconnectCoreAsync(CancellationToken.None, closing).ConfigureAwait(false);
+            if (!result.Succeeded) return result;
+            OnStateChanged();
             if (_displayPump is { } pump) await pump.DisposeAsync().ConfigureAwait(false);
+            lock (_gate) _shutdownCompleted = true;
+            return result;
         }
         finally
         {
             _commandGate.Release();
+            OnStateChanged();
         }
     }
 
     private async ValueTask<CanOperationResult> DisconnectCoreAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Task<CanOperationResult>? closing = null)
     {
         OnlineCanTransmitCoordinator? transmitter;
         OnlineCanFrameSubscription? subscription;
@@ -595,8 +619,6 @@ internal sealed class OnlineCanWorkspaceService
             transmitter = _transmitter;
             subscription = _displaySubscription;
             recorder = _recorder;
-            _transmitter = null;
-            _displaySubscription = null;
             _displaySource = null;
             SignalDisplaySourceChangedLocked();
         }
@@ -605,11 +627,13 @@ internal sealed class OnlineCanWorkspaceService
         {
             transmitter.Changed -= Transmitter_Changed;
             await transmitter.DisposeAsync().ConfigureAwait(false);
+            lock (_gate) if (ReferenceEquals(_transmitter, transmitter)) _transmitter = null;
         }
 
         subscription?.Dispose();
+        lock (_gate) if (ReferenceEquals(_displaySubscription, subscription)) _displaySubscription = null;
         var session = ActiveSession;
-        var result = session is null
+        var result = closing is not null ? await closing.ConfigureAwait(false) : session is null
             ? CanOperationResult.Success()
             : await RunBlockingDeviceOperationAsync(
                     () => session.CloseAsync(cancellationToken))
@@ -626,6 +650,18 @@ internal sealed class OnlineCanWorkspaceService
             return _transmitter;
         }
     }
+
+    internal BmsInjectionClient? GetInjectionClient(Guid sessionId, int channelIndex)
+    {
+        var session = ActiveSession;
+        if (session?.SessionId != sessionId || channelIndex < 0 || channelIndex >= session.Device.Capabilities.ChannelCount)
+            return null;
+        var client = GetTransmitter()?.GetBmsInjectionClient(channelIndex);
+        return client?.SessionId == sessionId ? client : null;
+    }
+
+    internal bool IsInjectionChannelReserved(int channelIndex) => ActiveSession is { } session &&
+        GetInjectionClient(session.SessionId, channelIndex)?.IsRunReserved == true;
 
     private void ClearDisplaySourceForChannel(int channelIndex)
     {

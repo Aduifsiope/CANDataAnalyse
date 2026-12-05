@@ -10,6 +10,20 @@ namespace CanDataAnalyse.Core.Tests.Charting;
 public sealed class LiveChartLogSeriesSessionTests
 {
     [Test]
+    public async Task InitialLoadConsumesMultipleBatches()
+    {
+        var path = WriteAsc(string.Concat(Enumerable.Repeat("0.1 1 100 Rx d 1 14\n", 5000)));
+        try
+        {
+            var session = new LiveChartLogSeriesSession(Database(Signal("Speed", 0, 8)),
+                new LogParseRequest(path), new[] { Selected("Speed") });
+            var result = await session.LoadExistingAsync();
+            Assert.That(result.ParseSummary.DataFrames, Is.EqualTo(5000));
+            Assert.That(result.TailPosition, Is.EqualTo(new FileInfo(path).Length));
+        }
+        finally { File.Delete(path); }
+    }
+    [Test]
     public async Task Initial_load_matches_offline_generation_sources()
     {
         var path = WriteAsc(

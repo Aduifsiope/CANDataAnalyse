@@ -248,7 +248,7 @@ public sealed class OnlineCanWorkspaceServiceTests
         var notification = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         workspace.StateChanged += (_, _) =>
         {
-            if (workspace.ActiveSession!.GetSnapshot().Channels[faultChannel].State == CanChannelState.Faulted)
+            if (workspace.ActiveSession?.GetSnapshot().Channels[faultChannel].State == CanChannelState.Faulted)
                 notification.TrySetResult();
         };
         if (disconnected) scenario.Disconnect(faultChannel);

@@ -16,7 +16,9 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
     private OnlineCanSession? _activeSession;
     private bool _opening;
     private Task _openingCompletion = Task.CompletedTask;
+    private readonly HashSet<Task> _enumerations = new();
     private bool _disposed;
+    private Task? _disposeTask;
 
     public CanDeviceSessionManager(
         IEnumerable<ICanDeviceProvider> providers,
@@ -43,6 +45,13 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
         }
     }
 
+    public IReadOnlyList<CanSupportedDeviceType> SupportedDeviceTypes =>
+        _providers.Values
+            .SelectMany(provider => provider.SupportedDeviceTypes)
+            .OrderBy(device => device.AdapterName, StringComparer.CurrentCulture)
+            .ThenBy(device => device.ModelName, StringComparer.CurrentCulture)
+            .ToArray();
+
     public IReadOnlyList<CanDeviceError> LastEnumerationErrors
     {
         get
@@ -57,7 +66,16 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
     public async ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
         CancellationToken cancellationToken = default)
     {
-        ThrowIfDisposed();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _enumerations.Add(completion.Task);
+        }
+        try
+        {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetimeCancellation.Token);
+        cancellationToken = linked.Token;
         var result = new List<CanDeviceDescriptor>();
         var errors = new List<CanDeviceError>();
         foreach (var provider in _providers.Values)
@@ -86,7 +104,17 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
             _lastEnumerationErrors = errors.ToArray();
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return result;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                completion.TrySetResult();
+                _enumerations.Remove(completion.Task);
+            }
+        }
     }
 
     public async ValueTask<CanSessionOpenResult> OpenAsync(
@@ -151,7 +179,8 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
 
             if (!accepted)
             {
-                await session.DisposeAsync().ConfigureAwait(false);
+                // Disposal owns the late-opened session until its close has actually succeeded.
+                lock (_gate) _activeSession = session;
                 return CanSessionOpenResult.Failure(new CanDeviceError(
                     CanDeviceErrorCode.DeviceNotOpen,
                     string.Empty,
@@ -207,21 +236,22 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        Task openingCompletion;
         lock (_gate)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
             _disposed = true;
-            openingCompletion = _openingCompletion;
+            if (_disposeTask is null || _disposeTask.IsFaulted || _disposeTask.IsCanceled)
+                _disposeTask = Task.Run(DisposeCoreAsync);
+            return new(_disposeTask);
         }
+    }
 
+    private async Task DisposeCoreAsync()
+    {
         _lifetimeCancellation.Cancel();
+        Task openingCompletion;
+        lock (_gate) openingCompletion = Task.WhenAll(_enumerations.Append(_openingCompletion));
         await openingCompletion.ConfigureAwait(false);
 
         OnlineCanSession? session;
@@ -232,7 +262,8 @@ public sealed class CanDeviceSessionManager : IAsyncDisposable
 
         if (session is not null)
         {
-            await session.CloseAsync().ConfigureAwait(false);
+            var result = await session.CloseAsync().ConfigureAwait(false);
+            if (!result.Succeeded) throw new CanDeviceOperationException(result.Error!);
         }
     }
 

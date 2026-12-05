@@ -58,6 +58,10 @@ internal sealed class OnlineChartDataModel
     private OnlineChartTimeAnchor? _timeAnchor;
 
     public int RawFrameCapacity => _retainedCapacity?.Invoke() ?? _rawFrameCapacity;
+    public void MarkIncomplete()
+    {
+        lock (_gate) _isIncomplete = true;
+    }
     public int SampleCapacity { get; }
     public TimeSpan HistoryDuration => TimeSpan.FromTicks(Interlocked.Read(ref _historyTicks));
 

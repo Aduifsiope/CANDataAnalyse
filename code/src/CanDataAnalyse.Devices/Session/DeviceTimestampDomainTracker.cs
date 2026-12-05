@@ -11,7 +11,8 @@ internal readonly record struct DeviceTimestampResolution(
     double? ResolutionSeconds,
     CanSessionDiagnostic? Diagnostic,
     ulong? ZeroRawTimestamp,
-    long WrapCount);
+    long WrapCount,
+    bool DiscardFrame = false);
 
 internal sealed class DeviceTimestampDomainTracker
 {
@@ -88,8 +89,26 @@ internal sealed class DeviceTimestampDomainTracker
                 channelIndex,
                 rawTimestamp.Value,
                 _modulus,
-                out var continuityLost);
+                out var continuityLost,
+                out var discardFrame);
+            if (discardFrame)
+            {
+                return new DeviceTimestampResolution(
+                    domainId,
+                    state.Epoch,
+                    null,
+                    _capability.SecondsPerTick,
+                    new CanSessionDiagnostic(
+                        CanSessionDiagnosticCode.DeviceTimestampContinuityLost,
+                        $"The device timestamp moved backward without a counter wrap in {domainId}; the frame was discarded.",
+                        observedAt),
+                    state.ZeroRawTimestamp,
+                    state.WrapCount,
+                    true);
+            }
             var relativeTicks = extended - state.AnchorExtended;
+            // A delayed frame may belong to the wrap before the domain's latest frame.
+            var frameWrapCount = (extended - rawTimestamp.Value) / _modulus;
             var relativeSeconds =
                 (double)(relativeTicks * _capability.TickDurationNumerator) /
                 _capability.TickDurationDenominator;
@@ -105,7 +124,7 @@ internal sealed class DeviceTimestampDomainTracker
                         observedAt)
                     : null,
                 state.ZeroRawTimestamp,
-                state.WrapCount);
+                (long)BigInteger.Clamp(frameWrapCount, long.MinValue, long.MaxValue));
         }
     }
 
@@ -186,9 +205,11 @@ internal sealed class DeviceTimestampDomainTracker
             int channelIndex,
             ulong rawTimestamp,
             BigInteger modulus,
-            out bool continuityLost)
+            out bool continuityLost,
+            out bool discardFrame)
         {
             continuityLost = false;
+            discardFrame = false;
             if (!_hasAnchor)
             {
                 Initialize(rawTimestamp, channelIndex);
@@ -202,7 +223,12 @@ internal sealed class DeviceTimestampDomainTracker
                     new BigInteger(previousRaw - rawTimestamp) <= halfModulus;
                 var unexplainedForwardJump = rawTimestamp > previousRaw &&
                     new BigInteger(rawTimestamp - previousRaw) > halfModulus;
-                if (movedBackwardWithoutWrap || unexplainedForwardJump)
+                if (movedBackwardWithoutWrap)
+                {
+                    discardFrame = true;
+                    return LatestExtended;
+                }
+                if (unexplainedForwardJump)
                 {
                     Epoch++;
                     Initialize(rawTimestamp, channelIndex);

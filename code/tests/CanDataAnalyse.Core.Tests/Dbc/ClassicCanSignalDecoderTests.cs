@@ -6,6 +6,35 @@ namespace CanDataAnalyse.Core.Tests.Dbc;
 public sealed class ClassicCanSignalDecoderTests
 {
     [Test]
+    public void DecodeReturnsIeee754PhysicalValueForFloatingSignal()
+    {
+        var bytes = BitConverter.GetBytes(12.5f);
+        var frame = CanFrame.CreateDataFrame(0, 0x123, CanFrameFormat.Standard, bytes);
+        var signal = new CanSignalDefinition(
+            "Temperature",
+            0,
+            32,
+            SignalByteOrder.Intel,
+            false,
+            1,
+            0,
+            null,
+            null,
+            "degC",
+            Array.Empty<string>(),
+            Array.Empty<CanValueDescription>(),
+            SignalValueKind.Float32);
+
+        var result = new CanSignalDecoder().Decode(frame, signal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSupported, Is.True);
+            Assert.That(result.PhysicalValue, Is.EqualTo(12.5d).Within(1e-9));
+        });
+    }
+
+    [Test]
     public void DecodeReturnsPhysicalValueForIntelUnsignedSignal()
     {
         var decoder = new ClassicCanSignalDecoder();

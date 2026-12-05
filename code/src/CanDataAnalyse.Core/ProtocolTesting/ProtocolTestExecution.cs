@@ -61,7 +61,7 @@ public sealed class ProtocolTestExecution
             message.Format, message.Name, message.Dlc, message.Transmitter, message.Signals.Select(signal =>
                 new CanSignalDefinition(signal.Name, signal.StartBit, signal.Length, signal.ByteOrder, signal.IsSigned,
                     signal.Factor, signal.Offset, signal.Minimum, signal.Maximum, signal.Unit, signal.Receivers,
-                    signal.ValueDescriptions)), message.ProtocolRule, message.CycleTime)));
+                    signal.ValueDescriptions, signal.ValueKind, signal.Multiplexing)), message.ProtocolRule, message.CycleTime)));
         var errors = ProtocolRunConfigurationValidator.ValidateFrozen(original, frozen.Definition, frozen.Parameters,
             frozenDatabase, dbcContentHash, auditConsumer is not null);
         if (errors.Count > 0) throw new ProtocolTestConfigurationException(errors);

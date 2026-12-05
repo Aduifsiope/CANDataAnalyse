@@ -90,28 +90,33 @@ public sealed class ProtocolAdvancedUiTests
     });
 
     [Test]
-    public void CaseSettingsAreSavedAndFrozenWithoutChangingTheSignalRuleOrItsResult() => RunOnDispatcher(async () =>
+    public void CaseSettingsAreSavedAndFrozenWithoutChangingTheInjectionOrItsResult() => RunOnDispatcher(async () =>
     {
-        var input = await CreateInput(); var window = new ProtocolTestWindow();
+        await using var harness = await BmsInjectionExecutionWindowTests.Harness.CreateAsync();
+        var window = harness.Window;
+        var original = harness.Definition.InjectionSuite!;
         ProtocolCaseSettingsWindow? settings = null;
         try
         {
-            window.SetDefinition(input.Definition); await window.LoadDbcAsync(input.Dbc); window.SetInput(input.Log);
             settings = window.CreateCaseSettingsEditor();
             settings.DescriptionBox.Text = "Independent metadata"; settings.BeforeBox.Text = "5"; settings.AfterBox.Text = "10";
-            settings.RelativeDbcBox.Text = "input/independent.dbc";
             Assert.That(window.ApplyCaseSettings(settings), Is.True);
-            await window.SaveDocumentAsync(Path.Combine(directory, "configured.cantest.json"));
-            var result = await window.RunTestsAsync(Path.Combine(directory, "configured-run"));
-            Assert.That(result.Summary.Verdict, Is.EqualTo(ProtocolRunVerdict.Pass));
-            AssertIndependentEvidence(window);
-            Assert.That(window.Workspace.Results!.Definition.Description, Is.EqualTo("Independent metadata"));
-            Assert.That(window.Workspace.Results.Definition.EvidenceBeforeMilliseconds, Is.EqualTo(5));
-            Assert.That(window.Workspace.Results.Definition.EvidenceAfterMilliseconds, Is.EqualTo(10));
-            Assert.That(window.Workspace.Results.Definition.Dbc!.RelativePath, Is.EqualTo("input/independent.dbc"));
-            Assert.That(window.Workspace.Results.Definition.Rules[0].Id, Is.EqualTo(input.Definition.Rules[0].Id));
+            await window.SaveDocumentAsync();
+            var frozen = window.Workspace.Document.Definition;
+            var result = await window.RunInjectionTestsAsync(harness.Request() with { Definition = frozen });
+            Assert.That(result.Execution.End, Is.EqualTo(CanDataAnalyse.Devices.Injection.BmsInjectionSuiteEnd.Completed));
+            Assert.That(result.Execution.Tests.All(test => test.Response?.Target?.NumericValue == 13), Is.True);
+            var reopened = await BmsInjectionOnlineRunService.OpenAsync(result.DirectoryPath);
+            Assert.That(reopened.Items.Count, Is.EqualTo(2));
+            var saved = TestCaseSerializer.Deserialize(await File.ReadAllBytesAsync(Path.Combine(result.DirectoryPath, "case.snapshot.json")));
+            Assert.That(saved.Description, Is.EqualTo("Independent metadata"));
+            Assert.That(saved.EvidenceBeforeMilliseconds, Is.EqualTo(5));
+            Assert.That(saved.EvidenceAfterMilliseconds, Is.EqualTo(10));
+            Assert.That(saved.Dbc, Is.EqualTo(frozen.Dbc));
+            Assert.That(saved.InjectionSuite!.Tests.Select(test => test.Id), Is.EqualTo(original.Tests.Select(test => test.Id)));
+            Assert.That(saved.InjectionSuite.Tests[0].Response, Is.EqualTo(original.Tests[0].Response));
         }
-        finally { settings?.Close(); await window.DisposeForTestsAsync(); window.Close(); }
+        finally { settings?.Close(); }
     });
 
     [TestCase(true, "min-before", false)]
@@ -370,6 +375,7 @@ public sealed class ProtocolAdvancedUiTests
         var sources = new[] { "code/src/CanDataAnalyse.Core/ProtocolTesting/TestCaseValidator.cs",
             "code/src/CanDataAnalyse.Core/ProtocolTesting/ProtocolRunConfigurationValidator.cs",
             "code/src/CanDataAnalyse.Core/ProtocolTesting/ProtocolRunParameters.cs",
+            "code/src/CanDataAnalyse.Devices/Injection/BmsInjectionSuitePreflight.cs",
             "code/src/CanDataAnalyse.App/ProtocolTesting/ProtocolTestWorkspaceModel.cs",
             "code/src/CanDataAnalyse.App/ProtocolTesting/ProtocolRunConfigurationWindow.cs" };
         var codes = sources.SelectMany(path => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(root, path)),

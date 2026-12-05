@@ -23,6 +23,188 @@ namespace CanDataAnalyse.App.Tests.Online;
 public sealed class OnlineCanConsoleWindowTests
 {
     [Test]
+    public async Task CanFdDeviceShowsProtocolDataBitrateAndTerminationSettings()
+    {
+        if (Application.Current is null)
+        {
+            var app = new CanDataAnalyse.App.App(); app.InitializeComponent(); app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        }
+        var capabilities = new CanDeviceCapabilities(
+            2,
+            CanProtocolCapabilities.ClassicCan | CanProtocolCapabilities.CanFd,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal, CanChannelMode.ListenOnly },
+            CanBitrateCapabilities.Fixed([500_000], [2_000_000, 4_000_000]),
+            CreateTimestampCapability(),
+            supportsTermination: true);
+        await using var composition = OnlineCanCompositionRoot.Create(
+            [new VirtualCanDeviceProvider(new VirtualDeviceScenario("can-fd-settings", capabilities))]);
+        var workspace = composition.Workspace;
+        Assert.That((await workspace.ConnectAsync((await workspace.EnumerateAsync()).Single())).Succeeded, Is.True);
+        var window = new OnlineCanConsoleWindow(workspace);
+        typeof(OnlineCanWorkspaceControl).GetMethod("RefreshState",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window.WorkspaceControl, null);
+        var settings = window.CreateConsoleSettings();
+        try
+        {
+            var panel = settings.FirstChannel;
+            var protocol = (ComboBox)panel.FindName("ProtocolBox");
+            var dataBitrate = (ComboBox)panel.FindName("DataBitrateBox");
+            var termination = (CheckBox)panel.FindName("TerminationCheckBox");
+            Assert.Multiple(() =>
+            {
+                Assert.That(protocol.Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(protocol.Items.Count, Is.EqualTo(2));
+                Assert.That(dataBitrate.Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(termination.Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(termination.IsChecked, Is.True);
+            });
+
+            protocol.SelectedValue = CanProtocolType.CanFd;
+            var configuration = panel.CreateConfiguration(0, CanAcceptanceFilter.AcceptAll);
+            Assert.Multiple(() =>
+            {
+                Assert.That(dataBitrate.Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(configuration.Protocol, Is.EqualTo(CanProtocolType.CanFd));
+                Assert.That(configuration.DataBitrate, Is.EqualTo(2_000_000));
+                Assert.That(configuration.TerminationEnabled, Is.True);
+            });
+        }
+        finally
+        {
+            settings.Close();
+            window.AllowApplicationClose();
+            window.Close();
+        }
+    }
+
+    [Test]
+    public async Task SupportedDevicesCommandIsAvailableWithoutAConnection()
+    {
+        if (Application.Current is null)
+        {
+            var app = new CanDataAnalyse.App.App(); app.InitializeComponent(); app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        }
+        await using var composition = OnlineCanCompositionRoot.Create(Array.Empty<ICanDeviceProvider>());
+        var window = new OnlineCanConsoleWindow(composition.Workspace);
+        try
+        {
+            var button = (Button)window.FindName("SupportedDevicesButton");
+            Assert.Multiple(() =>
+            {
+                Assert.That(button, Is.Not.Null);
+                Assert.That(button.IsEnabled, Is.True);
+                Assert.That(CanDataAnalyse.App.Controls.ButtonIcon.GetGlyph(button),
+                    Is.EqualTo(CanDataAnalyse.App.Controls.ButtonIcon.Details));
+            });
+        }
+        finally { window.AllowApplicationClose(); window.Close(); }
+    }
+
+    [Test]
+    public async Task SendPanelUsesSchemeAWithSingleListAndRunTabs()
+    {
+        if (Application.Current is null)
+        {
+            var app = new CanDataAnalyse.App.App(); app.InitializeComponent(); app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        }
+        await using var composition = OnlineCanCompositionRoot.Create(Array.Empty<ICanDeviceProvider>());
+        var window = new OnlineCanConsoleWindow(composition.Workspace);
+        try
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(((TabControl)window.FindName("SendModeTabs")).Items.Count, Is.EqualTo(3));
+                Assert.That(((ColumnDefinition)window.FindName("SendPanelColumn")).Width.Value, Is.EqualTo(400));
+                Assert.That(((GridSplitter)window.FindName("SendPanelSplitter")).Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(((TextBox)window.FindName("PeriodMillisecondsTextBox")).Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(((Button)window.FindName("StartPeriodicButton")).Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(((Button)window.FindName("StopSelectedPeriodicButton")).Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(window.FindName("PeriodicStatusText"), Is.TypeOf<TextBlock>());
+                Assert.That(((ComboBox)window.FindName("PeriodicEndModeBox")).Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(((TextBox)window.FindName("PeriodicEndValueTextBox")).Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(((TextBox)window.FindName("PeriodicDelayTextBox")).Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(((DataGrid)window.FindName("TransmitListGrid")).Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(((DataGrid)window.FindName("TransmitListGrid")).IsReadOnly, Is.False);
+                Assert.That(((DataGrid)window.FindName("TransmitRunsGrid")).Visibility, Is.EqualTo(Visibility.Visible));
+            });
+
+            ((Button)window.FindName("AddTransmitListRowButton"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var list = (DataGrid)window.FindName("TransmitListGrid");
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.Multiple(() =>
+            {
+                Assert.That(list.Items.Count, Is.EqualTo(1));
+                Assert.That(list.CurrentCell.Column?.Header?.ToString(), Is.EqualTo("名称"));
+                Assert.That(list.Columns.Take(list.Columns.Count - 1).All(column => !column.IsReadOnly), Is.True);
+                Assert.That(list.Columns[^1].IsReadOnly, Is.True);
+            });
+        }
+        finally { window.AllowApplicationClose(); window.Close(); }
+    }
+
+    [Test]
+    public async Task TransmitListSendsEveryEnabledRow()
+    {
+        if (Application.Current is null)
+        {
+            var app = new CanDataAnalyse.App.App(); app.InitializeComponent(); app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        }
+
+        var capabilities = new CanDeviceCapabilities(
+            2,
+            CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal },
+            CanBitrateCapabilities.Fixed([500_000]),
+            CreateTimestampCapability());
+        var scenario = new VirtualDeviceScenario("transmit-list", capabilities);
+        await using var composition = OnlineCanCompositionRoot.Create(
+            [new VirtualCanDeviceProvider(scenario)],
+            options: new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
+        var workspace = composition.Workspace;
+        Assert.That((await workspace.ConnectAsync((await workspace.EnumerateAsync()).Single())).Succeeded, Is.True);
+        Assert.That((await workspace.ConfigureAndStartChannelAsync(new CanChannelConfiguration(
+            0,
+            CanProtocolType.ClassicCan,
+            500_000,
+            null,
+            CanChannelMode.Normal))).Succeeded, Is.True);
+        Assert.That(workspace.UnlockChannel(0).Succeeded, Is.True);
+
+        var window = new OnlineCanConsoleWindow(workspace);
+        try
+        {
+            typeof(OnlineCanWorkspaceControl).GetMethod("RefreshState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window.WorkspaceControl, null);
+            var add = (Button)window.FindName("AddTransmitListRowButton");
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            var send = (Button)window.FindName("SendTransmitListOnceButton");
+            Assert.That(send.IsEnabled, Is.True);
+            send.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (scenario.SendCallCount < 2)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(scenario.SendCallCount, Is.EqualTo(2));
+                Assert.That(((TextBlock)window.FindName("TransmitListStatusText")).Text,
+                    Does.Contain("成功发送 2 项"));
+            });
+        }
+        finally
+        {
+            window.AllowApplicationClose();
+            window.Close();
+        }
+    }
+
+    [Test]
     public async Task SendPanelToggleChangesItsVectorIconAndTooltip()
     {
         if (Application.Current is null)
@@ -70,8 +252,8 @@ public sealed class OnlineCanConsoleWindowTests
             "Recording write failed.", DateTimeOffset.Now, Guid.NewGuid());
         session.ReportRecordingFailure(diagnostic);
         var window = new OnlineCanConsoleWindow(workspace);
-        void Refresh() => typeof(OnlineCanConsoleWindow).GetMethod("RefreshState",
-            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+        void Refresh() => typeof(OnlineCanWorkspaceControl).GetMethod("RefreshState",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window.WorkspaceControl, null);
         try
         {
             Refresh();
@@ -168,9 +350,9 @@ public sealed class OnlineCanConsoleWindowTests
         var volume = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!,
             System.IO.Path.GetFileNameWithoutExtension(path) + ".part0001.asc");
         var window = new OnlineCanConsoleWindow(workspace);
-        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow)
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanWorkspaceControl)
             .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(window)!;
+            .GetValue(window.WorkspaceControl)!;
         var start = (Button)window.FindName("StartRecordingButton");
         var stop = (Button)window.FindName("StopRecordingButton");
         var settings = (Button)window.FindName("ConsoleSettingsButton");
@@ -190,8 +372,8 @@ public sealed class OnlineCanConsoleWindowTests
                 lease = acquired.Lease;
             }
             else Assert.That((await workspace.StartRecordingAsync(options)).Succeeded, Is.True);
-            typeof(OnlineCanConsoleWindow).GetMethod("RefreshState",
-                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+            typeof(OnlineCanWorkspaceControl).GetMethod("RefreshState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window.WorkspaceControl, null);
             Assert.That(start.IsEnabled, Is.False);
             Assert.That(stop.IsEnabled, Is.EqualTo(!testOwned));
             var statusText = ((TextBlock)window.FindName("RecordingStatusText")).Text;
@@ -206,8 +388,8 @@ public sealed class OnlineCanConsoleWindowTests
             var stopped = testOwned ? await workspace.ReleaseTestRecordingAsync(lease!)
                 : await workspace.StopRecordingAsync(workspace.RecordingSnapshot!.RecordingId);
             Assert.That(stopped.Succeeded, Is.True);
-            typeof(OnlineCanConsoleWindow).GetMethod("RefreshState",
-                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+            typeof(OnlineCanWorkspaceControl).GetMethod("RefreshState",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window.WorkspaceControl, null);
             Assert.That(start.IsEnabled, Is.True);
             Assert.That(stop.IsEnabled, Is.False);
             Assert.That(settings.IsEnabled, Is.True);
@@ -226,6 +408,74 @@ public sealed class OnlineCanConsoleWindowTests
             await pump.Completion;
             if (System.IO.File.Exists(volume)) System.IO.File.Delete(volume);
             System.IO.File.Delete(OnlineAscStandardCodec.MetadataPath(volume));
+        }
+    }
+
+    [Test]
+    public async Task SimplePeriodicSendIgnoresHiddenAdvancedSettingsAndStopsFromTheSamePanel()
+    {
+        var capabilities = new CanDeviceCapabilities(
+            2,
+            CanProtocolCapabilities.ClassicCan,
+            new HashSet<CanChannelMode> { CanChannelMode.Normal },
+            CanBitrateCapabilities.Fixed(new[] { 500_000 }),
+            CreateTimestampCapability(),
+            new SoftwarePeriodicTransmitCapability(
+                TimeSpan.FromMilliseconds(10),
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromMilliseconds(1),
+                8,
+                TimeSpan.FromMilliseconds(5),
+                "Verified test scheduler."));
+        var scenario = new VirtualDeviceScenario("simple-periodic", capabilities);
+        await using var composition = OnlineCanCompositionRoot.Create(
+            new[] { new VirtualCanDeviceProvider(scenario) },
+            scenario.Clock,
+            new OnlineCanSessionOptions(RequireExplicitTransmitUnlock: true));
+        var device = (await composition.Workspace.EnumerateAsync()).Single();
+        Assert.That((await composition.Workspace.ConnectAsync(device)).Succeeded, Is.True);
+        Assert.That(
+            (await composition.Workspace.ConfigureAndStartChannelAsync(
+                new CanChannelConfiguration(
+                    0,
+                    CanProtocolType.ClassicCan,
+                    500_000,
+                    null,
+                    CanChannelMode.Normal))).Succeeded,
+            Is.True);
+        Assert.That(composition.Workspace.UnlockChannel(0).Succeeded, Is.True);
+        var window = new OnlineCanConsoleWindow(composition.Workspace);
+
+        try
+        {
+            ((ComboBox)window.FindName("PeriodicEndModeBox")).SelectedValue =
+                PeriodicTransmitEndMode.Count;
+            ((TextBox)window.FindName("PeriodicEndValueTextBox")).Text = "1";
+            ((TextBox)window.FindName("PeriodicDelayTextBox")).Text = "999999";
+            ((TextBox)window.FindName("PeriodMillisecondsTextBox")).Text = "25";
+
+            var start = (Button)window.FindName("StartPeriodicButton");
+            var stop = (Button)window.FindName("StopSelectedPeriodicButton");
+            start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            var run = composition.Workspace.GetTransmitRuns().Single();
+            Assert.Multiple(() =>
+            {
+                Assert.That(run.EndMode, Is.EqualTo(PeriodicTransmitEndMode.Continuous));
+                Assert.That(run.RequestedSendCount, Is.Zero);
+                Assert.That(run.RequestedDuration, Is.EqualTo(TimeSpan.Zero));
+                Assert.That(run.IsRunning, Is.True);
+                Assert.That(stop.IsEnabled, Is.True);
+            });
+
+            stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitUntilAsync(() =>
+                composition.Workspace.GetTransmitRuns().Single().IsRunning == false);
+        }
+        finally
+        {
+            window.AllowApplicationClose();
+            window.Close();
         }
     }
 
@@ -257,9 +507,9 @@ public sealed class OnlineCanConsoleWindowTests
 
         var window = new OnlineCanConsoleWindow(workspace);
         var choice = (ComboBox)window.FindName("ChannelFilterBox");
-        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow)
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanWorkspaceControl)
             .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(window)!;
+            .GetValue(window.WorkspaceControl)!;
         try
         {
             Assert.That(choice.Items.Count, Is.EqualTo(2));
@@ -286,9 +536,9 @@ public sealed class OnlineCanConsoleWindowTests
         await using var composition = OnlineCanCompositionRoot.Create(
             Array.Empty<ICanDeviceProvider>());
         var window = new OnlineCanConsoleWindow(composition.Workspace);
-        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow)
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanWorkspaceControl)
             .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(window)!;
+            .GetValue(window.WorkspaceControl)!;
         var settings = window.CreateConsoleSettings();
         var input = (TextBox)settings.FindName("ValueBox");
         try
@@ -338,8 +588,8 @@ public sealed class OnlineCanConsoleWindowTests
             new CanChannelConfiguration(0, CanProtocolType.ClassicCan, 500_000, null, CanChannelMode.Normal))).Succeeded,
             Is.True);
         var window = new OnlineCanConsoleWindow(composition.Workspace);
-        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow)
-            .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanWorkspaceControl)
+            .GetField("_displayPump", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window.WorkspaceControl)!;
         try
         {
             var warmFrames = batchSize > 1 ? 25_000 : 128;
@@ -433,18 +683,18 @@ public sealed class OnlineCanConsoleWindowTests
         {
             Source = new Uri("/CanDataAnalyse.App;component/Resources/Localization/Strings.zh-CN.xaml", UriKind.Relative)
         });
-        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow).GetField("_displayPump", flags)!.GetValue(window)!;
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanWorkspaceControl).GetField("_displayPump", flags)!.GetValue(window.WorkspaceControl)!;
         try
         {
             window.Show();
             window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            ((System.Windows.Threading.DispatcherTimer)typeof(OnlineCanConsoleWindow)
-                .GetField("_refreshTimer", flags)!.GetValue(window)!).Stop();
-            ((OnlineDisplayRefreshScheduler)typeof(OnlineCanConsoleWindow)
-                .GetField("_displayRefresh", flags)!.GetValue(window)!).SetEnabled(false);
-            var apply = typeof(OnlineCanConsoleWindow).GetMethod("ApplyDisplayPage", flags)!;
+            ((System.Windows.Threading.DispatcherTimer)typeof(OnlineCanWorkspaceControl)
+                .GetField("_refreshTimer", flags)!.GetValue(window.WorkspaceControl)!).Stop();
+            ((OnlineDisplayRefreshScheduler)typeof(OnlineCanWorkspaceControl)
+                .GetField("_displayRefresh", flags)!.GetValue(window.WorkspaceControl)!).SetEnabled(false);
+            var apply = typeof(OnlineCanWorkspaceControl).GetMethod("ApplyDisplayPage", flags)!;
             var grid = (DataGrid)window.FindName("FrameGrid");
-            var pageSize = OnlineCanConsoleWindow.VisibleRowCapacity(grid);
+            var pageSize = OnlineCanWorkspaceControl.VisibleRowCapacity(grid);
             var rows = GetPrivateCollection(window, "_frames");
             var resetCount = 0;
             ((INotifyCollectionChanged)rows).CollectionChanged += (_, e) =>
@@ -461,7 +711,7 @@ public sealed class OnlineCanConsoleWindowTests
                 double inputLatency = -1;
                 _ = window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input,
                     new Action(() => inputLatency = watch.Elapsed.TotalMilliseconds));
-                apply.Invoke(window, new object[] {
+                apply.Invoke(window.WorkspaceControl, new object[] {
                     new OnlineDisplayPage(batch, 0, 20_000, 20_000 - pageSize, frames, []),
                     Environment.TickCount64 });
                 window.UpdateLayout();
@@ -538,10 +788,11 @@ public sealed class OnlineCanConsoleWindowTests
             window.Show();
             window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             var root = (FrameworkElement)window.Content;
+            Assert.That(window.FindName("StopAllSendingButton"), Is.Null);
             var previousRight = 0.0;
             var previousTop = -1.0;
             foreach (var name in new[] { "RefreshDevicesButton", "DeviceComboBox", "DeviceStateBadge", "ConnectButton",
-                         "DisconnectButton", "DeviceInfoButton", "StopAllSendingButton", "ConsoleSettingsButton" })
+                         "DisconnectButton", "DeviceInfoButton", "ConsoleSettingsButton" })
             {
                 var control = (FrameworkElement)window.FindName(name);
                 var origin = control.TranslatePoint(new Point(), root);
@@ -555,7 +806,7 @@ public sealed class OnlineCanConsoleWindowTests
             var frameGrid = (DataGrid)window.FindName("FrameGrid");
             // An active recording already shows its path on a separate row.
             var minimumRows = (width == 1000 ? 6 : 11) - (alertAndRecording ? 1 : 0);
-            Assert.That(OnlineCanConsoleWindow.VisibleRowCapacity(frameGrid), Is.GreaterThanOrEqualTo(minimumRows),
+            Assert.That(OnlineCanWorkspaceControl.VisibleRowCapacity(frameGrid), Is.GreaterThanOrEqualTo(minimumRows),
                 "Wrapped toolbars must still leave usable receive rows at the minimum window size.");
             Assert.That(((Button)window.FindName("StartCan1Button")).IsVisible, Is.False);
             Assert.That(((Button)window.FindName("UnlockCan2Button")).IsVisible, Is.False);
@@ -629,7 +880,8 @@ public sealed class OnlineCanConsoleWindowTests
             capabilities,
             new CanDeviceVersionInfo("HW", "SN", "1", "2", "3", "4"));
 
-        var text = OnlineCanConsoleWindow.BuildDeviceInfoText(device);
+        var text = OnlineCanWorkspaceControl.BuildDeviceInfoText(device);
+        var presentation = OnlineCanWorkspaceControl.BuildDeviceInfoPresentation(device);
 
         Assert.Multiple(() =>
         {
@@ -641,6 +893,11 @@ public sealed class OnlineCanConsoleWindowTests
             Assert.That(text, Does.Contain("设备相对时间"));
             Assert.That(text, Does.Contain("1"));
             Assert.That(text, Does.Not.Contain("电脑本地时间"));
+            Assert.That(presentation.IdentityFields, Has.Count.EqualTo(5));
+            Assert.That(presentation.VersionFields, Has.Count.EqualTo(6));
+            Assert.That(presentation.CapabilityFields, Has.Count.EqualTo(4));
+            Assert.That(presentation.CapabilityFields[2].Value, Is.EqualTo("不支持软件控制"));
+            Assert.That(presentation.CapabilityFields.Last().Value, Is.EqualTo("--"));
         });
     }
 
@@ -658,8 +915,8 @@ public sealed class OnlineCanConsoleWindowTests
             CanFrame.CreateClassicRemoteFrame(0, 0x123, CanFrameFormat.Standard, 1));
 
         Assert.That(
-            OnlineCanConsoleWindow.OnlineAggregateKey.From(data),
-            Is.Not.EqualTo(OnlineCanConsoleWindow.OnlineAggregateKey.From(remote)));
+            OnlineCanWorkspaceControl.OnlineAggregateKey.From(data),
+            Is.Not.EqualTo(OnlineCanWorkspaceControl.OnlineAggregateKey.From(remote)));
     }
 
     [TestCase(double.MaxValue)]
@@ -669,13 +926,13 @@ public sealed class OnlineCanConsoleWindowTests
         Assert.Multiple(() =>
         {
             Assert.That(
-                OnlineCanConsoleWindow.TryCreateTimeSpanFromMilliseconds(
+                OnlineCanWorkspaceControl.TryCreateTimeSpanFromMilliseconds(
                     value,
                     allowZero: false,
                     out _),
                 Is.False);
             Assert.That(
-                OnlineCanConsoleWindow.TryCreateTimeSpanFromSeconds(
+                OnlineCanWorkspaceControl.TryCreateTimeSpanFromSeconds(
                     value,
                     allowZero: false,
                     out _),
@@ -695,7 +952,7 @@ public sealed class OnlineCanConsoleWindowTests
             2,
             timestamp.AddMilliseconds(100),
             CanFrame.CreateClassicDataFrame(0.1, 0x321, CanFrameFormat.Standard, new byte[] { 0x11, 0x33 }));
-        var row = OnlineCanConsoleWindow.OnlineAggregateFrameRow.From(first);
+        var row = OnlineCanWorkspaceControl.OnlineAggregateFrameRow.From(first);
 
         var model = new OnlineCanDisplayModel();
         model.Append([first, second], 1_000);
@@ -729,7 +986,7 @@ public sealed class OnlineCanConsoleWindowTests
             timestamp.AddTicks(1_000),
             CanFrame.CreateClassicDataFrame(0.0001, 0x321, CanFrameFormat.Standard, new byte[] { 0x22 }),
             timestampResolutionSeconds: 0.0001);
-        var row = OnlineCanConsoleWindow.OnlineAggregateFrameRow.From(first);
+        var row = OnlineCanWorkspaceControl.OnlineAggregateFrameRow.From(first);
 
         var model = new OnlineCanDisplayModel();
         model.Append([first, second], 1_000);
@@ -755,8 +1012,8 @@ public sealed class OnlineCanConsoleWindowTests
             new CanChannelConfiguration(0, CanProtocolType.ClassicCan, 500_000, null,
                 CanChannelMode.Normal))).Succeeded, Is.True);
         var window = new OnlineCanConsoleWindow(composition.Workspace);
-        var pump = (OnlineCanDisplayPump)typeof(OnlineCanConsoleWindow)
-            .GetField("_displayPump", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+        var pump = (OnlineCanDisplayPump)typeof(OnlineCanWorkspaceControl)
+            .GetField("_displayPump", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window.WorkspaceControl)!;
         var rows = GetPrivateCollection(window, "_frames");
         var aggregates = GetPrivateCollection(window, "_aggregateFrames");
         var resets = 0;
@@ -764,7 +1021,7 @@ public sealed class OnlineCanConsoleWindowTests
         {
             if (e.Action == NotifyCollectionChangedAction.Reset) resets++;
         };
-        var tick = typeof(OnlineCanConsoleWindow)
+        var tick = typeof(OnlineCanWorkspaceControl)
             .GetMethod("RefreshTimer_Tick", BindingFlags.NonPublic | BindingFlags.Instance)!;
         try
         {
@@ -774,7 +1031,7 @@ public sealed class OnlineCanConsoleWindowTests
                 .Select(i => CanDeviceFrame.CreateClassicDataFrame(0x321,
                     CanFrameFormat.Standard, BitConverter.GetBytes(i))).ToArray());
             await WaitUntilAsync(() => pump.Latest?.Frames.LastOrDefault()?.SessionSequence == 25_000);
-            tick.Invoke(window, new object?[] { null, EventArgs.Empty });
+            tick.Invoke(window.WorkspaceControl, new object?[] { null, EventArgs.Empty });
             var firstRow = rows[0];
             Assert.Multiple(() =>
             {
@@ -787,13 +1044,13 @@ public sealed class OnlineCanConsoleWindowTests
                 .Select(i => CanDeviceFrame.CreateClassicDataFrame(0x321,
                     CanFrameFormat.Standard, BitConverter.GetBytes(i))).ToArray());
             await WaitUntilAsync(() => pump.Latest?.Frames.LastOrDefault()?.SessionSequence == 26_000);
-            tick.Invoke(window, new object?[] { null, EventArgs.Empty });
+            tick.Invoke(window.WorkspaceControl, new object?[] { null, EventArgs.Empty });
             Assert.That(rows[0], Is.SameAs(firstRow));
             Assert.That(resets, Is.Zero);
             var scroll = (System.Windows.Controls.Primitives.ScrollBar)window.FindName("DisplayHistoryScrollBar");
             scroll.Value = 4000;
             await WaitUntilAsync(() => pump.Latest?.Frames.FirstOrDefault()?.SessionSequence == 10_001);
-            tick.Invoke(window, new object?[] { null, EventArgs.Empty });
+            tick.Invoke(window.WorkspaceControl, new object?[] { null, EventArgs.Empty });
             Assert.That(((CheckBox)window.FindName("PauseAutoScrollCheckBox")).IsChecked, Is.True);
             var historyRevision = pump.Latest!.Revision;
             scenario.EnqueueReceiveBatch(0, Enumerable.Range(26_000, 1_000)
@@ -803,16 +1060,16 @@ public sealed class OnlineCanConsoleWindowTests
             Assert.That(pump.Latest!.Frames[0].SessionSequence, Is.EqualTo(10_001));
             ((CheckBox)window.FindName("PauseAutoScrollCheckBox")).IsChecked = false;
             await WaitUntilAsync(() => pump.Latest?.Frames.LastOrDefault()?.SessionSequence == 27_000);
-            tick.Invoke(window, new object?[] { null, EventArgs.Empty });
+            tick.Invoke(window.WorkspaceControl, new object?[] { null, EventArgs.Empty });
             ((TextBox)window.FindName("IdFilterTextBox")).Text = "FFFFFF";
             await WaitUntilAsync(() => pump.Latest?.TotalCount == 0);
-            tick.Invoke(window, new object?[] { null, EventArgs.Empty });
+            tick.Invoke(window.WorkspaceControl, new object?[] { null, EventArgs.Empty });
             Assert.That(rows.Count, Is.Zero);
             ((TextBox)window.FindName("IdFilterTextBox")).Text = "";
             ((ComboBox)window.FindName("FrameViewModeBox")).SelectedIndex = 1;
             await WaitUntilAsync(() => pump.Latest?.Aggregates.Length == 1);
-            tick.Invoke(window, new object?[] { null, EventArgs.Empty });
-            Assert.That(((OnlineCanConsoleWindow.OnlineAggregateFrameRow)aggregates[0]!).Count,
+            tick.Invoke(window.WorkspaceControl, new object?[] { null, EventArgs.Empty });
+            Assert.That(((OnlineCanWorkspaceControl.OnlineAggregateFrameRow)aggregates[0]!).Count,
                 Is.EqualTo(27_000), "Aggregation must count frames while viewing the stream or browsing history.");
         }
         finally
@@ -853,25 +1110,25 @@ public sealed class OnlineCanConsoleWindowTests
             Is.True);
         Assert.That(composition.Workspace.UnlockChannel(0).Succeeded, Is.True);
         var window = new OnlineCanConsoleWindow(composition.Workspace);
-        var windowType = typeof(OnlineCanConsoleWindow);
+        var windowType = typeof(OnlineCanWorkspaceControl);
         var sendButton = (Button)window.FindName("SendOnceButton");
 
         try
         {
             windowType
                 .GetMethod("SendOnce_Click", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(window, new object?[] { sendButton, new RoutedEventArgs() });
+                .Invoke(window.WorkspaceControl, new object?[] { sendButton, new RoutedEventArgs() });
             await WaitUntilAsync(() => scenario.SendCallCount == 1);
 
             Assert.Multiple(() =>
             {
                 Assert.That(
                     windowType.GetField("_sendOncePending", BindingFlags.Instance | BindingFlags.NonPublic)!
-                        .GetValue(window),
+                        .GetValue(window.WorkspaceControl),
                     Is.True);
                 Assert.That(
                     windowType.GetField("_busy", BindingFlags.Instance | BindingFlags.NonPublic)!
-                        .GetValue(window),
+                        .GetValue(window.WorkspaceControl),
                     Is.False,
                     "A single send must not put the whole console into its expensive global busy state.");
                 Assert.That(sendButton.IsEnabled, Is.False);
@@ -879,7 +1136,7 @@ public sealed class OnlineCanConsoleWindowTests
 
             await WaitUntilAsync(() =>
                 windowType.GetField("_sendOncePending", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .GetValue(window) is false);
+                    .GetValue(window.WorkspaceControl) is false);
             Assert.That(sendButton.IsEnabled, Is.True);
         }
         finally
@@ -1023,7 +1280,7 @@ public sealed class OnlineCanConsoleWindowTests
     }
 
     [Test]
-    public async Task UnverifiedPeriodicCapabilityKeepsPeriodicStartDisabledAfterUnlock()
+    public async Task DeclaredPeriodicCapabilityEnablesPeriodicStartAfterUnlock()
     {
         var capabilities = new CanDeviceCapabilities(
             2,
@@ -1062,8 +1319,8 @@ public sealed class OnlineCanConsoleWindowTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(startPeriodic.IsEnabled, Is.False);
-                Assert.That(startPeriodic.ToolTip?.ToString(), Does.Contain("尚未完成"));
+                Assert.That(startPeriodic.IsEnabled, Is.True);
+                Assert.That(startPeriodic.ToolTip, Is.Null);
                 Assert.That(sendOnce.IsEnabled, Is.True);
             });
         }
@@ -1255,10 +1512,11 @@ public sealed class OnlineCanConsoleWindowTests
             scope: CanDeviceTimestampScope.Device,
             resetBehavior: CanDeviceTimestampResetBehavior.DeviceOpen);
 
-    private static IList GetPrivateCollection(object instance, string fieldName) =>
-        (IList)instance.GetType()
-            .GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(instance)!;
+    private static IList GetPrivateCollection(object instance, string fieldName)
+    {
+        if (instance is OnlineCanConsoleWindow window) instance = window.WorkspaceControl;
+        return (IList)instance.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(instance)!;
+    }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {

@@ -1,0 +1,752 @@
+<UserControl x:Class="CanDataAnalyse.App.Workspace.AnalysisWorkspaceControl"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="clr-namespace:CanDataAnalyse.App.Controls"
+        xmlns:charting="clr-namespace:CanDataAnalyse.App.Charting"
+        xmlns:workspace="clr-namespace:CanDataAnalyse.App.Workspace"
+        PreviewKeyDown="AnalysisWorkspace_PreviewKeyDown"
+        AllowDrop="True"
+        PreviewDragEnter="AnalysisWorkspace_PreviewDragEnter"
+        PreviewDragOver="AnalysisWorkspace_PreviewDragOver"
+        PreviewDragLeave="AnalysisWorkspace_PreviewDragLeave"
+        Drop="AnalysisWorkspace_Drop"
+        Background="#F4F6F8">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <Style x:Key="PrimaryCommandButtonStyle"
+               TargetType="{x:Type Button}">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#2563EB" />
+            <Setter Property="BorderBrush" Value="#1D4ED8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="18,6" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#1D4ED8" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#1E40AF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#1E40AF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.48" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ToggleSwitchCheckBoxStyle"
+               TargetType="{x:Type CheckBox}">
+            <Setter Property="Foreground" Value="#1E293B" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type CheckBox}">
+                        <Grid Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="Track"
+                                    Width="34"
+                                    Height="18"
+                                    CornerRadius="9"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,7,0">
+                                <Border.Background>
+                                    <SolidColorBrush Color="#CBD5E1" />
+                                </Border.Background>
+                                <Border.BorderBrush>
+                                    <SolidColorBrush Color="#94A3B8" />
+                                </Border.BorderBrush>
+                                <Border x:Name="Thumb"
+                                        Width="12"
+                                        Height="12"
+                                        CornerRadius="6"
+                                        Background="#FFFFFF"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        Margin="2,0,0,0"
+                                        RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform>
+                                        <TransformGroup>
+                                            <ScaleTransform x:Name="ThumbScale" ScaleX="1" ScaleY="1" />
+                                            <TranslateTransform x:Name="ThumbTransform" X="0" />
+                                        </TransformGroup>
+                                    </Border.RenderTransform>
+                                </Border>
+                            </Border>
+                            <ContentPresenter Grid.Column="1"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ThumbTransform"
+                                                             Storyboard.TargetProperty="X"
+                                                             To="16"
+                                                             Duration="0:0:0.18">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <ColorAnimation Storyboard.TargetName="Track"
+                                                            Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                                            To="#2563EB"
+                                                            Duration="0:0:0.18" />
+                                            <ColorAnimation Storyboard.TargetName="Track"
+                                                            Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                                            To="#1D4ED8"
+                                                            Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ThumbTransform"
+                                                             Storyboard.TargetProperty="X"
+                                                             To="0"
+                                                             Duration="0:0:0.18">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <ColorAnimation Storyboard.TargetName="Track"
+                                                            Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                                            To="#CBD5E1"
+                                                            Duration="0:0:0.18" />
+                                            <ColorAnimation Storyboard.TargetName="Track"
+                                                            Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                                            To="#94A3B8"
+                                                            Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ThumbScale"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="1.1"
+                                                             Duration="0:0:0.12" />
+                                            <DoubleAnimation Storyboard.TargetName="ThumbScale"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="1.1"
+                                                             Duration="0:0:0.12" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ThumbScale"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="1"
+                                                             Duration="0:0:0.12" />
+                                            <DoubleAnimation Storyboard.TargetName="ThumbScale"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="1"
+                                                             Duration="0:0:0.12" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.48" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <HierarchicalDataTemplate DataType="{x:Type workspace:SignalTreeMessageItem}"
+                                  ItemsSource="{Binding Signals}">
+            <Border Padding="3,1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
+                                <Setter Property="Background" Value="#DBEAFE" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel Orientation="Horizontal"
+                            Opacity="{Binding CoverageOpacity}">
+                    <TextBlock Text="{Binding Header}"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding CoverageText}"
+                               Foreground="#94A3B8"
+                               FontSize="11"
+                               Margin="8,0,0,0" />
+                </StackPanel>
+            </Border>
+        </HierarchicalDataTemplate>
+        <DataTemplate DataType="{x:Type workspace:SignalTreeSignalItem}">
+            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                      Visibility="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                      Opacity="{Binding DisplayOpacity}"
+                      Checked="SignalSelection_Changed"
+                      Unchecked="SignalSelection_Changed"
+                      Padding="2">
+                <Border Padding="3,1">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
+                                    <Setter Property="Background" Value="#DBEAFE" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Name}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Unit}"
+                                   Foreground="#64748B"
+                                   FontSize="11"
+                                   Margin="8,0,0,0" />
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding CoverageText}"
+                                   Foreground="#94A3B8"
+                                   FontSize="11"
+                                   Margin="8,0,0,0" />
+                    </Grid>
+                </Border>
+            </CheckBox>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+    <DockPanel>
+        <ToolBarTray DockPanel.Dock="Top" Background="#EEF2F5">
+            <ToolBar>
+                <Button x:Name="OpenDbcButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Document}"
+                        Content="{DynamicResource Main.OpenDbc}"
+                        Padding="12,4"
+                        Click="OpenDbc_Click" />
+                <Button x:Name="OpenLogButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.OpenFile}"
+                        Content="{DynamicResource Main.OpenLog}"
+                        Padding="12,4"
+                        Click="OpenLog_Click" />
+                <Button x:Name="CsvTemplateButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Table}"
+                        Content="{DynamicResource Main.CsvTemplate}"
+                        Padding="12,4"
+                        Click="CsvTemplate_Click" />
+                <Separator />
+                <Button x:Name="GenerateChartButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Chart}"
+                        Content="{DynamicResource Main.Generate}"
+                        Style="{StaticResource PrimaryCommandButtonStyle}"
+                        ToolTip="{DynamicResource Main.Generate.ToolTip}"
+                        Click="GenerateChart_Click" />
+                <Button x:Name="CancelGenerationButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Cancel}"
+                        Content="{DynamicResource Common.Cancel}"
+                        Padding="12,4"
+                        IsEnabled="False"
+                        Click="CancelGeneration_Click" />
+                <Separator />
+                <Button x:Name="ExportPngButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Picture}"
+                        Content="{DynamicResource Main.ExportPng}"
+                        Padding="12,4"
+                        IsEnabled="False"
+                        Click="ExportPng_Click" />
+                <Button x:Name="ExportExcelButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ExportExcel}"
+                        Content="{DynamicResource Main.ExportExcel}"
+                        Padding="12,4"
+                        IsEnabled="False"
+                        Click="ExportExcel_Click" />
+                <!-- Keep the legacy file-follow implementation without exposing it. -->
+                <StackPanel x:Name="LegacyFileFollowPanel"
+                            Orientation="Horizontal"
+                            Visibility="Collapsed">
+                <Separator />
+                <Button x:Name="StartFollowButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Play}"
+                        Content="{DynamicResource Follow.Entry}"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="FollowEntry_Click" />
+                <Border x:Name="FollowCompactStateBadge"
+                        Background="#E2E8F0"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        Margin="8,0,4,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="FollowCompactStateBadgeText"
+                               Text="{DynamicResource Follow.Badge.Stopped}"
+                               Foreground="#334155"
+                               FontWeight="SemiBold" />
+                </Border>
+                <StackPanel x:Name="FollowActivePanel"
+                            Orientation="Horizontal"
+                            Visibility="Collapsed">
+                <Button x:Name="PauseFollowButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Pause}"
+                        Content="{DynamicResource Follow.Pause}"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="PauseFollow_Click" />
+                <Button x:Name="ResumeFollowButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Play}"
+                        Content="{DynamicResource Follow.Resume}"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="ResumeFollow_Click" />
+                <Button x:Name="StopFollowButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Stop}"
+                        Content="{DynamicResource Follow.Stop}"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="StopFollow_Click" />
+                <Border x:Name="FollowStateBadge"
+                        Background="#E2E8F0"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        Margin="8,0,4,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="FollowStateBadgeText"
+                               Text="{DynamicResource Follow.Badge.Stopped}"
+                               Foreground="#334155"
+                               FontWeight="SemiBold" />
+                </Border>
+                <TextBlock Text="{DynamicResource Follow.Refresh}"
+                           VerticalAlignment="Center"
+                           Margin="8,0,4,0" />
+                <ComboBox x:Name="FollowPollIntervalBox"
+                          Width="78"
+                          SelectedIndex="1">
+                    <ComboBoxItem Content="100 ms" Tag="100" />
+                    <ComboBoxItem Content="200 ms" Tag="200" />
+                    <ComboBoxItem Content="500 ms" Tag="500" />
+                    <ComboBoxItem Content="1000 ms" Tag="1000" />
+                </ComboBox>
+                <TextBlock Text="{DynamicResource Follow.Window}"
+                           VerticalAlignment="Center"
+                           Margin="8,0,4,0" />
+                <ComboBox x:Name="FollowWindowBox"
+                          Width="78"
+                          SelectedIndex="2">
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.10s}" Tag="10" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.30s}" Tag="30" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.60s}" Tag="60" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.5m}" Tag="300" />
+                    <ComboBoxItem Content="{DynamicResource Follow.Window.All}" Tag="0" />
+                </ComboBox>
+                <Button x:Name="ResumeFollowLatestButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.FollowLatest}"
+                        Content="{DynamicResource Follow.ResumeLatest}"
+                        Padding="10,4"
+                        IsEnabled="False"
+                        Click="ResumeFollowLatest_Click" />
+                </StackPanel>
+                </StackPanel>
+                <Separator />
+                <Button x:Name="OnlineChartButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.LiveChart}"
+                        Content="{DynamicResource Online.Chart.Start}"
+                        Padding="12,4"
+                        Click="OnlineChart_Click" />
+                <Button x:Name="ResumeOnlineChartButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.FollowLatest}"
+                        Content="{DynamicResource Online.Chart.Resume}"
+                        Padding="10,4"
+                        Visibility="Collapsed"
+                        Click="ResumeOnlineChart_Click" />
+                <Button x:Name="MainSettingsButton" Content="{DynamicResource Main.Settings}"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Settings}"
+                        Padding="12,4" Click="MainSettings_Click" />
+                <Border x:Name="OnlineCanStateBadge"
+                        Background="#E2E8F0"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        Margin="4,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="OnlineCanStateBadgeText"
+                               Text="{DynamicResource Online.State.Disconnected}"
+                               Foreground="#334155"
+                               FontWeight="SemiBold" />
+                </Border>
+            </ToolBar>
+            <ToolBar Band="0"
+                     BandIndex="1"
+                     HorizontalAlignment="Right">
+                <Button x:Name="LanguageButton"
+                        ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Language}"
+                        Content="{DynamicResource Main.LanguageButton}"
+                        Padding="12,4"
+                        Click="LanguageButton_Click">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem x:Name="ChineseLanguageMenuItem"
+                                      Header="简体中文"
+                                      Tag="zh-CN"
+                                      IsCheckable="True"
+                                      Click="LanguageMenuItem_Click" />
+                            <MenuItem x:Name="EnglishLanguageMenuItem"
+                                      Header="English"
+                                      Tag="en-US"
+                                      IsCheckable="True"
+                                      Click="LanguageMenuItem_Click" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+            </ToolBar>
+        </ToolBarTray>
+
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="#D7DEE6"
+                BorderThickness="0,1,0,0"
+                Background="#FFFFFF"
+                Padding="12,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="FileStatusText"
+                               Text="{DynamicResource Main.Status.Files.Empty}"
+                               Foreground="#334155"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="DiagnosticSummaryText"
+                               Text="{DynamicResource Main.Status.Ready}"
+                               Foreground="#64748B"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                    <WrapPanel Orientation="Horizontal"
+                                 Margin="0,4,0,0">
+                        <TextBlock x:Name="CsvMatchStatusText"
+                                   Text="{DynamicResource CsvMatch.NotApplicable}"
+                                   Foreground="#64748B"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                        <Button x:Name="ValidateCsvTemplateButton"
+                                ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Validate}"
+                                Content="{DynamicResource CsvMatch.Revalidate}"
+                                Padding="8,1"
+                                Margin="12,0,0,0"
+                                Click="ValidateCsvTemplate_Click" />
+                        <Button x:Name="CancelCsvTemplateValidationButton"
+                                ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Cancel}"
+                                Content="{DynamicResource CsvMatch.Cancel}"
+                                Padding="8,1"
+                                Margin="6,0,0,0"
+                                Click="CancelCsvTemplateValidation_Click" />
+                        <Button x:Name="ChangeCsvTemplateButton"
+                                ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Change}"
+                                Content="{DynamicResource CsvMatch.ChangeTemplate}"
+                                Padding="8,1"
+                                Margin="6,0,0,0"
+                                Click="ChangeCsvTemplate_Click" />
+                        <Button x:Name="EditCsvTemplateButton"
+                                ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Edit}"
+                                Content="{DynamicResource CsvMatch.EditTemplate}"
+                                Padding="8,1"
+                                Margin="6,0,0,0"
+                                Click="EditCsvTemplate_Click" />
+                        <Button x:Name="CsvTemplateMatchDetailsButton"
+                                ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.Details}"
+                                Content="{DynamicResource CsvDiscovery.Details}"
+                                Padding="8,1"
+                                Margin="6,0,0,0"
+                                IsEnabled="False"
+                                Click="CsvTemplateMatchDetails_Click" />
+                        <TextBlock x:Name="FollowStatusText"
+                                   Text="{DynamicResource Follow.Status.NotStarted}"
+                                   Visibility="Collapsed"
+                                   Foreground="#64748B"
+                                   VerticalAlignment="Center"
+                                   Margin="12,0,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </WrapPanel>
+                    <TextBlock x:Name="OnlineCanHealthText"
+                               Text="{DynamicResource Online.Health.Disconnected}"
+                               Foreground="#64748B"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="OnlineChartStatusText"
+                               Foreground="#64748B"
+                               Margin="0,4,0,0"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="1"
+                            Width="320"
+                            Margin="16,0,0,0">
+                    <TextBlock x:Name="ProgressDetailText"
+                        Text="{DynamicResource Main.Progress.Initial}"
+                               Foreground="#64748B"
+                               HorizontalAlignment="Right" />
+                    <ProgressBar x:Name="GenerationProgressBar"
+                                 Height="8"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="0"
+                                 Margin="0,6,0,0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Margin="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SignalPanelColumn"
+                                  Width="280"
+                                  MinWidth="34"
+                                  MaxWidth="440" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" MinWidth="0" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="SignalPanelCollapsedRail"
+                    Background="#FFFFFF"
+                    BorderBrush="#D7DEE6"
+                    BorderThickness="1"
+                    Visibility="Collapsed">
+                <Button x:Name="ExpandSignalPanelButton"
+                        Content="›"
+                        AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                        ContentTemplate="{DynamicResource IconOnlyButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ChevronRight}"
+                        Width="34"
+                        Height="34"
+                        Padding="0"
+                        FontSize="20"
+                        FontWeight="SemiBold"
+                        ToolTip="{DynamicResource SignalPanel.Expand}"
+                        Click="ExpandSignalPanel_Click" />
+            </Border>
+
+            <Border x:Name="SignalPanelContent"
+                    Background="#FFFFFF"
+                    BorderBrush="#D7DEE6"
+                    BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid x:Name="SignalPanelHeaderGrid"
+                          Margin="10,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource SignalPanel.Title}"
+                                   FontSize="16"
+                                   FontWeight="SemiBold" />
+                        <TextBlock x:Name="SelectedSignalCountText"
+                                   Grid.Column="1"
+                               Text="{DynamicResource SignalPanel.SelectedZero}"
+                                   Foreground="#2563EB"
+                                   VerticalAlignment="Center" />
+                        <Button x:Name="CollapseSignalPanelButton"
+                                AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                                ContentTemplate="{DynamicResource IconOnlyButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ChevronLeft}"
+                                Grid.Column="2"
+                                Content="‹"
+                                Width="36"
+                                Height="34"
+                                Padding="0"
+                                FontSize="20"
+                                FontWeight="SemiBold"
+                                Margin="8,0,0,0"
+                                ToolTip="{DynamicResource SignalPanel.Collapse}"
+                                Click="CollapseSignalPanel_Click" />
+                    </Grid>
+                    <Grid Grid.Row="1"
+                          Margin="9,0,9,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <CheckBox x:Name="OnlySelectedSignalsCheckBox"
+                                      Style="{StaticResource ToggleSwitchCheckBoxStyle}"
+                                      Content="{DynamicResource SignalPanel.OnlySelected}"
+                                      Checked="OnlySelectedSignals_Changed"
+                                      Unchecked="OnlySelectedSignals_Changed" />
+                            <CheckBox x:Name="HideMissingMessagesCheckBox"
+                                      Style="{StaticResource ToggleSwitchCheckBoxStyle}"
+                                      Content="{DynamicResource SignalPanel.HideMissingMessages}"
+                                      Margin="0,6,0,0"
+                                      Checked="HideMissingMessages_Changed"
+                                      Unchecked="HideMissingMessages_Changed" />
+                        </StackPanel>
+                        <ComboBox x:Name="SignalSortModeComboBox"
+                                  Grid.Column="1"
+                                  Width="88"
+                                  Margin="6,0,0,0"
+                                  VerticalAlignment="Top"
+                                  ToolTip="{DynamicResource SignalPanel.SortMode}"
+                                  SelectionChanged="SignalSortModeComboBox_SelectionChanged">
+                            <ComboBoxItem Content="{DynamicResource SignalPanel.SortById}"
+                                          Tag="Id" />
+                            <ComboBoxItem Content="{DynamicResource SignalPanel.SortAlphabetically}"
+                                          Tag="Alphabetical" />
+                        </ComboBox>
+                    </Grid>
+                    <Grid Grid.Row="2"
+                          Margin="9,0,9,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid>
+                            <TextBox x:Name="SignalSearchBox"
+                                     Padding="7,5"
+                                     ToolTip="{DynamicResource SignalPanel.SearchHint}"
+                                     TextChanged="SignalSearchBox_TextChanged" />
+                            <TextBlock Text="{DynamicResource SignalPanel.SearchHint}"
+                                       Foreground="#94A3B8"
+                                       Margin="9,0,6,0"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=SignalSearchBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                        <Button x:Name="ClearSignalSearchButton"
+                                AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                                ContentTemplate="{DynamicResource IconOnlyButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ClearSearch}"
+                                Grid.Column="1"
+                                Content="×"
+                                Width="28"
+                                Padding="0"
+                                Margin="4,0,0,0"
+                                ToolTip="{DynamicResource SignalPanel.ClearSearch}"
+                                Click="ClearSignalSearch_Click" />
+                    </Grid>
+                    <TreeView x:Name="SignalTree"
+                              Grid.Row="3"
+                              BorderThickness="0"
+                              Padding="4"
+                              ScrollViewer.CanContentScroll="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling">
+                        <TreeView.ItemContainerStyle>
+                            <Style TargetType="TreeViewItem">
+                                <Setter Property="IsExpanded"
+                                        Value="{Binding IsExpanded, Mode=TwoWay}" />
+                            </Style>
+                        </TreeView.ItemContainerStyle>
+                    </TreeView>
+                    <Grid Grid.Row="4"
+                          Background="#F8FAFC"
+                          Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DatabaseSummaryText"
+                                   Text="{DynamicResource SignalPanel.DbcNotLoaded}"
+                                   Foreground="#64748B"
+                                   FontSize="11"
+                                   Margin="9,6" />
+                        <Button x:Name="ClearSignalSelectionButton" Grid.Column="1"
+                                ContentTemplate="{DynamicResource IconButtonContent}" icons:ButtonIcon.Glyph="{x:Static icons:ButtonIcon.ClearSelection}"
+                                Content="{DynamicResource SignalPanel.ClearSelection}"
+                                Padding="8,2"
+                                Margin="0,4,9,4"
+                                Click="ClearSelection_Click" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <GridSplitter x:Name="SignalPanelSplitter"
+                          Grid.Column="1"
+                          Width="6"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          Background="#DCE3E8"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" />
+
+            <Border Grid.Column="2"
+                    Background="#FFFFFF"
+                    BorderBrush="#D7DEE6"
+                    BorderThickness="1">
+                <charting:ChartWorkspaceControl x:Name="ChartWorkspace" />
+            </Border>
+        </Grid>
+    </DockPanel>
+    <Border x:Name="DragImportOverlay"
+            Visibility="Collapsed"
+            Background="#CC0F172A"
+            Panel.ZIndex="10">
+        <StackPanel HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MaxWidth="520">
+            <TextBlock x:Name="DragImportStatusText"
+                       Foreground="#FFFFFF"
+                       FontSize="22"
+                       FontWeight="SemiBold"
+                       TextAlignment="Center" />
+            <TextBlock x:Name="DragImportFileListText"
+                       Foreground="#CBD5E1"
+                       FontSize="13"
+                       Margin="0,10,0,0"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+    </Border>
+    </Grid>
+</UserControl>

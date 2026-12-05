@@ -36,6 +36,7 @@ public sealed class WorkspaceImportCoordinator
                 string.Join(Environment.NewLine, preflight.Errors));
         }
 
+        var revision = _controller.WorkspaceRevision;
         var replacements = BuildReplacementItems(preflight);
         if (replacements.Count > 0 &&
             !_replacementPrompt.ConfirmReplacement(replacements))
@@ -84,6 +85,8 @@ public sealed class WorkspaceImportCoordinator
             }
         }
 
+        if (cancellationToken.IsCancellationRequested || revision != _controller.WorkspaceRevision)
+            return WorkspaceOperationResult.Canceled("导入已取消或工作区已更改，请重新导入。");
         WorkspaceOperationResult result = WorkspaceOperationResult.Success();
         if (preflight.DatabasePath is not null && parseResult is not null)
         {

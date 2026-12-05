@@ -61,6 +61,15 @@ public sealed class OnlineSignalSampleDecoder
 
         foreach (var signal in binding.Signals)
         {
+            if (!CanSignalMultiplexingEvaluator.IsActive(
+                    frame,
+                    binding.Message,
+                    signal.Definition,
+                    _decoder))
+            {
+                continue;
+            }
+
             var result = _decoder.Decode(frame, signal.Definition);
             if (result.IsSupported && result.PhysicalValue is { } value && double.IsFinite(value))
             {

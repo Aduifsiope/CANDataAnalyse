@@ -160,6 +160,32 @@ public sealed class LogTimestampResolverTests
     }
 
     [Test]
+    public async Task AscAbsoluteSecondsOfDayAdvancesDateAcrossMidnight()
+    {
+        var path = WriteCsv(
+            "date Fri Aug 14 11:59:59 PM 2026\n" +
+            "base hex timestamps absolute\n" +
+            "86399.500000 1 333 Rx d 1 12\n" +
+            "0.500000 1 333 Rx d 1 13\n");
+        var frames = new List<CanFrame>();
+
+        await new AscLogFrameParser().ParseAsync(
+            new LogParseRequest(path),
+            (frame, _) =>
+            {
+                frames.Add(frame);
+                return ValueTask.CompletedTask;
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(frames, Has.Count.EqualTo(2));
+            Assert.That(frames[1].TimestampSeconds - frames[0].TimestampSeconds,
+                Is.EqualTo(1d).Within(0.000_001));
+        });
+    }
+
+    [Test]
     public async Task StandardAscAbsoluteTimestampRemainsOffsetFromHeaderTime()
     {
         var path = WriteCsv(

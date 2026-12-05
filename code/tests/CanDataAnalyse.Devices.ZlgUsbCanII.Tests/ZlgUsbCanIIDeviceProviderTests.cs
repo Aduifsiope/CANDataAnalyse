@@ -1,4 +1,5 @@
 using CanDataAnalyse.Core.Domain;
+using CanDataAnalyse.Devices.Adapters;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.Devices.Frames;
@@ -9,6 +10,25 @@ namespace CanDataAnalyse.Devices.ZlgUsbCanII.Tests;
 
 public sealed class ZlgUsbCanIIDeviceProviderTests
 {
+    [Test]
+    public async Task FailedIdentityRollbackRetainsHandleUntilDisposalRetrySucceeds()
+    {
+        var native = CreateNative();
+        var provider = new ZlgUsbCanIIDeviceProvider(native, new FakeHostClock());
+        var selected = (await provider.EnumerateAsync(CancellationToken.None)).Single();
+        native.Devices[0] = native.Devices[0] with { SerialNumber = "REPLACED" };
+        native.CloseResult = 0;
+        var error = Assert.ThrowsAsync<CanDeviceOperationException>(async () => await provider.OpenAsync(selected, CancellationToken.None));
+        Assert.That(error!.Error.Code, Is.EqualTo(CanDeviceErrorCode.CloseFailed));
+        Assert.Throws<CanDeviceOperationException>(() => provider.Dispose());
+        var busy = Assert.ThrowsAsync<CanDeviceOperationException>(async () => await provider.OpenAsync(selected, CancellationToken.None));
+        Assert.That(busy!.Error.Code, Is.EqualTo(CanDeviceErrorCode.DeviceBusy));
+        native.CloseResult = 1;
+        provider.Dispose();
+        Assert.That(native.ClosedDeviceHandles, Has.Count.EqualTo(3));
+        Assert.That(native.ClosedDeviceHandles.Distinct().Count(), Is.EqualTo(1));
+    }
+
     [Test]
     public async Task Enumerate_reports_independent_classic_can_capabilities()
     {
@@ -84,7 +104,7 @@ public sealed class ZlgUsbCanIIDeviceProviderTests
     }
 
     [Test]
-    public async Task Enumerate_and_configure_supports_connected_usbcanfd_200u_as_classic_can()
+    public async Task Enumerate_and_configure_exposes_usbcanfd_200u_hardware_capabilities()
     {
         var native = new FakeZlgUsbCanNativeApi();
         native.Devices.Add(new ZlgUsbCanBoardInfo(
@@ -110,7 +130,10 @@ public sealed class ZlgUsbCanIIDeviceProviderTests
             Assert.That(descriptor.DisplayName, Does.Contain("USBCANFD-200U"));
             Assert.That(descriptor.DeviceInstanceId, Does.Contain(":41:0:"));
             Assert.That(descriptor.Capabilities.Protocols,
-                Is.EqualTo(CanProtocolCapabilities.ClassicCan));
+                Is.EqualTo(CanProtocolCapabilities.ClassicCan | CanProtocolCapabilities.CanFd));
+            Assert.That(descriptor.Capabilities.SupportsTermination, Is.True);
+            Assert.That(descriptor.Capabilities.Bitrates.DataBitrates,
+                Does.Contain(2_000_000));
             Assert.That(descriptor.Capabilities.Bitrates.ArbitrationBitrates,
                 Does.Not.Contain(20_000));
             Assert.That(configured.Succeeded, Is.True);
@@ -120,6 +143,203 @@ public sealed class ZlgUsbCanIIDeviceProviderTests
                 Is.EqualTo(ZlgUsbCanDeviceProfile.UsbCanFd200U.DeviceType));
             Assert.That(native.Initializations.Single().DeviceType,
                 Is.EqualTo(ZlgUsbCanDeviceProfile.UsbCanFd200U.DeviceType));
+        });
+    }
+
+    [Test]
+    public async Task Configure_can_fd_sets_protocol_bitrates_and_termination_in_sdk_order()
+    {
+        var native = CreateCanFdNative();
+        using var provider = new ZlgUsbCanIIDeviceProvider(native, new FakeHostClock());
+        var descriptor = (await provider.EnumerateAsync(CancellationToken.None)).Single();
+        var connection = await provider.OpenAsync(descriptor, CancellationToken.None);
+        var configuration = new CanChannelConfiguration(
+            0,
+            CanProtocolType.CanFd,
+            500_000,
+            2_000_000,
+            CanChannelMode.Normal,
+            CanAcceptanceFilter.AcceptAll,
+            TerminationEnabled: true);
+
+        var result = await connection.ConfigureChannelAsync(configuration, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(native.Protocols.Single().Protocol, Is.EqualTo(CanProtocolType.CanFd));
+            Assert.That(native.BaudRates.Single().Bitrate, Is.EqualTo(500_000));
+            Assert.That(native.DataBitrates.Single().Bitrate, Is.EqualTo(2_000_000));
+            Assert.That(native.Initializations, Has.Count.EqualTo(1));
+            Assert.That(native.Terminations.Single().Enabled, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Can_fd_channel_receives_and_transmits_fd_frames()
+    {
+        var native = CreateCanFdNative();
+        native.ReceiveCounts.Enqueue(0);
+        native.ReceiveCounts.Enqueue(1);
+        native.ReceiveCounts.Enqueue(0);
+        native.ReceiveCounts.Enqueue(0);
+        native.CanFdReceiveResults.Enqueue(new ZlgUsbCanFdReceiveResult(1,
+        [
+            new ZlgUsbCanFdObject(0x123, 12, Enumerable.Range(0, 12).Select(i => (byte)i).ToArray(),
+                Flags: 1, Timestamp: 1234),
+        ]));
+        using var provider = new ZlgUsbCanIIDeviceProvider(native, new FakeHostClock());
+        var descriptor = (await provider.EnumerateAsync(CancellationToken.None)).Single();
+        var connection = await provider.OpenAsync(descriptor, CancellationToken.None);
+        var configuration = new CanChannelConfiguration(0, CanProtocolType.CanFd, 500_000, 2_000_000,
+            CanChannelMode.Normal, CanAcceptanceFilter.AcceptAll, true);
+        Assert.That((await connection.ConfigureChannelAsync(configuration, CancellationToken.None)).Succeeded, Is.True);
+        Assert.That((await connection.StartChannelAsync(0, CancellationToken.None)).Succeeded, Is.True);
+
+        var batch = await connection.ReceiveAsync(0, CancellationToken.None);
+        var frame = CanDeviceFrame.CreateCanFdDataFrame(0x456, CanFrameFormat.Standard, 9,
+            Enumerable.Range(0, 12).Select(i => (byte)i).ToArray(), bitRateSwitch: true);
+        var sent = await connection.SendAsync(new CanSendRequest(0, frame), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(batch.Frames.Single().Protocol, Is.EqualTo(CanProtocolType.CanFd));
+            Assert.That(batch.Frames.Single().DlcCode, Is.EqualTo(9));
+            Assert.That(batch.Frames.Single().BitRateSwitch, Is.True);
+            Assert.That(sent.Result.Succeeded, Is.True);
+            Assert.That(native.CanFdTransmissions.Single().Frames.Single().DataLength, Is.EqualTo(12));
+        });
+    }
+
+    [Test]
+    public async Task Mixed_classic_and_fd_backlog_remains_ordered_across_batches()
+    {
+        const int halfBatch = 1250;
+        var native = CreateCanFdNative();
+        foreach (var count in new uint[]
+                 {
+                     2500, 2500, 1250, 1250,
+                     1250, 1250, 0, 0,
+                 })
+            native.ReceiveCounts.Enqueue(count);
+        native.ReceiveResults.Enqueue(new ZlgUsbCanReceiveResult(
+            halfBatch,
+            Enumerable.Range(1000, halfBatch)
+                .Select(timestamp => new ZlgUsbCanObject(0x100, 1, [0x01], (ulong)timestamp))
+                .ToArray()));
+        native.CanFdReceiveResults.Enqueue(new ZlgUsbCanFdReceiveResult(
+            halfBatch,
+            Enumerable.Range(0, halfBatch)
+                .Select(timestamp => new ZlgUsbCanFdObject(0x200, 1, [0x02], 0, (ulong)timestamp))
+                .ToArray()));
+        native.ReceiveResults.Enqueue(new ZlgUsbCanReceiveResult(
+            halfBatch,
+            Enumerable.Range(2250, halfBatch)
+                .Select(timestamp => new ZlgUsbCanObject(0x100, 1, [0x01], (ulong)timestamp))
+                .ToArray()));
+        native.CanFdReceiveResults.Enqueue(new ZlgUsbCanFdReceiveResult(
+            halfBatch,
+            Enumerable.Range(1250, halfBatch)
+                .Select(timestamp => new ZlgUsbCanFdObject(0x200, 1, [0x02], 0, (ulong)timestamp))
+                .ToArray()));
+        using var provider = new ZlgUsbCanIIDeviceProvider(native, new FakeHostClock());
+        var descriptor = (await provider.EnumerateAsync(CancellationToken.None)).Single();
+        var connection = await provider.OpenAsync(descriptor, CancellationToken.None);
+        var configuration = new CanChannelConfiguration(0, CanProtocolType.CanFd, 500_000, 2_000_000,
+            CanChannelMode.Normal, CanAcceptanceFilter.AcceptAll, true);
+        Assert.That((await connection.ConfigureChannelAsync(configuration, CancellationToken.None)).Succeeded, Is.True);
+        Assert.That((await connection.StartChannelAsync(0, CancellationToken.None)).Succeeded, Is.True);
+
+        var first = await connection.ReceiveAsync(0, CancellationToken.None);
+        var second = await connection.ReceiveAsync(0, CancellationToken.None);
+        var third = await connection.ReceiveAsync(0, CancellationToken.None);
+        var timestamps = first.Frames.Concat(second.Frames).Concat(third.Frames)
+            .Select(frame => frame.DeviceTimestampRaw!.Value)
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(timestamps, Has.Length.EqualTo(halfBatch * 4));
+            Assert.That(timestamps, Is.Ordered.Ascending);
+        });
+    }
+
+    [Test]
+    public async Task Filtered_classic_error_frame_does_not_advance_fd_release_watermark()
+    {
+        var native = CreateCanFdNative();
+        foreach (var count in new uint[] { 2, 2, 1, 1, 1, 1, 0, 0 })
+            native.ReceiveCounts.Enqueue(count);
+        native.ReceiveResults.Enqueue(new ZlgUsbCanReceiveResult(1,
+            [new ZlgUsbCanObject(0x20000000 | 0x4, 0, [], 10)]));
+        native.CanFdReceiveResults.Enqueue(new ZlgUsbCanFdReceiveResult(1,
+            [new ZlgUsbCanFdObject(0x200, 1, [0x02], 0, 100)]));
+        native.ReceiveResults.Enqueue(new ZlgUsbCanReceiveResult(1,
+            [new ZlgUsbCanObject(0x100, 1, [0x01], 50)]));
+        native.CanFdReceiveResults.Enqueue(new ZlgUsbCanFdReceiveResult(1,
+            [new ZlgUsbCanFdObject(0x200, 1, [0x03], 0, 110)]));
+        using var provider = new ZlgUsbCanIIDeviceProvider(native, new FakeHostClock());
+        var descriptor = (await provider.EnumerateAsync(CancellationToken.None)).Single();
+        var connection = await provider.OpenAsync(descriptor, CancellationToken.None);
+        var configuration = new CanChannelConfiguration(0, CanProtocolType.CanFd, 500_000, 2_000_000,
+            CanChannelMode.Normal, CanAcceptanceFilter.AcceptAll, true);
+        Assert.That((await connection.ConfigureChannelAsync(configuration, CancellationToken.None)).Succeeded, Is.True);
+        Assert.That((await connection.StartChannelAsync(0, CancellationToken.None)).Succeeded, Is.True);
+
+        var first = await connection.ReceiveAsync(0, CancellationToken.None);
+        var second = await connection.ReceiveAsync(0, CancellationToken.None);
+        var timestamps = first.Frames.Concat(second.Frames)
+            .Select(frame => frame.DeviceTimestampRaw!.Value)
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(timestamps, Is.EqualTo(new ulong[] { 50, 100, 110 }));
+            Assert.That(first.ReportedErrorFrames + second.ReportedErrorFrames, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Stop_reports_undelivered_software_buffer_instead_of_discarding_it()
+    {
+        const int halfBatch = 1250;
+        var native = CreateCanFdNative();
+        foreach (var count in new uint[] { 2500, 2500, 1250, 1250 })
+            native.ReceiveCounts.Enqueue(count);
+        native.ReceiveResults.Enqueue(new ZlgUsbCanReceiveResult(
+            halfBatch,
+            Enumerable.Range(2500, halfBatch)
+                .Select(timestamp => new ZlgUsbCanObject(0x100, 1, [0x01], (ulong)timestamp))
+                .ToArray()));
+        native.CanFdReceiveResults.Enqueue(new ZlgUsbCanFdReceiveResult(
+            halfBatch,
+            Enumerable.Range(0, halfBatch)
+                .Select(timestamp => new ZlgUsbCanFdObject(0x200, 1, [0x02], 0, (ulong)timestamp))
+                .ToArray()));
+        using var provider = new ZlgUsbCanIIDeviceProvider(native, new FakeHostClock());
+        var descriptor = (await provider.EnumerateAsync(CancellationToken.None)).Single();
+        var connection = await provider.OpenAsync(descriptor, CancellationToken.None);
+        var configuration = new CanChannelConfiguration(0, CanProtocolType.CanFd, 500_000, 2_000_000,
+            CanChannelMode.Normal, CanAcceptanceFilter.AcceptAll, true);
+        Assert.That((await connection.ConfigureChannelAsync(configuration, CancellationToken.None)).Succeeded, Is.True);
+        Assert.That((await connection.StartChannelAsync(0, CancellationToken.None)).Succeeded, Is.True);
+
+        var first = await connection.ReceiveAsync(0, CancellationToken.None);
+        var stopped = await connection.StopChannelAsync(0, CancellationToken.None);
+        var drained = await ((IBufferedCanDeviceConnection)connection)
+            .DrainBufferedReceiveAsync(0, CancellationToken.None);
+        var stoppedAfterDrain = await connection.StopChannelAsync(0, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Frames, Has.Count.EqualTo(halfBatch));
+            Assert.That(stopped.Succeeded, Is.False);
+            Assert.That(stopped.Error?.Code, Is.EqualTo(CanDeviceErrorCode.DeviceBusy));
+            Assert.That(stopped.Error?.AdapterErrorCode, Is.EqualTo("ZLG_RECEIVE_BUFFER_NOT_DRAINED"));
+            Assert.That(drained.Frames, Has.Count.EqualTo(halfBatch));
+            Assert.That(drained.Frames.Select(frame => frame.DeviceTimestampRaw), Is.Ordered.Ascending);
+            Assert.That(stoppedAfterDrain.Succeeded, Is.True);
+            Assert.That(native.ResetChannelHandles, Has.Count.EqualTo(1));
         });
     }
 
@@ -343,6 +563,22 @@ public sealed class ZlgUsbCanIIDeviceProviderTests
             0,
             "ZLG0001",
             "USBCAN-II",
+            2,
+            "1.0.0",
+            "2.0.0",
+            "3.0.0",
+            "1.21.0"));
+        return native;
+    }
+
+    private static FakeZlgUsbCanNativeApi CreateCanFdNative()
+    {
+        var native = new FakeZlgUsbCanNativeApi();
+        native.Devices.Add(new ZlgUsbCanBoardInfo(
+            ZlgUsbCanDeviceProfile.UsbCanFd200U,
+            0,
+            "ZLGFD0001",
+            "USBCANFD-200U",
             2,
             "1.0.0",
             "2.0.0",

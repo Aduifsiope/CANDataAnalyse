@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:icons="clr-namespace:CanDataAnalyse.App.Controls"
         xmlns:online="clr-namespace:CanDataAnalyse.App.Online"
-        Width="540" MinWidth="460" SizeToContent="Height"
+        Width="920" MinWidth="780" SizeToContent="Height"
         ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="#F4F7FA" Closing="Window_Closing">
     <Window.Resources>
         <ResourceDictionary>
@@ -22,19 +22,35 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="110" />
         </Grid.ColumnDefinitions>
-        <TabControl Grid.ColumnSpan="2">
-            <TabItem Header="{DynamicResource Online.Settings.Display}">
+        <TabControl x:Name="SettingsTabs" Grid.ColumnSpan="2">
+            <TabItem x:Name="ChannelsTab" Header="{DynamicResource Online.Settings.Channels}" Visibility="Collapsed">
+                <Grid Margin="12,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="Can1Section" Padding="0,0,20,0">
+                        <StackPanel>
+                            <TextBlock Text="CAN1" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <online:OnlineChannelSettingsPanel x:Name="Can1Panel" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Background="#CBD5E1" />
+                    <Border x:Name="Can2Section" Grid.Column="2" Padding="20,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="CAN2" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <online:OnlineChannelSettingsPanel x:Name="Can2Panel" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="DisplayTab" Header="{DynamicResource Online.Settings.Display}">
                 <Grid Margin="12,16">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
                     <TextBlock x:Name="SettingLabel" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
                     <TextBox x:Name="ValueBox" Grid.Column="1" MinHeight="34" TextAlignment="Right" VerticalContentAlignment="Center" />
                 </Grid>
-            </TabItem>
-            <TabItem x:Name="Can1Tab" Header="CAN1" Visibility="Collapsed">
-                <online:OnlineChannelSettingsPanel x:Name="Can1Panel" Margin="12,16"/>
-            </TabItem>
-            <TabItem x:Name="Can2Tab" Header="CAN2" Visibility="Collapsed">
-                <online:OnlineChannelSettingsPanel x:Name="Can2Panel" Margin="12,16"/>
             </TabItem>
             <TabItem x:Name="RecordingTab" Header="{DynamicResource OnlineConsole.Recording.Settings}" Visibility="Collapsed">
                 <online:OnlineRecordingSettingsPanel x:Name="RecordingPanel" Margin="12,16"/>

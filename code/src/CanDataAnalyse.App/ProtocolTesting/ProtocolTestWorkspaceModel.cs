@@ -7,6 +7,7 @@ using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.ProtocolTesting;
 using CanDataAnalyse.Core.ProtocolTesting.Storage;
 using CanDataAnalyse.App.Online;
+using CanDataAnalyse.Devices.Injection;
 
 namespace CanDataAnalyse.App.ProtocolTesting;
 
@@ -14,10 +15,11 @@ internal sealed record ProtocolSignalChoice(TestSignalReference Reference, CanMe
 {
     public bool IsEnum => Signal.ValueDescriptions.Count > 0;
     public bool IsAvailable => true;
+    public string DisplayIdentity => ProtocolSignalIdentityText.Signal(Reference);
     public override string ToString() => $"0x{Reference.MessageId:X} / {Reference.MessageName} / {Reference.SignalName}";
 }
 
-internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? resultFiles = null, ProtocolTestDocument? document = null,
+internal sealed partial class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? resultFiles = null, ProtocolTestDocument? document = null,
     IProgress<ProtocolRunProgress>? runObserver = null, OnlineCanWorkspaceService? onlineWorkspace = null,
     TimeProvider? onlineTime = null) : IAsyncDisposable
 {
@@ -37,7 +39,7 @@ internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? res
     public ProtocolRunProgressState Progress { get; private set; } = new();
     public StoredProtocolRun? LastRun { get; private set; }
     public ProtocolRunResultReader? Results { get; private set; }
-    public bool IsRunning => Volatile.Read(ref activeOperation) is 1 or 3;
+    public bool IsRunning => Volatile.Read(ref activeOperation) is 1 or 3 or 4 or 6;
     public bool IsBusy => Volatile.Read(ref activeOperation) != 0;
     public bool IsLoadingResults { get; private set; }
     public bool ResultsLoadCanceled { get; private set; }
@@ -54,11 +56,13 @@ internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? res
     {
         CheckEditable();
         Database = null; DbcPath = DbcHash = LogPath = null; CsvTemplate = null; Signals = []; DbcDiagnostics = [];
+        BoundDbcError = null;
     }
 
     public async Task<bool> LoadDbcAsync(string path, bool confirmChangedBinding = false)
     {
         CheckEditable();
+        var definition = Document.Definition;
         var loaded = await Task.Run(async () =>
         {
             await using var guard = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -67,13 +71,15 @@ internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? res
             return (hash, parsed);
         });
         CheckEditable();
-        if (Document.Definition.Dbc is { } binding && binding.Sha256 != loaded.hash && !confirmChangedBinding) return false;
+        if (!ReferenceEquals(definition, Document.Definition)) throw new InvalidOperationException("TEST_DOCUMENT_CHANGED");
+        if (Document.Definition.Dbc is { } binding && !string.Equals(binding.Sha256, loaded.hash, StringComparison.OrdinalIgnoreCase) && !confirmChangedBinding) return false;
         Database = loaded.parsed.Database;
         DbcDiagnostics = loaded.parsed.Diagnostics;
         DbcPath = Path.GetFullPath(path); DbcHash = loaded.hash;
+        BoundDbcError = null;
         Signals = Array.AsReadOnly(Database.Messages.SelectMany(m => m.Signals.Select(s => new ProtocolSignalChoice(
             new(m.Id, m.Format, m.ProtocolRule.RequiredProtocol, m.Name, s.Name, s.Unit), m, s))).ToArray());
-        if (Document.Definition.Dbc?.Sha256 != DbcHash)
+        if (!string.Equals(Document.Definition.Dbc?.Sha256, DbcHash, StringComparison.OrdinalIgnoreCase))
             Document.Edit(Document.Definition with { Dbc = new(Path.GetFileName(path), DbcHash) });
         return true;
     }
@@ -87,17 +93,20 @@ internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? res
     public IReadOnlyList<TestCaseIssue> Validate()
         => Validate(Document.Definition, Database, DbcHash, DbcDiagnostics);
 
-    public Task<IReadOnlyList<TestCaseIssue>> ValidateAsync()
+    public Task<IReadOnlyList<TestCaseIssue>> ValidateAsync(IReadOnlyCollection<Guid>? selectedInjectionTestIds = null)
     {
         var definition = Document.Definition; var database = Database; var hash = DbcHash; var diagnostics = DbcDiagnostics;
-        return Task.Run(() => Validate(definition, database, hash, diagnostics));
+        var selected = selectedInjectionTestIds?.ToArray();
+        return Task.Run(() => Validate(definition, database, hash, diagnostics, selected));
     }
 
     private static IReadOnlyList<TestCaseIssue> Validate(TestCaseDefinition definition, CanDatabase? database, string? hash,
-        IReadOnlyList<DbcParseDiagnostic> diagnostics)
+        IReadOnlyList<DbcParseDiagnostic> diagnostics, IReadOnlyCollection<Guid>? selectedInjectionTestIds = null)
     {
         if (database is null || hash is null) return [new("DBC_REQUIRED", null, "Dbc")];
-        var issues = ProtocolRunConfigurationValidator.Validate(definition, database, hash).ToList();
+        var issues = definition.FormatVersion == TestCaseDefinition.InjectionFormatVersion
+            ? BmsInjectionSuitePreflight.Prepare(definition, database, hash, selectedTestIds: selectedInjectionTestIds).Issues.ToList()
+            : ProtocolRunConfigurationValidator.Validate(definition, database, hash).ToList();
         if (diagnostics.Any(d => d.Severity == DbcDiagnosticSeverity.Error)) issues.Add(new("DBC_PARSE_INVALID", null, "Dbc"));
         return issues.AsReadOnly();
     }
@@ -235,18 +244,29 @@ internal sealed class ProtocolTestWorkspaceModel(IProtocolResultFileFactory? res
             Interlocked.Exchange(ref activeOperation, 0); finished.TrySetResult();
         }
     }
-    public async ValueTask DisposeAsync()
+    private Task? disposalTask;
+    private bool coordinatorDisposed, resultsDisposed;
+    public ValueTask DisposeAsync()
     {
-        Task? pending;
         lock (operationGate)
         {
-            if (disposed != 0) return;
-            disposed = 1; pending = operationFinished?.Task;
+            disposed = 1;
+            if (disposalTask is null || disposalTask.IsFaulted || disposalTask.IsCanceled)
+            {
+                var pending = operationFinished?.Task;
+                disposalTask = Task.Run(() => DisposeCoreAsync(pending));
+            }
+            return new(disposalTask);
         }
+    }
+    private async Task DisposeCoreAsync(Task? pending)
+    {
         Cancel();
-        if (pending is not null) await pending;
-        if (onlineCoordinator is not null) await onlineCoordinator.DisposeAsync();
-        if (Results is not null) await Results.DisposeAsync();
+        if (pending is not null) await pending.ConfigureAwait(false);
+        if (!coordinatorDisposed && onlineCoordinator is not null) await onlineCoordinator.DisposeAsync().ConfigureAwait(false);
+        coordinatorDisposed = true;
+        if (!resultsDisposed && Results is not null) await Results.DisposeAsync().ConfigureAwait(false);
+        resultsDisposed = true;
     }
     private TaskCompletionSource BeginOperation(int kind)
     {

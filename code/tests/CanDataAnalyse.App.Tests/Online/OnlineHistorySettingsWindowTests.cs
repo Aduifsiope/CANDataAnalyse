@@ -9,6 +9,29 @@ namespace CanDataAnalyse.App.Tests.Online;
 public sealed class OnlineHistorySettingsWindowTests
 {
     [Test]
+    public void FirstPageShowsCan1AndCan2TogetherBeforeDisplayAndRecording()
+    {
+        var window = new OnlineHistorySettingsWindow(OnlineHistorySetting.StreamCapacity, 100_000);
+        window.ConfigureRecording(new OnlineAscRecordingPreferences(1000, 1000, 60), true);
+        window.ShowChannels(2);
+        try
+        {
+            var tabs = (TabControl)window.FindName("SettingsTabs");
+            Assert.Multiple(() =>
+            {
+                Assert.That(tabs.SelectedItem, Is.SameAs(window.FindName("ChannelsTab")));
+                Assert.That(tabs.Items.IndexOf(window.FindName("ChannelsTab")), Is.EqualTo(0));
+                Assert.That(tabs.Items.IndexOf(window.FindName("DisplayTab")), Is.EqualTo(1));
+                Assert.That(tabs.Items.IndexOf(window.FindName("RecordingTab")), Is.EqualTo(2));
+                Assert.That(((FrameworkElement)window.FindName("Can1Section")).Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(((FrameworkElement)window.FindName("Can2Section")).Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(window.FirstChannel, Is.Not.SameAs(window.SecondChannel));
+            });
+        }
+        finally { window.Close(); }
+    }
+
+    [Test]
     public async Task ChannelCommandPreventsDuplicateClicksAndClosingBeforeCompletion()
     {
         var window = new OnlineHistorySettingsWindow(OnlineHistorySetting.StreamCapacity, 100_000);
@@ -116,7 +139,7 @@ public sealed class OnlineHistorySettingsWindowTests
             host.Show();
             host.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             grid.UpdateLayout();
-            Assert.That(OnlineCanConsoleWindow.VisibleRowCapacity(grid), Is.EqualTo(expectedRows));
+            Assert.That(OnlineCanWorkspaceControl.VisibleRowCapacity(grid), Is.EqualTo(expectedRows));
         }
         finally { host.Close(); }
     }

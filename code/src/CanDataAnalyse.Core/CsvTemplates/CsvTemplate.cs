@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace CanDataAnalyse.Core.CsvTemplates;
 
 public sealed record CsvTemplate(
@@ -14,7 +16,9 @@ public sealed record CsvTemplate(
     string? TimestampPattern = null,
     CsvFrameTextMappings? FrameTextMappings = null,
     CsvDataByteOrder DataByteOrder = CsvDataByteOrder.AsWritten,
-    CsvTimestampValueMode TimestampValueMode = CsvTimestampValueMode.Timestamp)
+    CsvTimestampValueMode TimestampValueMode = CsvTimestampValueMode.Timestamp,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UseDataPrefix = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DataPrefix = null)
 {
     public CsvFrameTextMappings EffectiveFrameTextMappings =>
         FrameTextMappings ?? CsvFrameTextMappings.Default;
@@ -70,6 +74,16 @@ public sealed record CsvTemplate(
         ValidateEnum(DataByteOrder, "Data 字节顺序");
         EffectiveFrameTextMappings.Validate();
 
+        if (UseDataPrefix)
+        {
+            if (DataFormat != CsvDataFormat.SingleColumnHexBytes)
+                throw new CsvTemplateValidationException("固定前缀只适用于单列 Data 模式。");
+            if (string.IsNullOrWhiteSpace(DataPrefix))
+                throw new CsvTemplateValidationException("启用固定前缀时，前缀不能为空。");
+            if (DataPrefix.Contains('\r') || DataPrefix.Contains('\n'))
+                throw new CsvTemplateValidationException("固定前缀不能包含换行。");
+        }
+
         if (TimestampValueMode == CsvTimestampValueMode.Interval &&
             TimestampFormat != CsvTimestampFormat.RelativeNumber)
         {
@@ -84,7 +98,8 @@ public sealed record CsvTemplate(
                 "整帧字节反转只适用于单列 Data 模式。");
         }
 
-        ArgumentNullException.ThrowIfNull(Columns);
+        if (Columns is null)
+            throw new CsvTemplateValidationException("模板缺少列映射配置。");
 
         var requiredColumns = new List<(string Name, int Index)>
         {

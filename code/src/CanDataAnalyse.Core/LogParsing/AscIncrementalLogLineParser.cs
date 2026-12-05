@@ -387,7 +387,9 @@ public sealed class AscIncrementalLogLineParser : IIncrementalLogLineParser
             var dlcIndex = attributeIndex + 2;
             if (GetToken(line, tokenRanges, dlcIndex).Equals(
                     "d",
-                    StringComparison.OrdinalIgnoreCase))
+                    StringComparison.OrdinalIgnoreCase) &&
+                !(int.TryParse(GetToken(line, tokenRanges, dlcIndex + 1), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out var declaredLength) && declaredLength == 32))
             {
                 dlcIndex++;
             }

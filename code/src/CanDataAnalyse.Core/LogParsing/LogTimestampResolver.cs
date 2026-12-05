@@ -78,10 +78,12 @@ public sealed class LogTimestampResolver
             endSeconds - (lastRelative ?? 0));
     }
 
-    public static LogTimestampResolver ForAsc(string filePath, Encoding encoding)
+    public static LogTimestampResolver ForAsc(string filePath, Encoding encoding, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(encoding);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (!File.Exists(filePath))
         {
@@ -98,12 +100,12 @@ public sealed class LogTimestampResolver
             csvFormat: null,
             info.LastWriteTime,
             endSeconds);
-        if (TrySetAscHeaderFromFile(filePath, encoding, resolver))
+        if (TrySetAscHeaderFromFile(filePath, encoding, resolver, cancellationToken))
         {
             return resolver;
         }
 
-        var lastRelative = LogTimestampTailScanner.FindLastAscTimestamp(filePath, encoding);
+        var lastRelative = LogTimestampTailScanner.FindLastAscTimestamp(filePath, encoding, cancellationToken);
         return new LogTimestampResolver(
             csvFormat: null,
             info.LastWriteTime,
@@ -113,7 +115,7 @@ public sealed class LogTimestampResolver
     private static bool TrySetAscHeaderFromFile(
         string filePath,
         Encoding encoding,
-        LogTimestampResolver resolver)
+        LogTimestampResolver resolver, CancellationToken cancellationToken)
     {
         using var stream = new FileStream(
             filePath,
@@ -136,6 +138,7 @@ public sealed class LogTimestampResolver
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (resolver.TrySetAscHeader(line))
             {
                 hasHeader = true;
@@ -215,6 +218,7 @@ public sealed class LogTimestampResolver
         }
 
         _ascUsesSecondsOfDay = true;
+        _timeOfDayDate = date;
         _ascHeaderBaseSeconds = ToUnixSeconds(ToLocalOffset(date));
     }
 
@@ -232,9 +236,13 @@ public sealed class LogTimestampResolver
 
     public long CorrectedAscTimestamps => _ascTimestampNormalizer.CorrectionCount;
 
-    public double ResolveAsc(double seconds, bool timestampsAreRelative = false) =>
-        (_ascHeaderBaseSeconds ?? _fallbackBaseSeconds) +
-        (timestampsAreRelative ? seconds : _ascTimestampNormalizer.Normalize(seconds));
+    public double ResolveAsc(double seconds, bool timestampsAreRelative = false)
+    {
+        if (!timestampsAreRelative && _ascUsesSecondsOfDay)
+            return ResolveTimeOfDay(seconds);
+        return (_ascHeaderBaseSeconds ?? _fallbackBaseSeconds) +
+            (timestampsAreRelative ? seconds : _ascTimestampNormalizer.Normalize(seconds));
+    }
 
     public bool TrySetAscHeader(string line)
     {

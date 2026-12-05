@@ -1,0 +1,105 @@
+<Window x:Class="CanDataAnalyse.App.ProtocolTesting.ProtocolSignalPickerWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="clr-namespace:CanDataAnalyse.App.Controls"
+        Title="选择 DBC 信号" Width="1180" Height="740" MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterOwner" Background="White" FontSize="13" Foreground="#253447"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/CanDataAnalyse.App;component/Resources/IconButtons.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <DataTemplate x:Key="MessageTemplate">
+                <Border x:Name="MessageDivider" BorderBrush="#DDE4ED" BorderThickness="0,0,0,1" Padding="0,0,0,10" ToolTip="{Binding Identity}">
+                <StackPanel>
+                    <DockPanel><TextBlock Text="{Binding Count}" DockPanel.Dock="Right" Foreground="#738196" FontSize="11"/>
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Identifier}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Node}" Foreground="#64748B" Margin="10,0,8,0" FontSize="11" VerticalAlignment="Center"/></StackPanel>
+                    </DockPanel>
+                    <TextBlock Text="{Binding Kind}" TextWrapping="Wrap" Foreground="#475569" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Foreground="#64748B" FontSize="12" Margin="0,6,0,0"/>
+                </StackPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="SignalTemplate">
+                <DockPanel ToolTip="{Binding DisplayIdentity}">
+                    <TextBlock Text="{Binding Signal.Unit}" DockPanel.Dock="Right" Foreground="#64748B" Margin="10,0,0,0"/>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Signal.Name}" TextWrapping="Wrap"/>
+                        <TextBlock Foreground="#738196" FontSize="12" Margin="0,5,0,0">
+                            <Run Text="{Binding Signal.StartBit, Mode=OneWay}"/><Run Text=" | "/><Run Text="{Binding Signal.Length, Mode=OneWay}"/><Run Text=" bit · "/><Run Text="{Binding Signal.ByteOrder, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="20,17,20,14">
+            <TextBlock Text="选择 DBC 信号" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock x:Name="DatabaseSummary" Foreground="#738196" FontSize="12" Margin="0,5,0,0"/>
+        </StackPanel>
+        <Border Grid.Row="1" BorderBrush="#DDE4ED" BorderThickness="0,1,0,1" Padding="20,12">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="140"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+                <Grid>
+                <TextBox x:Name="SearchBox" MinHeight="34" VerticalContentAlignment="Center" Padding="9,4" TextChanged="Filter_Changed"
+                         ToolTip="搜索 CAN ID（十六进制或十进制）、报文名、信号名、发送节点；空格分隔多个关键词"
+                         AutomationProperties.Name="搜索 CAN ID、报文名或信号名"/>
+                <TextBlock Text="搜索 CAN ID、报文名或信号名" Foreground="#738196" Margin="10,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
+                </Grid>
+                <Button Grid.Column="1" x:Name="ClearSearchButton" Content="清空搜索" icons:ButtonIcon.Glyph="CircleX" Margin="6,0,10,0"
+                        ContentTemplate="{DynamicResource IconOnlyButtonContent}" Width="34" Click="ClearSearch_Click"/>
+                <ComboBox Grid.Column="2" x:Name="NodeFilter" Margin="0,0,10,0" MinHeight="34" VerticalContentAlignment="Center" SelectionChanged="Filter_Changed" AutomationProperties.Name="发送节点"/>
+                <ComboBox Grid.Column="3" x:Name="KindFilter" MinHeight="34" VerticalContentAlignment="Center" SelectionChanged="Filter_Changed" AutomationProperties.Name="信号类型"/>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*" MinWidth="215"/><ColumnDefinition Width="1.8*" MinWidth="250"/><ColumnDefinition Width="1.05*" MinWidth="240"/></Grid.ColumnDefinitions>
+            <Border Background="#F8FAFC" BorderBrush="#DDE4ED" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <TextBlock x:Name="MessageCount" DockPanel.Dock="Top" Foreground="#738196" FontSize="12" Margin="15,12"/>
+                    <ListBox x:Name="MessageList" BorderThickness="0" Background="Transparent" ItemTemplate="{StaticResource MessageTemplate}"
+                             SelectionChanged="MessageList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="CAN 报文"/>
+                </DockPanel>
+            </Border>
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Border BorderBrush="#DDE4ED" BorderThickness="0,0,0,1" Padding="16,12">
+                    <StackPanel><TextBlock x:Name="MessageName" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="MessageSummary" Foreground="#738196" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0"/></StackPanel>
+                </Border>
+                <ListBox Grid.Row="1" x:Name="SignalList" BorderThickness="0" ItemTemplate="{StaticResource SignalTemplate}"
+                         SelectionChanged="SignalList_SelectionChanged" MouseDoubleClick="SignalList_MouseDoubleClick"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="报文中的信号"/>
+                <TextBlock Grid.Row="1" x:Name="EmptyMessage" Text="没有匹配的信号" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#738196" Visibility="Collapsed"/>
+            </Grid>
+            <Border Grid.Column="2" Background="#FBFCFE" BorderBrush="#DDE4ED" BorderThickness="1,0,0,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="DetailPanel" Margin="16"/>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+        <Border Grid.Row="3" BorderBrush="#DDE4ED" BorderThickness="0,1,0,0" Padding="20,12">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,15,0" VerticalAlignment="Center"><TextBlock Text="待选信号" Foreground="#738196" FontSize="12"/>
+                    <TextBlock x:Name="CandidateSummary" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="取消" IsCancel="True" Padding="12,6" MinHeight="34" Margin="0,0,8,0" icons:ButtonIcon.Glyph="X" ContentTemplate="{DynamicResource IconButtonContent}"/>
+                    <Button x:Name="ConfirmButton" Content="使用此信号" IsDefault="True" Style="{DynamicResource PrimaryCommandButtonStyle}"
+                            icons:ButtonIcon.Glyph="Check" Click="Confirm_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>注入测试工作区重构原型</title>
+  <link rel="stylesheet" href="prototype.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-nav">
+      <div class="app-brand">
+        <span class="brand-mark">CAN</span>
+        <strong>数据分析</strong>
+      </div>
+      <nav aria-label="主工作区">
+        <button><i data-lucide="chart-no-axes-combined"></i>曲线分析</button>
+        <button><i data-lucide="plug"></i>在线设备</button>
+        <button class="active"><i data-lucide="clipboard-check"></i>注入测试</button>
+      </nav>
+      <div class="device-pill offline"><span></span>设备未连接</div>
+    </header>
+
+    <section class="workspace-bar">
+      <div class="command-groups">
+        <div class="command-group">
+          <button class="icon-only" title="新建用例集"><i data-lucide="file-plus-2"></i></button>
+          <button class="icon-only" title="打开用例集"><i data-lucide="folder-open"></i></button>
+          <button class="icon-only" title="保存"><i data-lucide="save"></i></button>
+          <button class="icon-only" title="校验"><i data-lucide="file-check-2"></i></button>
+        </div>
+        <span class="separator"></span>
+        <div class="command-group run-group">
+          <button class="primary" id="runSuite"><i data-lucide="play"></i>运行用例集</button>
+          <button disabled><i data-lucide="square"></i>停止</button>
+          <button id="singleInjection"><i data-lucide="syringe"></i>单项注入</button>
+        </div>
+        <span class="separator"></span>
+        <div class="command-group">
+          <button><i data-lucide="folder-search-2"></i>运行结果</button>
+          <button disabled><i data-lucide="download"></i>导出报告</button>
+        </div>
+      </div>
+      <button class="more-button icon-only" title="更多命令"><i data-lucide="ellipsis"></i></button>
+    </section>
+
+    <section class="document-bar">
+      <div class="page-tabs" role="tablist">
+        <button class="page-tab active" data-page="execute">执行</button>
+        <button class="page-tab" data-page="design">用例设计</button>
+        <button class="page-tab" data-page="history">历史</button>
+      </div>
+      <div class="document-summary">
+        <span class="document-name">DM679 V1.6 软件保护</span>
+        <span class="meta">96 个用例</span>
+        <span class="meta">V1.6</span>
+        <span class="meta dbc-state"><i data-lucide="database"></i>Greenway_Matrix_Protocol.dbc</span>
+      </div>
+      <button class="properties-button" id="openProperties"><i data-lucide="panel-right-open"></i>用例集属性</button>
+    </section>
+
+    <main class="workspace">
+      <section class="page active" data-page-panel="execute">
+        <aside class="case-pane">
+          <div class="pane-heading">
+            <div>
+              <strong>用例列表</strong>
+              <span>已启用 73 / 96</span>
+            </div>
+            <label class="switch-label">
+              <button class="switch is-on" id="showDisabled" role="switch" aria-checked="true"><span></span></button>
+              显示未启用
+            </label>
+          </div>
+          <div class="case-search">
+            <i data-lucide="search"></i>
+            <input id="caseSearch" placeholder="搜索用例">
+          </div>
+          <div class="case-list" id="caseList">
+            <button class="case-row active" data-enabled="true" data-title="单节过压 Lv1 / 触发">
+              <span class="case-index">1</span>
+              <span class="case-copy"><strong>单节过压 Lv1 / 触发</strong><small>[cell-ov-Lv1-T] · 未执行</small></span>
+              <span class="status enabled">已启用</span>
+            </button>
+            <button class="case-row" data-enabled="true" data-title="单节过压 Lv1 / 触发边界">
+              <span class="case-index">2</span>
+              <span class="case-copy"><strong>单节过压 Lv1 / 触发边界</strong><small>[cell-ov-Lv1-TB] · 未执行</small></span>
+              <span class="status enabled">已启用</span>
+            </button>
+            <button class="case-row" data-enabled="true" data-title="单节过压 Lv1 / 恢复">
+              <span class="case-index">3</span>
+              <span class="case-copy"><strong>单节过压 Lv1 / 恢复</strong><small>[cell-ov-Lv1-R] · 未执行</small></span>
+              <span class="status enabled">已启用</span>
+            </button>
+            <button class="case-row" data-enabled="false" data-title="单节过压 Lv1 / 恢复边界">
+              <span class="case-index">4</span>
+              <span class="case-copy"><strong>单节过压 Lv1 / 恢复边界</strong><small>[cell-ov-Lv1-RB]</small></span>
+              <span class="status disabled">已停用</span>
+            </button>
+            <button class="case-row" data-enabled="true" data-title="单节过压 Lv2 / 触发">
+              <span class="case-index">5</span>
+              <span class="case-copy"><strong>单节过压 Lv2 / 触发</strong><small>[cell-ov-Lv2-T] · 未执行</small></span>
+              <span class="status enabled">已启用</span>
+            </button>
+            <button class="case-row" data-enabled="false" data-title="单节过压 Lv2 / 触发边界">
+              <span class="case-index">6</span>
+              <span class="case-copy"><strong>单节过压 Lv2 / 触发边界</strong><small>[cell-ov-Lv2-TB]</small></span>
+              <span class="status disabled">已停用</span>
+            </button>
+            <button class="case-row" data-enabled="true" data-title="初级过放 Lv1 / 触发">
+              <span class="case-index">7</span>
+              <span class="case-copy"><strong>初级过放 Lv1 / 触发</strong><small>[primary-od-Lv1-T] · 未执行</small></span>
+              <span class="status enabled">已启用</span>
+            </button>
+            <button class="case-row" data-enabled="false" data-title="充电过流 Lv1 / 恢复边界">
+              <span class="case-index">8</span>
+              <span class="case-copy"><strong>充电过流 Lv1 / 恢复边界</strong><small>[charge-oc-Lv1-RB]</small></span>
+              <span class="status disabled">已停用</span>
+            </button>
+          </div>
+        </aside>
+
+        <section class="execution-pane">
+          <header class="content-heading">
+            <div>
+              <div class="eyebrow">当前用例</div>
+              <h1 id="selectedCaseTitle">单节过压 Lv1 / 触发</h1>
+              <p>运行前预览。动作与检查已列出，尚未发送。</p>
+            </div>
+            <button class="case-run" id="runCase"><i data-lucide="play"></i>运行当前用例</button>
+          </header>
+
+          <section class="steps-section">
+            <div class="section-title"><strong>执行步骤</strong><span>5 项</span></div>
+            <div class="steps-table">
+              <div class="table-head"><span>步骤</span><span>设置值 / 期望</span><span>状态</span></div>
+              <button class="step-row active">
+                <span><small>测试前准备</small>全部清除注入（0xFFFF）</span>
+                <span>取消注入</span><span class="muted">未执行</span>
+              </button>
+              <button class="step-row">
+                <span><small>测试前准备</small>全部单体电压（0xFFFE）</span>
+                <span>$单节过压 Lv1 单体基准电压 <em>4,100 mV</em></span><span class="muted">未执行</span>
+              </button>
+              <button class="step-row">
+                <span><small>准备状态检查</small>BMS_ErrorCode</span>
+                <span>等于 0</span><span class="muted">未执行</span>
+              </button>
+              <button class="step-row">
+                <span><small>正式注入</small>单体电压 1（0x0101）</span>
+                <span>$单节过压 Lv1 触发测试值 <em>4,200 mV</em></span><span class="muted">未执行</span>
+              </button>
+              <button class="step-row">
+                <span><small>正式响应检查（并行）</small>BMS_ErrorCode</span>
+                <span>等于 256 · 3,000 ms ± 1,000 ms</span><span class="muted">未执行</span>
+              </button>
+            </div>
+          </section>
+        </section>
+
+        <aside class="detail-pane">
+          <div class="detail-tabs"><button class="active">判定详情</button><button>证据报文</button></div>
+          <div class="detail-body">
+            <span class="detail-state">未执行</span>
+            <h2>单节过压 Lv1 / 触发</h2>
+            <p>选择左侧步骤可查看设置值、参数解析值与执行证据。</p>
+            <dl>
+              <dt>动作</dt><dd>测试前准备 / 全部清除注入</dd>
+              <dt>设置值</dt><dd>取消注入</dd>
+              <dt>BMS 确认</dt><dd>等待执行</dd>
+            </dl>
+            <button class="disclosure"><i data-lucide="chevron-right"></i>详细证据与错误码</button>
+          </div>
+        </aside>
+      </section>
+
+      <section class="page design-page" data-page-panel="design">
+        <div class="design-category-tabs" role="tablist">
+          <button class="active" data-design-tab="cases">参数注入</button>
+          <button data-design-tab="values">注入值参数</button>
+          <button data-design-tab="conditions">判断与时间参数</button>
+        </div>
+
+        <section class="design-panel case-design-panel active" data-design-panel="cases">
+          <aside class="design-case-pane">
+            <div class="design-pane-title">
+              <div><strong>用例</strong><span>96 项</span></div>
+              <button class="primary"><i data-lucide="plus"></i>新增</button>
+            </div>
+            <div class="case-search"><i data-lucide="search"></i><input placeholder="搜索用例"></div>
+            <div class="design-case-list">
+              <button class="active"><strong>1. 单节过压 Lv1 / 触发</strong><small>准备 2 项 / 正式注入 1 项</small><span class="status enabled">已启用</span></button>
+              <button><strong>2. 单节过压 Lv1 / 触发边界</strong><small>准备 2 项 / 正式注入 1 项</small><span class="status enabled">已启用</span></button>
+              <button><strong>3. 单节过压 Lv1 / 恢复</strong><small>准备 3 项 / 正式注入 1 项</small><span class="status enabled">已启用</span></button>
+              <button><strong>4. 单节过压 Lv1 / 恢复边界</strong><small>准备 3 项 / 正式注入 1 项</small><span class="status disabled">已停用</span></button>
+              <button><strong>5. 单节过压 Lv2 / 触发</strong><small>准备 2 项 / 正式注入 1 项</small><span class="status enabled">已启用</span></button>
+            </div>
+          </aside>
+
+          <section class="case-editor">
+            <header class="case-editor-heading">
+              <div><div class="eyebrow">用例设计</div><h1>单节过压 Lv1 / 触发</h1><span>已启用</span></div>
+              <div class="case-actions">
+                <button class="compact-switch is-on" role="switch" aria-checked="true"><span></span></button>
+                <button class="icon-only" title="复制"><i data-lucide="copy"></i></button>
+                <button class="icon-only" title="上移"><i data-lucide="arrow-up"></i></button>
+                <button class="icon-only" title="下移"><i data-lucide="arrow-down"></i></button>
+                <button class="icon-only" title="删除"><i data-lucide="trash-2"></i></button>
+                <button><i data-lucide="pencil"></i>基本信息</button>
+              </div>
+            </header>
+            <div class="phase-tabs" role="tablist">
+              <button class="active" data-phase="prepare">测试前准备 <span>2</span></button>
+              <button data-phase="precheck">准备检查 <span>1</span></button>
+              <button data-phase="inject">正式注入 <span>1</span></button>
+              <button data-phase="response">响应检查 <span>1</span></button>
+            </div>
+            <div class="phase-editor">
+              <div class="phase-toolbar">
+                <div><strong id="phaseTitle">测试前准备</strong><span id="phaseHint">运行用例前依次发送，用于清理状态并建立基准。</span></div>
+                <button class="primary"><i data-lucide="pencil"></i>编辑</button>
+              </div>
+              <div class="inline-table phase-table" id="phaseTable">
+                <div class="inline-head"><span>顺序</span><span>对象</span><span>操作 / 关系</span><span>设置值 / 期限</span><span>附加配置</span></div>
+                <div class="inline-row"><span>1</span><strong>全部清除注入（0xFFFF）</strong><span>取消注入</span><span>—</span><span>0 ms</span></div>
+                <div class="inline-row"><span>2</span><strong>全部单体电压（0xFFFE）</strong><span>设置注入</span><span><b>$单节过压 Lv1 单体基准电压</b><small>4,100 mV</small></span><span>0 ms</span></div>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <section class="design-panel parameter-panel" data-design-panel="values">
+          <header class="parameter-header">
+            <div><div class="eyebrow">参数配置</div><h1>注入值参数</h1><p>保护阈值、基准值和测试值统一在表格中直接修改。</p></div>
+            <div><button><i data-lucide="trash-2"></i>删除</button><button class="primary"><i data-lucide="plus"></i>新增参数</button></div>
+          </header>
+          <div class="parameter-table value-parameter-table">
+            <div class="parameter-head"><span>参数名称</span><span>默认值</span><span>单位</span><span>最小值</span><span>最大值</span><span>说明</span></div>
+            <div class="parameter-row selected"><input value="单节过压 Lv1 触发测试值"><input value="4200"><select><option>mV</option></select><input value="0"><input value="5000"><input value="一级过压触发电压"></div>
+            <div class="parameter-row"><input value="单节过压 Lv1 单体基准电压"><input value="4100"><select><option>mV</option></select><input value="0"><input value="5000"><input value="测试前统一设置的基准电压"></div>
+            <div class="parameter-row"><input value="放电过流 Lv1 触发测试值"><input value="-65000"><select><option>mA</option></select><input value="-200000"><input value="0"><input value="一级放电过流触发电流"></div>
+            <div class="parameter-row"><input value="MOS 过温触发测试值"><input value="95"><select><option>℃</option></select><input value="-40"><input value="150"><input value="MOS 过温测试温度"></div>
+          </div>
+        </section>
+
+        <section class="design-panel parameter-panel" data-design-panel="conditions">
+          <header class="parameter-header">
+            <div><div class="eyebrow">参数配置</div><h1>判断与时间参数</h1><p>响应期限、保持时间和可复用判断值在表格中直接修改。</p></div>
+            <div><button><i data-lucide="trash-2"></i>删除</button><button class="primary"><i data-lucide="plus"></i>新增参数</button></div>
+          </header>
+          <div class="parameter-table condition-parameter-table">
+            <div class="parameter-head"><span>参数名称</span><span>类型</span><span>DBC 枚举信号</span><span>默认值</span><span>单位</span><span>说明</span></div>
+            <div class="parameter-row selected"><input value="单节过压 Lv1 保护延时"><select><option>时间</option></select><button class="cell-picker">未选择<i data-lucide="search"></i></button><input value="3000"><select><option>ms</option></select><input value="一级过压保护响应期限"></div>
+            <div class="parameter-row"><input value="单节过压触发边界观察时间"><select><option>时间</option></select><button class="cell-picker">未选择<i data-lucide="search"></i></button><input value="60000"><select><option>ms</option></select><input value="边界值必须持续不触发"></div>
+            <div class="parameter-row"><input value="一级过压故障码"><select><option>数值</option></select><button class="cell-picker">BMS_ErrorCode<i data-lucide="search"></i></button><input value="256"><select><option>—</option></select><input value="BMS 故障码 bit 8"></div>
+            <div class="parameter-row"><input value="通用响应时间容差"><select><option>时间</option></select><button class="cell-picker">未选择<i data-lucide="search"></i></button><input value="1000"><select><option>ms</option></select><input value="响应时间默认允许偏差"></div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page history-page" data-page-panel="history">
+        <header class="content-heading"><div><div class="eyebrow">运行结果</div><h1>历史记录</h1><p>结果浏览和文件管理在独立页面完成，不占用执行工作区。</p></div><button><i data-lucide="folder-open"></i>打开结果目录</button></header>
+        <div class="history-table">
+          <div class="table-head"><span>运行时间</span><span>用例集</span><span>结果</span><span>用例</span><span>占用空间</span></div>
+          <div class="history-row"><span>2026-11-26 10:42</span><strong>DM679 V1.6 软件保护</strong><span class="failed">不通过</span><span>73 项</span><span>18.6 MB</span></div>
+          <div class="history-row"><span>2026-11-25 17:18</span><strong>DM679 V1.6 软件保护</strong><span class="passed">通过</span><span>8 项</span><span>6.2 MB</span></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="status-bar">
+      <button class="status-alert"><i data-lucide="circle-alert"></i>尚未连接可用通道 <em>前往在线设备</em></button>
+      <span><i data-lucide="circle-dot"></i>录制：未开始</span>
+      <span>测试：未运行</span>
+      <span>数据完整性：未连接</span>
+      <span class="save-state">已保存</span>
+    </footer>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="properties-drawer" id="propertiesDrawer" aria-hidden="true">
+    <header><div><span>用例集属性</span><strong>DM679 V1.6 软件保护</strong></div><button class="icon-only" id="closeProperties"><i data-lucide="x"></i></button></header>
+    <div class="drawer-content">
+      <label>用例集名称<input value="DM679 V1.6 软件保护"></label>
+      <label>用户版本<input value="1.6"></label>
+      <label>DBC 文件<div class="file-input"><span>Greenway_Matrix_Protocol.dbc</span><button>更换</button></div></label>
+      <div class="property-note"><i data-lucide="info"></i><span>这些信息只在需要时编辑，不再长期占用执行区域。</span></div>
+    </div>
+    <footer><button id="cancelProperties">取消</button><button class="primary" id="saveProperties">保存属性</button></footer>
+  </aside>
+
+  <div class="prototype-switcher" aria-label="原型方案切换">
+    <span>布局方案</span>
+    <button class="active" data-variant="compact">A 双层工作区</button>
+    <button data-variant="document">B 文档中心</button>
+    <button data-variant="focus">C 执行聚焦</button>
+  </div>
+
+  <dialog id="injectionDialog">
+    <form method="dialog">
+      <header><div><span>调试工具</span><strong>单项注入</strong></div><button value="cancel" class="icon-only"><i data-lucide="x"></i></button></header>
+      <div class="dialog-body"><p>选择注入参数后，可单独设置注入或取消注入，不需要创建测试用例。</p><button class="picker-field" type="button">选择注入参数<i data-lucide="search"></i></button></div>
+      <footer><button value="cancel">取消</button><button value="confirm" class="primary">继续</button></footer>
+    </form>
+  </dialog>
+
+  <script src="../m26-online-testing/assets/lucide-icons.js"></script>
+  <script src="prototype.js"></script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Errors;
 using CanDataAnalyse.App.Controls;
@@ -12,6 +13,8 @@ public partial class OnlineChannelSettingsPanel : UserControl
     private Func<Task<CanOperationResult>>? _start;
     private Func<Task<CanOperationResult>>? _stop;
     private Func<(bool CanStart, bool CanStop, string State)>? _state;
+    private bool _supportsCanFd;
+    private bool _supportsTermination;
 
     public OnlineChannelSettingsPanel()
     {
@@ -83,26 +86,68 @@ public partial class OnlineChannelSettingsPanel : UserControl
         }
     }
 
-    internal void Load(ComboBox bitrate, ComboBox mode, TextBox code, TextBox mask, ComboBox filterMode)
+    internal void Load(
+        ComboBox protocol,
+        ComboBox bitrate,
+        ComboBox dataBitrate,
+        ComboBox mode,
+        CheckBox termination,
+        TextBox code,
+        TextBox mask,
+        ComboBox filterMode,
+        bool supportsTermination)
     {
+        CopyChoice(protocol, ProtocolBox);
         CopyChoice(bitrate, BitrateBox);
+        CopyChoice(dataBitrate, DataBitrateBox);
         CopyChoice(mode, ModeBox);
         CopyChoice(filterMode, AcceptanceModeBox);
+        TerminationCheckBox.IsChecked = termination.IsChecked == true;
         AcceptanceCodeBox.Text = code.Text;
         AcceptanceMaskBox.Text = mask.Text;
+        _supportsCanFd = ProtocolBox.Items.Count > 1;
+        _supportsTermination = supportsTermination;
+        UpdateCapabilityRows();
         ParametersGrid.SetBinding(IsEnabledProperty, new Binding(nameof(IsEnabled)) { Source = bitrate });
     }
 
-    internal void ApplyTo(ComboBox bitrate, ComboBox mode, TextBox code, TextBox mask, ComboBox filterMode,
+    internal void ApplyTo(
+        ComboBox protocol,
+        ComboBox bitrate,
+        ComboBox dataBitrate,
+        ComboBox mode,
+        CheckBox termination,
+        TextBox code,
+        TextBox mask,
+        ComboBox filterMode,
         bool commandApplied = false)
     {
         if (!CanEdit && !commandApplied) return;
+        protocol.SelectedValue = ProtocolBox.SelectedValue;
         bitrate.SelectedValue = BitrateBox.SelectedValue;
+        dataBitrate.SelectedValue = DataBitrateBox.SelectedValue;
         mode.SelectedValue = ModeBox.SelectedValue;
+        termination.IsChecked = _supportsTermination ? TerminationCheckBox.IsChecked : null;
         code.Text = AcceptanceCodeBox.Text;
         mask.Text = AcceptanceMaskBox.Text;
         filterMode.SelectedValue = AcceptanceModeBox.SelectedValue;
     }
+
+    internal CanChannelConfiguration CreateConfiguration(
+        int channelIndex,
+        CanAcceptanceFilter? acceptanceFilter) =>
+        new(
+            channelIndex,
+            ProtocolBox.SelectedValue is CanProtocolType protocol
+                ? protocol
+                : CanProtocolType.ClassicCan,
+            (int)BitrateBox.SelectedValue,
+            ProtocolBox.SelectedValue is CanProtocolType.CanFd
+                ? (int?)DataBitrateBox.SelectedValue
+                : null,
+            (CanChannelMode)ModeBox.SelectedValue,
+            acceptanceFilter,
+            _supportsTermination ? TerminationCheckBox.IsChecked == true : null);
 
     private static void CopyChoice(ComboBox source, ComboBox target)
     {
@@ -117,5 +162,28 @@ public partial class OnlineChannelSettingsPanel : UserControl
         AcceptanceCodeBox.Text = "0x00000000";
         AcceptanceMaskBox.Text = "0xFFFFFFFF";
         AcceptanceModeBox.SelectedValue = CanAcceptanceFilterMode.AllFrameFormats;
+    }
+
+    private void Protocol_Changed(object sender, SelectionChangedEventArgs e) =>
+        UpdateCapabilityRows();
+
+    private void UpdateCapabilityRows()
+    {
+        var protocolVisibility = _supportsCanFd ? Visibility.Visible : Visibility.Collapsed;
+        ProtocolLabel.Visibility = protocolVisibility;
+        ProtocolBox.Visibility = protocolVisibility;
+
+        var dataVisibility = _supportsCanFd &&
+            ProtocolBox.SelectedValue is CanProtocolType.CanFd
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        DataBitrateLabel.Visibility = dataVisibility;
+        DataBitrateBox.Visibility = dataVisibility;
+
+        var terminationVisibility = _supportsTermination
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        TerminationLabel.Visibility = terminationVisibility;
+        TerminationCheckBox.Visibility = terminationVisibility;
     }
 }

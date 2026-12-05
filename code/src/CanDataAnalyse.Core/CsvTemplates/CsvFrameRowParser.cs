@@ -774,8 +774,22 @@ internal static class CsvFrameRowParser
             return false;
         }
 
+        var payload = value;
+        if (template.UseDataPrefix)
+        {
+            var prefix = template.DataPrefix!.Trim();
+            payload = payload.TrimStart();
+            if (!payload.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                data = Array.Empty<byte>();
+                failure = new CsvRowParseFailure("Data", value, $"Data 未匹配固定前缀“{prefix}”。");
+                return false;
+            }
+            payload = payload[prefix.Length..];
+        }
+
         var compact = new string(
-            value.Where(character => !char.IsWhiteSpace(character)).ToArray());
+            payload.Where(character => !char.IsWhiteSpace(character)).ToArray());
         if (compact.Length % 2 != 0)
         {
             data = Array.Empty<byte>();

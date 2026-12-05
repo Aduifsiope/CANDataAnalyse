@@ -7,9 +7,16 @@ namespace CanDataAnalyse.Devices.Injection;
 public sealed record PreparedBmsInjectionStep(TestInjectionStep Definition,
     BmsInjectionRequest RequestTemplate, TimeSpan DelayAfterPrevious);
 
+public sealed record PreparedBmsInjectionResponse(TestInjectionResponse Definition, TimeSpan Limit, TimeSpan? TimingTolerance);
+
 public sealed record PreparedBmsInjectionTest(TestInjectionDefinition Definition,
     IReadOnlyList<PreparedBmsInjectionStep> Preparation,
-    IReadOnlyList<PreparedBmsInjectionStep> Steps, TimeSpan ResponseLimit);
+    IReadOnlyList<PreparedBmsInjectionStep> Steps, TimeSpan ResponseLimit)
+{
+    public TimeSpan PreparationLimit { get; init; } = TimeSpan.FromSeconds(3);
+    public TimeSpan? TimingTolerance { get; init; }
+    public IReadOnlyList<PreparedBmsInjectionResponse> Responses { get; init; } = [];
+}
 
 public sealed class BmsInjectionSuitePlan
 {
@@ -35,7 +42,8 @@ public sealed class BmsInjectionSuitePlan
     internal static CanDatabase DetachDatabase(CanDatabase source) => new(source.Messages.Select(m =>
         new CanMessageDefinition(m.Id, m.Format, m.Name, m.Dlc, m.Transmitter, m.Signals.Select(s =>
             new CanSignalDefinition(s.Name, s.StartBit, s.Length, s.ByteOrder, s.IsSigned, s.Factor, s.Offset,
-                s.Minimum, s.Maximum, s.Unit, s.Receivers, s.ValueDescriptions)), m.ProtocolRule, m.CycleTime)));
+                s.Minimum, s.Maximum, s.Unit, s.Receivers, s.ValueDescriptions, s.ValueKind, s.Multiplexing)),
+            m.ProtocolRule, m.CycleTime)));
 }
 
 public sealed record BmsInjectionPreflightResult(BmsInjectionSuitePlan? Plan, IReadOnlyList<TestCaseIssue> Issues)
@@ -52,6 +60,13 @@ public static class BmsInjectionSuitePreflight
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(database);
+        if (definition.InjectionSuite?.Tests is { } declared)
+            for (var i = 0; i < declared.Count; i++)
+                if (declared[i] is { Responses: { } checks, Steps: { } steps } test)
+                    for (var j = 0; j < checks.Count; j++)
+                        if (checks[j] is { TriggerStepId: var trigger } && trigger != Guid.Empty &&
+                            !steps.Any(step => step?.Id == trigger))
+                            return new(null, [new("INJECTION_RESPONSE_STEP_NOT_FOUND", test.Id, $"InjectionSuite.Tests[{i}].Responses[{j}].TriggerStepId")]);
         TestCaseDefinition original;
         try { original = TestCaseSerializer.Deserialize(TestCaseSerializer.Serialize(definition)); }
         catch (InvalidDataException)
@@ -86,8 +101,15 @@ public static class BmsInjectionSuitePreflight
             if (original.FormatVersion != TestCaseDefinition.InjectionFormatVersion) Add("INJECTION_FORMAT_REQUIRED", "FormatVersion");
             if (original.InjectionSuite is not { } suite)
             { Add("INJECTION_SUITE_REQUIRED", "InjectionSuite"); return Result(); }
-            if (suite.ProtocolVersion != BmsInjectionParameters.ProtocolVersion) Add("INJECTION_PROTOCOL_UNSUPPORTED", "InjectionSuite.ProtocolVersion");
+            if (BmsInjectionParameters.VersionOrder(suite.ProtocolVersion) == 0)
+                Add("INJECTION_PROTOCOL_UNSUPPORTED", "InjectionSuite.ProtocolVersion");
             if (original.Rules.Count > 0) Add("INJECTION_AND_OBSERVATION_MODES_MIXED", "Rules");
+            try
+            {
+                _ = new BmsInjectionMessageCadence(suite.DataAvailability, 100, 0);
+            }
+            catch (Exception error) when (error is ArgumentException or OverflowException or FormatException)
+            { Add("INJECTION_DATA_AVAILABILITY_INVALID", "InjectionSuite.DataAvailability"); }
 
             CheckParameters(suite.Parameters);
             CheckIdentities(suite.Tests);
@@ -98,10 +120,11 @@ public static class BmsInjectionSuitePreflight
             var enabled = suite.Tests.Where(t => t.Enabled && (selected is null || selected.Contains(t.Id))).ToArray();
             if (enabled.Length == 0) Add("NO_ENABLED_INJECTION_TESTS", "InjectionSuite.Tests");
             if (enabled.Length > 512 || enabled.Sum(t => (long)t.Preparation.Count + t.Steps.Count) > 4096 ||
-                enabled.Sum(t => (long)t.PreparationConditions.Count + 1) > 4096)
+                enabled.Sum(t => (long)t.PreparationConditions.Count + t.Responses.Count) > 4096 ||
+                enabled.Any(t => t.Responses.Count > 64))
                 Add("INJECTION_RESOURCE_LIMIT", "InjectionSuite.Tests");
-            if (enabled.SelectMany(t => t.PreparationConditions.Append(t.Response?.Target))
-                .Where(c => c is not null).Select(c => c!.Signal).Distinct().Take(1025).Count() > 1024)
+            if (enabled.SelectMany(t => t.PreparationConditions.Concat(t.Responses.Select(r => r.Target)))
+                .Select(c => c.Signal).Distinct().Take(1025).Count() > 1024)
                 Add("SIGNAL_RESOURCE_LIMIT", "InjectionSuite.Tests");
             if (issues.Count > 0) return Result();
 
@@ -167,6 +190,8 @@ public static class BmsInjectionSuitePreflight
                 foreach (var (steps, field) in new[] { (item.Preparation, "Preparation"), (item.Steps, "Steps") })
                     for (var j = 0; j < steps.Count; j++)
                         if (!ids.Add(steps[j].Id)) Add("INJECTION_ID_DUPLICATE", $"{path}.{field}[{j}].Id", item.Id);
+                for (var j = 0; j < item.Responses.Count; j++)
+                    if (!ids.Add(item.Responses[j].Id)) Add("INJECTION_ID_DUPLICATE", $"{path}.Responses[{j}].Id", item.Id);
             }
         }
 
@@ -179,16 +204,41 @@ public static class BmsInjectionSuitePreflight
             var steps = CompileSteps(item, item.Steps, path + ".Steps", false);
             for (var i = 0; i < item.PreparationConditions.Count; i++)
                 CheckCondition(item.PreparationConditions[i], $"{path}.PreparationConditions[{i}]", item.Id);
-            var limit = TimeSpan.Zero;
-            if (item.Response is not { } response) Add("INJECTION_RESPONSE_REQUIRED", path + ".Response", item.Id);
-            else
+            var responses = new List<PreparedBmsInjectionResponse>();
+            if (item.Responses.Count == 0) Add("INJECTION_RESPONSE_REQUIRED", path + ".Responses", item.Id);
+            for (var i = 0; i < item.Responses.Count; i++)
             {
+                var response = item.Responses[i];
+                var field = $"{path}.Responses[{i}]";
                 if (!item.Steps.Any(s => s.Id == response.TriggerStepId))
-                    Add("INJECTION_RESPONSE_STEP_NOT_FOUND", path + ".Response.TriggerStepId", item.Id);
-                CheckCondition(response.Target, path + ".Response.Target", item.Id);
-                limit = Duration(response.ResponseMilliseconds, path + ".Response.ResponseMilliseconds", item.Id);
+                    Add("INJECTION_RESPONSE_STEP_NOT_FOUND", field + ".TriggerStepId", item.Id);
+                CheckCondition(response.Target, field + ".Target", item.Id);
+                if (response.Target.Signal is { } target && database.Messages.FirstOrDefault(message => message.Id == target.MessageId && message.Format == target.Format) is { } targetMessage)
+                {
+                    try { _ = new BmsInjectionMessageCadence(effective.InjectionSuite!.DataAvailability, targetMessage.CycleTime?.Milliseconds ?? 100, 0); }
+                    catch (Exception error) when (error is ArgumentException or OverflowException or FormatException)
+                    { Add("INJECTION_DATA_AVAILABILITY_INVALID", "InjectionSuite.DataAvailability", item.Id); }
+                }
+                var limit = Duration(response.ResponseMilliseconds, field + ".ResponseMilliseconds", item.Id);
+                if (response.RequireContinuousHold && limit == TimeSpan.Zero)
+                    Add("INJECTION_HOLD_DURATION_REQUIRED", field + ".ResponseMilliseconds", item.Id);
+                TimeSpan? timingTolerance = null;
+                if (response.RequireContinuousHold && response.UseTimingTolerance)
+                    Add("INJECTION_HOLD_TIMING_TOLERANCE_UNSUPPORTED", field + ".TimingToleranceMilliseconds", item.Id);
+                else if (response.UseTimingTolerance)
+                {
+                    var reference = response.Target.Signal;
+                    var message = database.Messages.FirstOrDefault(m => m.Id == reference?.MessageId && m.Format == reference.Format);
+                    var milliseconds = response.TimingToleranceMilliseconds ?? (message?.CycleTime?.Milliseconds ?? 100) * 2;
+                    timingTolerance = Duration(TestOperand.Numeric(milliseconds), field + ".TimingToleranceMilliseconds", item.Id);
+                    if (timingTolerance.Value.Ticks > long.MaxValue - limit.Ticks)
+                        Add("INJECTION_DURATION_NOT_REPRESENTABLE", field + ".TimingToleranceMilliseconds", item.Id);
+                }
+                responses.Add(new(response, limit, timingTolerance));
             }
-            prepared.Add(new(item, prep, steps, limit));
+            var preparationLimit = Duration(item.PreparationTimeoutMilliseconds, path + ".PreparationTimeoutMilliseconds", item.Id);
+            prepared.Add(new(item, prep, steps, responses.FirstOrDefault()?.Limit ?? TimeSpan.Zero)
+            { PreparationLimit = preparationLimit, TimingTolerance = responses.FirstOrDefault()?.TimingTolerance, Responses = responses.AsReadOnly() });
         }
 
         private IReadOnlyList<PreparedBmsInjectionStep> CompileSteps(TestInjectionDefinition item,
@@ -201,10 +251,20 @@ public static class BmsInjectionSuitePreflight
                 var field = $"{path}[{i}]";
                 var delay = Duration(step.DelayAfterPreviousMilliseconds, field + ".DelayAfterPreviousMilliseconds", item.Id);
                 if ((preparation || i == 0) && delay != TimeSpan.Zero) Add("INJECTION_DELAY_NOT_APPLICABLE", field + ".DelayAfterPreviousMilliseconds", item.Id);
-                BmsInjectionParameter parameter;
-                try { parameter = BmsInjectionParameters.Get(step.ParameterId); }
-                catch (ArgumentOutOfRangeException) { Add("INJECTION_PARAMETER_UNKNOWN", field + ".ParameterId", item.Id); continue; }
-                if (!Enum.IsDefined(step.Operation)) { Add("INJECTION_OPERATION_INVALID", field + ".Operation", item.Id); continue; }
+                if (step.ParameterId == BmsInjectionRequest.ClearAllCommandId)
+                {
+                    CheckStepVersion(BmsInjectionParameters.ClearAllCommand, field, item.Id);
+                    if (step.Operation != TestInjectionOperation.Cancel) Add("INJECTION_OPERATION_INVALID", field + ".Operation", item.Id);
+                    if (step.Value is not null) Add("INJECTION_CANCEL_VALUE_NOT_APPLICABLE", field + ".Value", item.Id);
+                    result.Add(new(step, BmsInjectionRequest.ClearAll(0), delay));
+                    continue;
+                }
+                if (!BmsInjectionParameters.TryGet(step.ParameterId, out var parameter))
+                { Add("INJECTION_PARAMETER_UNKNOWN", field + ".ParameterId", item.Id); continue; }
+                CheckStepVersion(parameter, field, item.Id);
+                if (!Enum.IsDefined(step.Operation) ||
+                    step.ParameterId == BmsInjectionRequest.SetAllCellVoltagesCommandId && step.Operation != TestInjectionOperation.Set)
+                { Add("INJECTION_OPERATION_INVALID", field + ".Operation", item.Id); continue; }
                 if (step.Operation == TestInjectionOperation.Cancel)
                 {
                     if (step.Value is not null) Add("INJECTION_CANCEL_VALUE_NOT_APPLICABLE", field + ".Value", item.Id);
@@ -220,8 +280,26 @@ public static class BmsInjectionSuitePreflight
                 {
                     var named = effective.InjectionSuite!.Parameters.FirstOrDefault(p => p.Name == name);
                     if (named is null) { Add("INJECTION_PARAMETER_NOT_FOUND", field + ".Value.Parameter", item.Id); continue; }
-                    if (named.Unit != parameter.Unit) { Add("PARAMETER_UNIT_MISMATCH", field + ".Value.Parameter", item.Id); continue; }
+                    var cellVoltage = parameter.Group == BmsInjectionParameterGroup.CellVoltage;
+                    var millivolts = cellVoltage && named.Unit == "mV";
+                    if (!parameter.AcceptsNamedValueUnit(named.Unit))
+                    {
+                        issues.Add(new("PARAMETER_UNIT_MISMATCH", item.Id, field + ".Value.Parameter")
+                        {
+                            UnitMismatch = cellVoltage ? new(named.Name, named.Unit, "mV", parameter.Unit)
+                                : new(named.Name, named.Unit, parameter.Unit)
+                        });
+                        continue;
+                    }
                     physical = named.DefaultValue;
+                    if (millivolts)
+                    {
+                        if (physical < 0 || physical > uint.MaxValue)
+                        { Add("INJECTION_VALUE_OUT_OF_RANGE", field + ".Value", item.Id); continue; }
+                        if (decimal.Truncate(physical.Value) != physical.Value)
+                        { Add("INJECTION_VALUE_NOT_REPRESENTABLE", field + ".Value", item.Id); continue; }
+                        physical /= 1000m;
+                    }
                 }
                 try
                 {
@@ -256,6 +334,15 @@ public static class BmsInjectionSuitePreflight
                 return TimeSpan.FromTicks((long)ticks);
             }
             catch (OverflowException) { Add("INJECTION_DURATION_NOT_REPRESENTABLE", path, owner); return TimeSpan.Zero; }
+        }
+
+        private void CheckStepVersion(BmsInjectionParameter parameter, string field, Guid owner)
+        {
+            var version = BmsInjectionParameters.VersionOrder(effective.InjectionSuite!.ProtocolVersion);
+            var required = BmsInjectionParameters.VersionOrder(BmsInjectionParameters.MinimumProtocolVersion(parameter.Id));
+            if (version > 0 && version < required)
+                Add(parameter.MosTemperature.HasValue ? "INJECTION_MOS_TEMPERATURE_REQUIRES_V15" : "INJECTION_PROTOCOL_UNSUPPORTED",
+                    field + ".ParameterId", owner);
         }
 
         private void CheckCondition(TestSignalCondition condition, string path, Guid owner) =>

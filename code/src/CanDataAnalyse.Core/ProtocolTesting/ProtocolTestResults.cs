@@ -92,7 +92,7 @@ public sealed record ProtocolRunSummary(ProtocolRunEndReason EndReason, Protocol
         IReadOnlyList<ProtocolRuleRunSummary> rules, long inputIssueCount) =>
         end == ProtocolRunEndReason.InputChanged ? ProtocolRunVerdict.Indeterminate :
         rules.Any(rule => rule.Violations > 0) ? ProtocolRunVerdict.Fail :
-        inputIssueCount > 0 || rules.Any(rule => rule.Indeterminate > 0 || rule.State == ProtocolRuleState.Indeterminate)
+        inputIssueCount > 0 || rules.Any(rule => rule.Indeterminate > 0 || rule.IndeterminateCandidateCount > 0 || rule.State == ProtocolRuleState.Indeterminate)
             ? ProtocolRunVerdict.Indeterminate :
         !rules.Any(rule => rule.Passed > 0) ? ProtocolRunVerdict.NoEffectiveVerdict :
         end != ProtocolRunEndReason.Completed || rules.Any(rule => rule.State != ProtocolRuleState.Completed || rule.CanceledCount > 0)

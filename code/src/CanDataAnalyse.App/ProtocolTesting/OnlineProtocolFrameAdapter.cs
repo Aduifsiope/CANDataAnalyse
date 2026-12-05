@@ -53,7 +53,7 @@ internal sealed class OnlineProtocolFrameAdapter
                 throw new ProtocolInputException("ONLINE_SOURCE_CHANGED");
             if (frame.SessionSequence <= lastSequence) throw new ProtocolInputException("ONLINE_SEQUENCE_INVALID");
             if (string.IsNullOrWhiteSpace(frame.DeviceTimeDomainId)) throw new ProtocolInputException("ONLINE_TIME_DOMAIN_MISSING");
-            var seconds = ProtocolDeviceTime.ExactSeconds(frame, capability, "ONLINE");
+            var seconds = OnlineCanDeviceTime.ExactSeconds(frame, capability, "ONLINE");
             var identity = (frame.DeviceTimeDomainId!, frame.DeviceTimeEpoch, frame.DeviceTimeZeroRaw!.Value);
             if (timeline is { } established && established != identity) throw new ProtocolInputException("ONLINE_TIMELINE_CHANGED");
             if (lastSeconds is { } previous && seconds < previous) throw new ProtocolInputException("ONLINE_TIME_REGRESSION");

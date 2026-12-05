@@ -8,6 +8,22 @@ namespace CanDataAnalyse.App.Tests.Workspace;
 
 public sealed class WorkspaceImportCoordinatorTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ImportCannotCommitAfterCancellationOrWorkspaceReplacement(bool cancel)
+    {
+        var controller = new MainWorkspaceController();
+        using var cancellation = new CancellationTokenSource();
+        var parser = new FakeDbcParser(SuccessfulResult()) { BeforeReturn = () =>
+        {
+            if (cancel) cancellation.Cancel();
+            else controller.LoadDatabase("new-selection.dbc", SuccessfulResult());
+        } };
+        var result = await CreateCoordinator(controller, parser).ImportAsync([WriteFile("late.dbc")], cancellation.Token);
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(controller.DatabasePath, Is.EqualTo(cancel ? null : "new-selection.dbc"));
+    }
+
     [Test]
     public async Task ImportsNewDatabaseAndAscLog()
     {
@@ -185,6 +201,7 @@ public sealed class WorkspaceImportCoordinatorTests
 
     private sealed class FakeDbcParser : IDbcParser
     {
+        internal Action? BeforeReturn { get; init; }
         private readonly DbcParseResult _result;
 
         public FakeDbcParser(DbcParseResult result)
@@ -192,7 +209,7 @@ public sealed class WorkspaceImportCoordinatorTests
             _result = result;
         }
 
-        public DbcParseResult ParseFile(string filePath) => _result;
+        public DbcParseResult ParseFile(string filePath) { BeforeReturn?.Invoke(); return _result; }
     }
 
     private sealed class FakeTemplateSelector : IWorkspaceTemplateSelector

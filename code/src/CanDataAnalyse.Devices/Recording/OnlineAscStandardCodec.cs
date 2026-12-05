@@ -30,7 +30,7 @@ public static class OnlineAscStandardCodec
         ArgumentNullException.ThrowIfNull(frame);
         if (OnlineAscV1Codec.HasStandardAscLine(frame))
             writer.WriteLine(OnlineAscV1Codec.FormatStandardAscLine(frame,
-                timeline.Normalize(frame)));
+                timeline.Normalize(frame), alignColumns: true));
     }
 
     public static void WriteEnd(TextWriter writer)
@@ -81,7 +81,9 @@ public static class OnlineAscStandardCodec
             {
                 frameLine = ++ascLine;
                 line = ascReader.ReadLine();
-                if (line != OnlineAscV1Codec.FormatStandardAscLine(frame, timeline.Normalize(frame)))
+                var time = timeline.Normalize(frame);
+                if (line != OnlineAscV1Codec.FormatStandardAscLine(frame, time, alignColumns: true) &&
+                    line != OnlineAscV1Codec.FormatStandardAscLine(frame, time))
                     throw new InvalidDataException("ASC frame does not match its recording metadata.");
             }
             yield return new(frame, frameLine, line, metadataLine, metadataRecord!);

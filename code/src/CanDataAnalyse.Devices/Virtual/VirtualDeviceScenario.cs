@@ -66,6 +66,23 @@ public sealed class VirtualDeviceScenario
     public int MaximumConcurrentSendCalls => Volatile.Read(ref _maximumConcurrentSendCalls);
 
     public int StartCallCount { get; internal set; }
+    public int CloseCallCount { get; internal set; }
+    public int DisposeCallCount { get; internal set; }
+    internal CanOperationResult CloseResult { get; private set; } = CanOperationResult.Success();
+    internal TimeSpan CloseDelay { get; private set; }
+
+    public VirtualDeviceScenario SetCloseResult(CanOperationResult result)
+    {
+        CloseResult = result ?? throw new ArgumentNullException(nameof(result));
+        return this;
+    }
+
+    public VirtualDeviceScenario SetCloseDelay(TimeSpan delay)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero);
+        CloseDelay = delay;
+        return this;
+    }
 
     public long GetReceiveCallCount(int channelIndex)
     {

@@ -146,6 +146,7 @@ internal static class ProtocolEvidenceReviewer
                 (binding.Reference.RequiredProtocol is null || binding.Reference.RequiredProtocol == frame.Protocol)).ToArray();
             foreach (var binding in relevant)
             {
+                if (!binding.IsActive(frame, decode)) continue;
                 var result = decode.Decode(frame, binding.Signal);
                 if (!result.IsSupported || result.PhysicalValue is not { } value || !double.IsFinite(value))
                 { binding.HasDecodeFailure = true; warnings.Add("REVIEW_DECODE_FAILED"); continue; }
@@ -209,7 +210,7 @@ internal static class ProtocolEvidenceReviewer
                         if (domain is not null && (frame.DeviceTimeDomainId != domain || frame.DeviceTimeEpoch != epoch)) continue;
                         var zero = recordingReference?.ZeroRawTimestamp ?? savedRecording?.ZeroRawTimestamp;
                         if (domain is not null && frame.DeviceTimeZeroRaw != zero) throw new InvalidDataException("REVIEW_FRAME_IDENTITY_MISMATCH");
-                        var seconds = ProtocolDeviceTime.ExactSeconds(frame, header.TimestampCapability, "REVIEW");
+                        var seconds = OnlineCanDeviceTime.ExactSeconds(frame, header.TimestampCapability, "REVIEW");
                         var physical = PhysicalSource(record, header, files[path].Path, metadata.Path);
                         foreach (var source in onlineSources.GetValueOrDefault(frame.SessionSequence) ?? [])
                         {
@@ -257,7 +258,7 @@ internal static class ProtocolEvidenceReviewer
                             if (header.TimestampCapability.Scope == CanDeviceTimestampScope.Device &&
                                 frame.DeviceTimeDomainId == recordingReference?.TimeDomainId && frame.DeviceTimeEpoch == recordingReference?.Epoch &&
                                 frame.DeviceTimeZeroRaw == recordingReference?.ZeroRawTimestamp && frame.DeviceTimestampRaw is not null)
-                                seconds = ProtocolDeviceTime.ExactSeconds(frame, header.TimestampCapability, "REVIEW");
+                                seconds = OnlineCanDeviceTime.ExactSeconds(frame, header.TimestampCapability, "REVIEW");
                             if (seconds is { } aligned)
                             {
                                 if (aligned < start || aligned > end || request.DisplayWindows is { } display && !display.Any(window => aligned >= window.Start && aligned <= window.End)) continue;
@@ -337,15 +338,21 @@ internal static class ProtocolEvidenceReviewer
     private sealed class SignalBinding
     {
         public TestSignalReference Reference { get; }
+        public CanMessageDefinition Message { get; }
         public CanSignalDefinition Signal { get; }
         public List<ProtocolEvidenceSample> Samples { get; } = [];
         public bool HasDecodeFailure { get; set; }
         public SignalBinding(TestSignalReference reference, CanDatabase database)
         {
             Reference = reference;
-            Signal = database.Messages.SingleOrDefault(message => message.Id == reference.MessageId && message.Format == reference.Format)
-                ?.Signals.SingleOrDefault(signal => signal.Name == reference.SignalName) ?? throw new InvalidDataException("REVIEW_SIGNAL_MISSING");
+            Message = database.Messages.SingleOrDefault(message =>
+                message.Id == reference.MessageId && message.Format == reference.Format) ??
+                throw new InvalidDataException("REVIEW_SIGNAL_MISSING");
+            Signal = Message.Signals.SingleOrDefault(signal => signal.Name == reference.SignalName) ??
+                throw new InvalidDataException("REVIEW_SIGNAL_MISSING");
         }
+        public bool IsActive(CanFrame frame, ISignalDecoder decoder) =>
+            CanSignalMultiplexingEvaluator.IsActive(frame, Message, Signal, decoder);
         public ProtocolEvidenceSignal Finish(int index)
         {
             string[] colors = ["#7047EB", "#E66011", "#087E8B", "#589C00", "#B33771", "#2468A0"];

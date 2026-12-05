@@ -52,17 +52,20 @@ internal sealed class ProtocolTestDocument(TestCaseFileStore? files = null, Test
         recoveryId = Guid.NewGuid(); Revision = 0; lastRecoveryRevision = -1; lastRecoveryHash = null; LastRecoveryUtc = null; StorageWarning = null;
         Changed?.Invoke(this, EventArgs.Empty);
     }
-    public async Task SaveAsync(string? path = null, CancellationToken token = default)
+    public async Task SaveAsync(string? path = null, CancellationToken token = default, TestDbcBinding? preparedDbc = null, bool createOnly = false)
     {
         var destination = path ?? FilePath ?? throw new InvalidOperationException("TEST_PATH_REQUIRED");
         var snapshot = TestCaseSerializer.Deserialize(TestCaseSerializer.Serialize(Definition));
+        var originalDbc = Definition.Dbc;
+        if (preparedDbc is not null) snapshot = snapshot with { Dbc = preparedDbc };
         var capturedGeneration = generation;
         var capturedRevision = Revision; var capturedId = recoveryId;
         await saveGate.WaitAsync(token);
         try
         {
-            var saved = await Revisions.SaveAsync(destination, snapshot, token);
+            var saved = await Revisions.SaveAsync(destination, snapshot, token, createOnly);
             if (capturedGeneration != generation) return;
+            if (preparedDbc is not null && Definition.Dbc == originalDbc) Edit(Definition with { Dbc = preparedDbc });
             FilePath = saved.File.FullPath;
             SourceCase = new(saved.File.FullPath, saved.File.ContentHash);
             savedHash = saved.File.ContentHash; StorageWarning = saved.MaintenanceWarning;
@@ -77,19 +80,22 @@ internal sealed class ProtocolTestDocument(TestCaseFileStore? files = null, Test
         finally { saveGate.Release(); }
     }
 
-    public async Task SaveNewVersionAsync(string path, string version, CancellationToken token = default)
+    public async Task SaveNewVersionAsync(string path, string version, CancellationToken token = default, TestDbcBinding? preparedDbc = null, bool createOnly = false)
     {
         if (FilePath is not null && string.Equals(System.IO.Path.GetFullPath(path), FilePath, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("TEST_NEW_VERSION_REQUIRES_NEW_PATH");
         var snapshot = TestCaseIdentity.NewVersion(Definition, version);
+        var originalDbc = Definition.Dbc;
+        if (preparedDbc is not null) snapshot = snapshot with { Dbc = preparedDbc };
         var sourceVersion = Definition.UserVersion;
         var capturedGeneration = generation; var capturedRevision = Revision; var id = recoveryId;
         await saveGate.WaitAsync(token);
         try
         {
-            var saved = await Revisions.SaveAsync(path, snapshot, token);
+            var saved = await Revisions.SaveAsync(path, snapshot, token, createOnly);
             if (capturedGeneration != generation) return;
             if (Definition.UserVersion == sourceVersion) Edit(Definition with { UserVersion = snapshot.UserVersion });
+            if (preparedDbc is not null && Definition.Dbc == originalDbc) Edit(Definition with { Dbc = preparedDbc });
             FilePath = saved.File.FullPath; savedHash = saved.File.ContentHash; StorageWarning = saved.MaintenanceWarning;
             SourceCase = new(saved.File.FullPath, saved.File.ContentHash);
             if (lastRecoveryRevision <= capturedRevision)

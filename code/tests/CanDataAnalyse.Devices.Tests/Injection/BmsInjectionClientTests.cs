@@ -11,6 +11,219 @@ namespace CanDataAnalyse.Devices.Tests.Injection;
 
 public sealed class BmsInjectionClientTests
 {
+    [TestCase(0, BmsInjectionOutcome.Confirmed)]
+    [TestCase(1, BmsInjectionOutcome.Rejected)]
+    [TestCase(2, BmsInjectionOutcome.Rejected)]
+    [TestCase(3, BmsInjectionOutcome.Rejected)]
+    [TestCase(4, BmsInjectionOutcome.Rejected)]
+    [TestCase(5, BmsInjectionOutcome.Rejected)]
+    [TestCase(6, BmsInjectionOutcome.Rejected)]
+    [TestCase(7, BmsInjectionOutcome.Rejected)]
+    [TestCase(128, BmsInjectionOutcome.ReservedResult)]
+    public async Task AllCellVoltagesUsesOneRequestAndOneMatchingReplyWithoutFallback(byte code, BmsInjectionOutcome outcome)
+    {
+        await using var rig = await Rig.OpenAsync(); rig.AutoReply(code);
+        var result = await rig.Transmitter.GetBmsInjectionClient(0).SetAllCellVoltagesAsync(3.7m);
+        Assert.That(result.Outcome, Is.EqualTo(outcome));
+        Assert.That(result.InjectionConfirmed, Is.EqualTo(code == 0));
+        Assert.That(result.Request!.Frame.Data, Is.EqualTo(new byte[] { 0xFE, 0xFF, 0x74, 0x0E, 0, 0, 0, 0 }));
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task AllCellVoltagesIgnoresPerCellAndMismatchedReplies()
+    {
+        await using var rig = await Rig.OpenAsync();
+        rig.Scenario.SendSubmitted = (send, _) =>
+        {
+            var bytes = send.Frame.Data.ToArray(); bytes[6] = 0;
+            var replies = new List<CanDeviceFrame>();
+            foreach (var index in new[] { 0, 1, 2, 3, 4, 5, 7 })
+            {
+                var wrong = bytes.ToArray(); wrong[index] ^= 1;
+                replies.Add(CanDeviceFrame.CreateClassicDataFrame(BmsInjectionRequest.ReplyCanId, CanFrameFormat.Extended, wrong));
+            }
+            var cell = bytes.ToArray(); cell[0] = 1; cell[1] = 1;
+            replies.Add(CanDeviceFrame.CreateClassicDataFrame(BmsInjectionRequest.ReplyCanId, CanFrameFormat.Extended, cell));
+            replies.Add(CanDeviceFrame.CreateClassicDataFrame(BmsInjectionRequest.ReplyCanId, CanFrameFormat.Extended, bytes));
+            rig.Scenario.EnqueueReceiveBatch(0, replies);
+        };
+        var result = await rig.Transmitter.GetBmsInjectionClient(0).SetAllCellVoltagesAsync(3.7m);
+        Assert.That(result.Succeeded, Is.True); Assert.That(result.Reply!.Evidence.BatchIndex, Is.EqualTo(8));
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task AllCellVoltagesTimeoutDoesNotSplitRetryOrCancel()
+    {
+        var time = new ManualInjectionTimeProvider(); await using var rig = await Rig.OpenAsync(time);
+        var operation = rig.Transmitter.GetBmsInjectionClient(0).SetAllCellVoltagesAsync(3.7m).AsTask();
+        await time.WaitForDeadlineAsync(); time.Advance(TimeSpan.FromSeconds(1));
+        Assert.That((await operation.WaitAsync(TimeSpan.FromSeconds(3))).Outcome, Is.EqualTo(BmsInjectionOutcome.TimedOut));
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ReadOnlyReservationStatusTracksOwnershipWithoutAdmittingAManualSend()
+    {
+        await using var rig = await Rig.OpenAsync();
+        var client = rig.Transmitter.GetBmsInjectionClient(0);
+        Assert.That(client.IsRunReserved, Is.False);
+        using (var lease = client.TryAcquireRun())
+        {
+            Assert.That(lease, Is.Not.Null);
+            Assert.That(client.IsRunReserved, Is.True);
+            Assert.That(rig.Transmitter.GetBmsInjectionClient(1).IsRunReserved, Is.False);
+            var attempt = await rig.Session.SendAsync(new(0, CanDeviceFrame.CreateClassicDataFrame(0x123, CanFrameFormat.Standard, [1])));
+            Assert.That(attempt.Error!.Code, Is.EqualTo(CanDeviceErrorCode.DeviceBusy));
+            Assert.That(rig.Scenario.SendCallCount, Is.Zero);
+            Assert.That(client.IsRunReserved, Is.True, "Reading status must not acquire or release a lease.");
+        }
+        Assert.That(client.IsRunReserved, Is.False);
+    }
+
+    [Test]
+    public async Task ClearAllIgnoresOtherCommandsAndMismatchedEchoes()
+    {
+        await using var rig = await Rig.OpenAsync();
+        rig.Scenario.SendSubmitted = (send, _) =>
+        {
+            var matching = send.Frame.Data.ToArray(); matching[6] = 0;
+            var replies = new List<CanDeviceFrame> { Reply(0) };
+            foreach (var index in new[] { 0, 1, 2, 3, 4, 5, 7 })
+            {
+                var wrong = matching.ToArray(); wrong[index] ^= 1;
+                replies.Add(CanDeviceFrame.CreateClassicDataFrame(BmsInjectionRequest.ReplyCanId, CanFrameFormat.Extended, wrong));
+            }
+            replies.Add(CanDeviceFrame.CreateClassicDataFrame(BmsInjectionRequest.ReplyCanId, CanFrameFormat.Extended, matching));
+            rig.Scenario.EnqueueReceiveBatch(0, replies);
+        };
+        var result = await rig.Transmitter.GetBmsInjectionClient(0).ClearAllAsync();
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(result.Reply!.Evidence.BatchIndex, Is.EqualTo(8));
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ClearAllTimeoutDoesNotRetryOrSendParameterCancellations()
+    {
+        var time = new ManualInjectionTimeProvider();
+        await using var rig = await Rig.OpenAsync(time);
+        var operation = rig.Transmitter.GetBmsInjectionClient(0).ClearAllAsync().AsTask();
+        await time.WaitForDeadlineAsync();
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.That((await operation.WaitAsync(TimeSpan.FromSeconds(3))).Outcome, Is.EqualTo(BmsInjectionOutcome.TimedOut));
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+
+    [TestCase(0, BmsInjectionOutcome.Confirmed)]
+    [TestCase(4, BmsInjectionOutcome.Rejected)]
+    [TestCase(7, BmsInjectionOutcome.Rejected)]
+    [TestCase(128, BmsInjectionOutcome.ReservedResult)]
+    public async Task ClearAllIsOneMatchedTransactionWithoutRetries(byte replyCode, BmsInjectionOutcome outcome)
+    {
+        await using var rig = await Rig.OpenAsync();
+        rig.AutoReply(replyCode);
+        var result = await rig.Transmitter.GetBmsInjectionClient(0).CancelAsync(0xFFFF);
+        Assert.That(result.Outcome, Is.EqualTo(outcome));
+        Assert.That(result.InjectionConfirmed, Is.EqualTo(replyCode == 0));
+        Assert.That(result.Request!.Frame.Data, Is.EqualTo(new byte[] { 255, 255, 0, 0, 0, 0, 1, 0 }));
+        Assert.That(result.Reply!.Evidence.Frame.Data[6], Is.EqualTo(replyCode));
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+    [Test]
+    public async Task RunOwnershipBlocksManualAndDirectSendsButNotAnotherChannel()
+    {
+        await using var rig = await Rig.OpenAsync();
+        await rig.Session.ConfigureChannelAsync(VirtualCanDeviceProviderTests.ClassicConfiguration(1));
+        await rig.Session.StartChannelAsync(1);
+        var client = rig.Transmitter.GetBmsInjectionClient(0);
+        using var lease = client.TryAcquireRun();
+        Assert.That(lease, Is.Not.Null);
+        Assert.That(client.TryAcquireRun(), Is.Null);
+        Assert.That((await rig.Transmitter.GetBmsInjectionClient(1).ExecuteOwnedAsync(
+            BmsInjectionRequest.Set(0x0101, 3.7m, 0), lease!)).Outcome, Is.EqualTo(BmsInjectionOutcome.Busy));
+        Assert.That((await client.SetAsync(0x0101, 3.7m)).Outcome, Is.EqualTo(BmsInjectionOutcome.Busy));
+        var request = new CanSendRequest(0, CanDeviceFrame.CreateClassicDataFrame(0x123, CanFrameFormat.Standard, [0]));
+        Assert.That((await rig.Transmitter.SendOnceAsync(request)).Error!.Code, Is.EqualTo(CanDeviceErrorCode.DeviceBusy));
+        Assert.That((await rig.Session.SendAsync(request)).Error!.Code, Is.EqualTo(CanDeviceErrorCode.DeviceBusy));
+        Assert.That((await rig.Session.SendAsync(new(1, request.Frame))).Succeeded, Is.True);
+        rig.AutoReply();
+        Assert.That((await client.ExecuteOwnedAsync(BmsInjectionRequest.Set(0x0101, 3.7m, 0), lease!)).Succeeded, Is.True);
+        lease!.Dispose();
+        Assert.That((await client.SetAsync(0x0101, 3.7m)).Succeeded, Is.True);
+    }
+
+    [Test]
+    public async Task ADisposedRunCannotSendEvenAfterAnotherRunAcquiresTheChannel()
+    {
+        await using var rig = await Rig.OpenAsync();
+        var client = rig.Transmitter.GetBmsInjectionClient(0);
+        var old = client.TryAcquireRun()!; old.Dispose();
+        using var current = client.TryAcquireRun();
+        var result = await client.ExecuteOwnedAsync(BmsInjectionRequest.Cancel(0x0101, 0), old);
+        Assert.That(result.Outcome, Is.EqualTo(BmsInjectionOutcome.Busy));
+        Assert.That(rig.Scenario.SendCallCount, Is.Zero);
+    }
+
+    [Test]
+    public async Task DisposingOwnershipDuringSdkExecutionDoesNotReleaseTheChannelEarly()
+    {
+        await using var rig = await Rig.OpenAsync();
+        var client = rig.Transmitter.GetBmsInjectionClient(0);
+        var lease = client.TryAcquireRun()!;
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        rig.Scenario.SendSubmitted = (_, _) => { entered.Set(); if (!release.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException(); };
+        using var cancel = new CancellationTokenSource();
+        var operation = client.ExecuteOwnedAsync(BmsInjectionRequest.Set(0x0101, 3.7m, 0), lease, cancel.Token).AsTask();
+        try
+        {
+            Assert.That(entered.Wait(TimeSpan.FromSeconds(3)), Is.True);
+            cancel.Cancel(); lease.Dispose();
+            Assert.That(client.TryAcquireRun(), Is.Null);
+            Assert.That((await client.SetAsync(0x0101, 3.7m)).Outcome, Is.EqualTo(BmsInjectionOutcome.Busy));
+        }
+        finally { release.Set(); }
+        await operation.WaitAsync(TimeSpan.FromSeconds(3));
+        using var next = client.TryAcquireRun();
+        Assert.That(next, Is.Not.Null);
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task QueuedRawWorkPreventsReservationAcrossDifferentCoordinators()
+    {
+        await using var rig = await Rig.OpenAsync();
+        await using var other = new OnlineCanTransmitCoordinator(rig.Session, null);
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        rig.Scenario.SendSubmitted = (_, _) => { entered.Set(); if (!release.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException(); };
+        var request = new CanSendRequest(0, CanDeviceFrame.CreateClassicDataFrame(0x123, CanFrameFormat.Standard, [0]));
+        var first = rig.Transmitter.SendOnceAsync(request).AsTask();
+        Task<CanOperationResult>? queued = null;
+        try
+        {
+            Assert.That(entered.Wait(TimeSpan.FromSeconds(3)), Is.True);
+            queued = other.SendOnceAsync(request).AsTask();
+            Assert.That(other.GetBmsInjectionClient(0).TryAcquireRun(), Is.Null);
+        }
+        finally { release.Set(); }
+        await first; await queued!;
+        using var lease = rig.Transmitter.GetBmsInjectionClient(0).TryAcquireRun();
+        Assert.That(lease, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task ListenOnlyChannelCannotBeReservedForAnInjectionRun()
+    {
+        await using var rig = await Rig.OpenAsync();
+        await rig.Session.StopChannelAsync(0);
+        await rig.Session.ConfigureChannelAsync(VirtualCanDeviceProviderTests.ClassicConfiguration(0, CanDataAnalyse.Devices.Capabilities.CanChannelMode.ListenOnly));
+        await rig.Session.StartChannelAsync(0);
+        using var lease = rig.Transmitter.GetBmsInjectionClient(0).TryAcquireRun();
+        Assert.That(lease, Is.Null);
+        Assert.That(rig.Scenario.SendCallCount, Is.Zero);
+    }
+
     [Test]
     public async Task SendsThroughTheSessionAndConfirmsFromAnIndependentRxSubscription()
     {
@@ -62,20 +275,31 @@ public sealed class BmsInjectionClientTests
     }
 
     [Test]
+    public async Task HistoricalExternalEvidenceCannotBypassTheNewSendRange()
+    {
+        await using var rig = await Rig.OpenAsync();
+        var client = rig.Transmitter.GetBmsInjectionClient(0);
+        using var lease = client.TryAcquireRun();
+        var recorded = BmsInjectionRequest.RestoreExternalEvidence(0x0301, uint.MaxValue, 0);
+        Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await client.ExecuteOwnedAsync(recorded, lease!));
+        Assert.That(rig.Scenario.SendCallCount, Is.Zero);
+    }
+
+    [Test]
     public async Task ExplicitCancelAndRawValuesUseTheSameConfirmedTransport()
     {
         await using var rig = await Rig.OpenAsync();
         rig.AutoReply();
         var client = rig.Transmitter.GetBmsInjectionClient(0);
         var cancel = await client.CancelAsync(0x0101);
-        var raw = await client.SetRawAsync(0x0301, new byte[] { 0xff, 0x80, 0x55, 0xaa });
+        var raw = await client.SetRawAsync(0x0301, new byte[] { 1, 0, 0, 0 });
         Assert.Multiple(() =>
         {
             Assert.That(cancel.Succeeded, Is.True);
             Assert.That(cancel.Request!.Frame.Data, Is.EqualTo(new byte[] { 1, 1, 0, 0, 0, 0, 1, 0 }));
             Assert.That(cancel.Reply!.ResultCode, Is.Zero);
             Assert.That(raw.Succeeded, Is.True);
-            Assert.That(raw.Request!.Frame.Data, Is.EqualTo(new byte[] { 1, 3, 0xff, 0x80, 0x55, 0xaa, 0, 1 }));
+            Assert.That(raw.Request!.Frame.Data, Is.EqualTo(new byte[] { 1, 3, 1, 0, 0, 0, 0, 1 }));
         });
     }
 
@@ -129,6 +353,98 @@ public sealed class BmsInjectionClientTests
             Assert.That(result.Reply.Evidence.SessionSequence, Is.LessThan(rig.Session.LastAssignedSequence));
             Assert.That(result.Reply.Evidence.HostCaptureSequence, Is.GreaterThan(result.SubmissionTime.CaptureSequence));
         });
+    }
+
+    [Test]
+    public async Task OnTimeReplyCannotBecomeATimeoutWhileTheSdkIsStillReturning()
+    {
+        var time = new ManualInjectionTimeProvider();
+        await using var rig = await Rig.OpenAsync(time);
+        using var release = new ManualResetEventSlim();
+        var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Scenario.SendSubmitted = (_, _) =>
+        {
+            rig.Scenario.EnqueueReceiveBatch(0, [Reply(0)]); queued.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+        };
+        var pending = rig.Transmitter.GetBmsInjectionClient(0).SetAsync(0x0101, 3.7m).AsTask();
+        try
+        {
+            await queued.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await time.WaitForDeadlineAsync();
+            await WaitUntilAsync(() => rig.Session.GetSnapshot().TotalReceivedFrames == 1);
+            await rig.Session.FlushIngressAsync(CancellationToken.None);
+            time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(50);
+            Assert.That(pending.IsCompleted, Is.False, "Keep single-in-flight ownership until the SDK unwinds.");
+        }
+        finally { release.Set(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(result.Outcome, Is.EqualTo(BmsInjectionOutcome.Confirmed));
+        Assert.That(result.Reply!.Succeeded, Is.True);
+        Assert.That(result.InjectionConfirmed, Is.True);
+        Assert.That(result.SendResult?.Succeeded, Is.True);
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task SdkFailureAfterAcknowledgmentRetainsBothIndependentFacts()
+    {
+        await using var rig = await Rig.OpenAsync();
+        rig.Scenario.SetSendResult(0, CanOperationResult.Failure(CanDeviceErrorCode.SendFailed));
+        using var release = new ManualResetEventSlim();
+        rig.Scenario.SendSubmitted = (_, _) =>
+        {
+            rig.Scenario.EnqueueReceiveBatch(0, [Reply(0)]);
+            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+        };
+        var client = rig.Transmitter.GetBmsInjectionClient(0);
+        using var lease = client.TryAcquireRun();
+        var confirmed = new TaskCompletionSource<BmsInjectionExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = client.ExecuteOwnedAsync(BmsInjectionRequest.Set(0x0101, 3.7m, 0), lease!,
+            onConfirmation: value => confirmed.TrySetResult(value)).AsTask();
+        try
+        {
+            var acknowledgment = await confirmed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.That(acknowledgment.InjectionConfirmed, Is.True);
+            Assert.That(acknowledgment.SendResult, Is.Null, "A received reply cannot invent an SDK return.");
+            Assert.That(pending.IsCompleted, Is.False);
+        }
+        finally { release.Set(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(result.InjectionConfirmed, Is.True);
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.SendResult?.Error?.Code, Is.EqualTo(CanDeviceErrorCode.SendFailed));
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ReplyOnlyReceivedAfterStopDoesNotCreateAConfirmation()
+    {
+        await using var rig = await Rig.OpenAsync();
+        using var stop = new CancellationTokenSource();
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Scenario.SendSubmitted = (_, _) =>
+        {
+            entered.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+        };
+        var pending = rig.Transmitter.GetBmsInjectionClient(0).SetAsync(0x0101, 3.7m, stop.Token).AsTask();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            stop.Cancel();
+            rig.Scenario.EnqueueReceiveBatch(0, [Reply(0)]);
+            await WaitUntilAsync(() => rig.Session.GetSnapshot().TotalReceivedFrames == 1);
+            await rig.Session.FlushIngressAsync(CancellationToken.None);
+        }
+        finally { release.Set(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(result.Outcome, Is.EqualTo(BmsInjectionOutcome.Canceled));
+        Assert.That(result.Reply, Is.Null);
+        Assert.That(result.InjectionConfirmed, Is.False);
+        Assert.That(rig.Scenario.SendCallCount, Is.EqualTo(1));
     }
 
     [Test]

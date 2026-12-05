@@ -22,23 +22,24 @@ public sealed class TestCaseRevisionStore(string recoveryDirectory, TestCaseFile
     private static readonly JsonSerializerOptions Options = new()
     { WriteIndented = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
-    public Task<SavedTestCaseRevision> SaveAsync(string path, TestCaseDefinition definition, CancellationToken token = default)
+    public Task<SavedTestCaseRevision> SaveAsync(string path, TestCaseDefinition definition,
+        CancellationToken token = default, bool createOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path); ArgumentNullException.ThrowIfNull(definition);
         if (TestCaseStructure.GetError(definition) is { } error)
             return Task.FromException<SavedTestCaseRevision>(new InvalidDataException($"TEST_STRUCTURE_INVALID: {error}"));
         var snapshot = TestCaseSnapshot.Detach(definition);
-        return Task.Run(() => SaveCoreAsync(path, snapshot, token), token);
+        return Task.Run(() => SaveCoreAsync(path, snapshot, token, createOnly), token);
     }
 
-    private async Task<SavedTestCaseRevision> SaveCoreAsync(string path, TestCaseDefinition snapshot, CancellationToken token)
+    private async Task<SavedTestCaseRevision> SaveCoreAsync(string path, TestCaseDefinition snapshot, CancellationToken token, bool createOnly)
     {
         path = Path.GetFullPath(path);
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             var historyDirectory = path + ".history";
-            if (File.Exists(path))
+            if (!createOnly && File.Exists(path))
             {
                 var previous = await files.LoadAsync(path, token).ConfigureAwait(false);
                 var history = await ReadDirectoryAsync(historyDirectory, token).ConfigureAwait(false);
@@ -50,7 +51,7 @@ public sealed class TestCaseRevisionStore(string recoveryDirectory, TestCaseFile
                         Create(id, path, 0, previous), token).ConfigureAwait(false);
                 }
             }
-            var saved = await files.SaveAsync(path, snapshot, token).ConfigureAwait(false);
+            var saved = await files.SaveAsync(path, snapshot, token, createOnly).ConfigureAwait(false);
             // Once committed, cleanup must not turn a successful formal save into a cancellation.
             string? warning = null;
             try

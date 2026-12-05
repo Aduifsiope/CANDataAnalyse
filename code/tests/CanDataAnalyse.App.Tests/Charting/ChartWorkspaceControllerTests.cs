@@ -644,6 +644,49 @@ public sealed class ChartWorkspaceControllerTests
     }
 
     [Test]
+    public void FitYAxisToViewportUsesRetainedOnlineSamplesInsteadOfRepresentativePoint()
+    {
+        var controller = new ChartWorkspaceController();
+        var representative = Source("Voltage", "V", new[] { 100d }, new[] { 20d });
+        var retained = Source(
+            "Voltage",
+            "V",
+            new[] { 0d, 50d, 100d },
+            new[] { -100d, 100d, 20d });
+        controller.SetSources(new[] { representative });
+        controller.ReadSourceProvider = _ => retained;
+
+        controller.FitYAxisToViewport(new ChartWorkspaceViewport(0d, 100d, 800));
+
+        var range = controller.GetYAxisRange(representative.Key);
+        Assert.Multiple(() =>
+        {
+            Assert.That(range.Minimum, Is.EqualTo(-100d));
+            Assert.That(range.Maximum, Is.EqualTo(100d));
+        });
+    }
+
+    [Test]
+    public void CursorSamplesDoNotReuseNearestRetainedPointOutsideRetainedRange()
+    {
+        var controller = new ChartWorkspaceController();
+        var representative = Source("Voltage", "V", new[] { 20d }, new[] { 2d });
+        var retained = Source("Voltage", "V", new[] { 10d, 20d }, new[] { 1d, 2d });
+        controller.SetSources(new[] { representative });
+        controller.ReadSourceProvider = _ => retained;
+
+        var measurement = controller.GetDualCursorMeasurement(5d, 15d);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(measurement.Series.Single().CursorA, Is.Null);
+            Assert.That(measurement.Series.Single().CursorB, Is.Not.Null);
+            Assert.That(controller.GetCursorSamples(5d), Has.Count.EqualTo(1),
+                "Hover readout keeps its existing nearest-sample behavior.");
+        });
+    }
+
+    [Test]
     public void FollowSnapshotCanUseViewportAutomaticYAxisWithoutChangingManualState()
     {
         var controller = new ChartWorkspaceController();

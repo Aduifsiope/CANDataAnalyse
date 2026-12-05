@@ -6,6 +6,7 @@ using CanDataAnalyse.Core.LogParsing;
 using CanDataAnalyse.Core.ProtocolTesting;
 using CanDataAnalyse.Devices.Capabilities;
 using CanDataAnalyse.Devices.Recording;
+using CanDataAnalyse.Devices.Session;
 
 namespace CanDataAnalyse.App.ProtocolTesting;
 
@@ -86,7 +87,7 @@ internal sealed class RecordedProtocolTestInput : IProtocolRecordingInput
                         throw new ProtocolInputException("RECORDING_TIMELINE_CHANGED");
                     timeline ??= identity;
                     timelineChannel ??= frame.ChannelIndex;
-                    seconds = ProtocolDeviceTime.ExactSeconds(frame, header!.TimestampCapability, "RECORDING");
+                    seconds = OnlineCanDeviceTime.ExactSeconds(frame, header!.TimestampCapability, "RECORDING");
                 }
                 catch (ProtocolInputException exception)
                 {

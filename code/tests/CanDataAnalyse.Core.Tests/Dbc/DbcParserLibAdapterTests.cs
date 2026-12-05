@@ -103,31 +103,57 @@ public sealed class DbcParserLibAdapterTests
     }
 
     [Test]
-    public void ParseFileReturnsWarningDiagnosticForMultiplexedSignal()
+    public void ParseFileSupportsSingleLevelMultiplexingAndExtendedRanges()
     {
-        var filePath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "multiplexed.dbc");
-        File.WriteAllText(
-            filePath,
+        var filePath = WriteDbc(
+            "multiplexed.dbc",
             """
-            VERSION ""
-            NS_ :
-            BS_:
-            BU_: ECU
-            BO_ 100 MultiplexedMessage: 8 ECU
-             SG_ Mux M : 0|4@1+ (1,0) [0|15] "" ECU
-             SG_ Speed m1 : 8|16@1+ (0.1,0) [0|6553.5] "km/h" ECU
+            BO_ 2561151729 DT_BMS_CellUpload_18A812F1: 8 ECU
+             SG_ FrameSequence M : 0|8@1+ (1,0) [0|255] "" ECU
+             SG_ HeaderValue m0 : 8|8@1+ (1,0) [0|255] "" ECU
+             SG_ CellVoltage m1 : 8|16@1+ (1,0) [0|65535] "mV" ECU
+            SG_MUL_VAL_ 2561151729 CellVoltage FrameSequence 1-255;
             """);
-        var parser = new DbcParserLibAdapter();
-
-        var result = parser.ParseFile(filePath);
+        var result = new DbcParserLibAdapter().ParseFile(filePath);
+        var message = result.Database.Messages.Single();
+        var signals = message.Signals.ToDictionary(signal => signal.Name);
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Diagnostics.Any(x =>
-                x.Severity == DbcDiagnosticSeverity.Warning &&
-                x.Code == "DBC_MULTIPLEXED_SIGNAL"), Is.True);
-            Assert.That(result.Database.Messages.Single().Signals, Is.Empty,
-                "Unsupported multiplexed signals must not be decoded as ordinary signals.");
+            Assert.That(result.Diagnostics, Is.Empty);
+            Assert.That(message.Id, Is.EqualTo(0x18A812F1));
+            Assert.That(message.Format, Is.EqualTo(CanFrameFormat.Extended));
+            Assert.That(signals.Keys, Is.EquivalentTo(new[] { "FrameSequence", "HeaderValue", "CellVoltage" }));
+            Assert.That(signals["FrameSequence"].Multiplexing.Role,
+                Is.EqualTo(CanSignalMultiplexRole.Multiplexer));
+            Assert.That(signals["HeaderValue"].Multiplexing.MultiplexerSignalName,
+                Is.EqualTo("FrameSequence"));
+            Assert.That(signals["HeaderValue"].Multiplexing.Ranges,
+                Is.EqualTo(new[] { new CanSignalMultiplexRange(0, 0) }));
+            Assert.That(signals["CellVoltage"].Multiplexing.Ranges,
+                Is.EqualTo(new[] { new CanSignalMultiplexRange(1, 255) }));
+        });
+    }
+
+    [Test]
+    public void ParseFileRejectsNestedMultiplexingExplicitly()
+    {
+        var path = WriteDbc("nested-multiplexed.dbc", """
+            BO_ 100 NestedMessage: 8 ECU
+             SG_ Root M : 0|4@1+ (1,0) [0|15] "" ECU
+             SG_ Nested m1M : 4|4@1+ (1,0) [0|15] "" ECU
+             SG_ Child m2 : 8|8@1+ (1,0) [0|255] "" ECU
+            SG_MUL_VAL_ 100 Child Nested 2-2;
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Database.Messages.Single().Signals.Select(signal => signal.Name),
+                Is.EqualTo(new[] { "Root" }));
+            Assert.That(result.Diagnostics, Has.Some.Matches<DbcParseDiagnostic>(diagnostic =>
+                diagnostic.Code == "DBC_NESTED_MULTIPLEXING_UNSUPPORTED"));
         });
     }
 
@@ -347,6 +373,44 @@ public sealed class DbcParserLibAdapterTests
         Assert.That(result.Database.Messages.Last().Signals.Select(x => x.Name), Is.EqualTo(new[] { "C" }));
         Assert.That(result.Diagnostics.Any(x => x.Code == "DBC_MESSAGE_UNSUPPORTED" && x.LineNumber == 3), Is.True);
         Assert.That(result.Diagnostics.Any(x => x.Code == "DBC_SIGNAL_WITHOUT_MESSAGE" && x.LineNumber == 4), Is.True);
+    }
+
+    [Test]
+    public void ParseFileAppliesFloatingSignalValueType()
+    {
+        var path = WriteDbc("float-signal.dbc", """
+            BO_ 100 FloatMessage: 8 ECU
+             SG_ Temperature : 0|32@1+ (1,0) [-100|100] "degC" ECU
+            SIG_VALTYPE_ 100 Temperature : 1;
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Database.Messages.Single().Signals.Single().ValueKind,
+                Is.EqualTo(SignalValueKind.Float32));
+            Assert.That(result.Diagnostics, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void ParseFileRejectsUnknownFloatingSignalTypeInsteadOfDecodingItAsInteger()
+    {
+        var path = WriteDbc("unknown-float-signal.dbc", """
+            BO_ 100 FloatMessage: 8 ECU
+             SG_ Temperature : 0|32@1+ (1,0) [-100|100] "degC" ECU
+            SIG_VALTYPE_ 100 Temperature : 3;
+            """);
+
+        var result = new DbcParserLibAdapter().ParseFile(path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Database.Messages.Single().Signals, Is.Empty);
+            Assert.That(result.Diagnostics, Has.Some.Matches<DbcParseDiagnostic>(item =>
+                item.Code == "DBC_SIGNAL_VALUE_TYPE_UNSUPPORTED"));
+        });
     }
 
     private static string WriteDbc(string fileName, string content)

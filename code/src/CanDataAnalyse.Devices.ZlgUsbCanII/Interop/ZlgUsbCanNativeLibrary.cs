@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using CanDataAnalyse.Core.Domain;
 using CanDataAnalyse.Devices.Errors;
 
 namespace CanDataAnalyse.Devices.ZlgUsbCanII;
@@ -38,7 +39,9 @@ internal sealed unsafe class ZlgUsbCanNativeLibrary : IZlgUsbCanNativeApi
     private readonly IsDeviceOnlineDelegate _isDeviceOnline;
     private readonly GetReceiveCountDelegate _getReceiveCount;
     private readonly ReceiveDelegate _receive;
+    private readonly ReceiveCanFdDelegate _receiveCanFd;
     private readonly TransmitDelegate _transmit;
+    private readonly TransmitCanFdDelegate _transmitCanFd;
     private readonly SetValueDelegate _setValue;
     private bool _disposed;
 
@@ -61,7 +64,9 @@ internal sealed unsafe class ZlgUsbCanNativeLibrary : IZlgUsbCanNativeApi
         _isDeviceOnline = GetExport<IsDeviceOnlineDelegate>("ZCAN_IsDeviceOnLine");
         _getReceiveCount = GetExport<GetReceiveCountDelegate>("ZCAN_GetReceiveNum");
         _receive = GetExport<ReceiveDelegate>("ZCAN_Receive");
+        _receiveCanFd = GetExport<ReceiveCanFdDelegate>("ZCAN_ReceiveFD");
         _transmit = GetExport<TransmitDelegate>("ZCAN_Transmit");
+        _transmitCanFd = GetExport<TransmitCanFdDelegate>("ZCAN_TransmitFD");
         _setValue = GetExport<SetValueDelegate>("ZCAN_SetValue");
     }
 
@@ -214,9 +219,73 @@ internal sealed unsafe class ZlgUsbCanNativeLibrary : IZlgUsbCanNativeApi
             throw new ArgumentOutOfRangeException(nameof(bitrate));
         }
 
-        var path = Encoding.ASCII.GetBytes(
-            $"{CheckedIndex(channelIndex)}/{profile.BitrateProperty}\0");
-        var value = Encoding.ASCII.GetBytes($"{bitrate}\0");
+        return SetIntegerValue(
+            deviceHandle,
+            channelIndex,
+            profile.BitrateProperty,
+            bitrate);
+    }
+
+    public uint SetDataBitrate(
+        nint deviceHandle,
+        ZlgUsbCanDeviceProfile profile,
+        int channelIndex,
+        int bitrate)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!profile.SupportsCanFd || bitrate <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bitrate));
+        }
+
+        return SetIntegerValue(deviceHandle, channelIndex, "canfd_dbit_baud_rate", bitrate);
+    }
+
+    public uint SetProtocol(
+        nint deviceHandle,
+        ZlgUsbCanDeviceProfile profile,
+        int channelIndex,
+        CanProtocolType protocol)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!profile.SupportsCanFd)
+        {
+            return protocol == CanProtocolType.ClassicCan ? StatusOk : 0;
+        }
+
+        return SetIntegerValue(
+            deviceHandle,
+            channelIndex,
+            "protocol",
+            protocol == CanProtocolType.CanFd ? 1 : 0);
+    }
+
+    public uint SetTermination(
+        nint deviceHandle,
+        ZlgUsbCanDeviceProfile profile,
+        int channelIndex,
+        bool enabled)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!profile.SupportsTermination)
+        {
+            return 0;
+        }
+
+        return SetIntegerValue(deviceHandle, channelIndex, "initenal_resistance", enabled ? 1 : 0);
+    }
+
+    private uint SetIntegerValue(
+        nint deviceHandle,
+        int channelIndex,
+        string property,
+        int integerValue)
+    {
+        var path = Encoding.ASCII.GetBytes($"{CheckedIndex(channelIndex)}/{property}\0");
+        var value = Encoding.ASCII.GetBytes($"{integerValue}\0");
         fixed (byte* pathPointer = path)
         fixed (byte* valuePointer = value)
         {
@@ -280,10 +349,12 @@ internal sealed unsafe class ZlgUsbCanNativeLibrary : IZlgUsbCanNativeApi
         return _isDeviceOnline(CheckedHandle(deviceHandle));
     }
 
-    public uint GetReceiveCount(nint channelHandle)
+    public uint GetReceiveCount(nint channelHandle, CanProtocolType protocol)
     {
         ThrowIfDisposed();
-        return _getReceiveCount(CheckedHandle(channelHandle), ClassicCanType);
+        return _getReceiveCount(
+            CheckedHandle(channelHandle),
+            protocol == CanProtocolType.CanFd ? (byte)1 : ClassicCanType);
     }
 
     public ZlgUsbCanReceiveResult Receive(
@@ -329,6 +400,49 @@ internal sealed unsafe class ZlgUsbCanNativeLibrary : IZlgUsbCanNativeApi
         return new ZlgUsbCanReceiveResult(result, frames);
     }
 
+    public ZlgUsbCanFdReceiveResult ReceiveCanFd(
+        nint channelHandle,
+        int capacity,
+        int waitTimeMilliseconds)
+    {
+        ThrowIfDisposed();
+        if (capacity is < 1 or > 2500)
+        {
+            throw new ArgumentOutOfRangeException(nameof(capacity));
+        }
+
+        var nativeFrames = new ZlgUsbCanFdReceiveDataNative[capacity];
+        uint result;
+        fixed (ZlgUsbCanFdReceiveDataNative* pointer = nativeFrames)
+        {
+            result = _receiveCanFd(
+                CheckedHandle(channelHandle),
+                pointer,
+                checked((uint)capacity),
+                waitTimeMilliseconds);
+        }
+
+        if (result is 0 or InvalidReceiveCount)
+        {
+            return new ZlgUsbCanFdReceiveResult(result, Array.Empty<ZlgUsbCanFdObject>());
+        }
+
+        if (result > capacity)
+        {
+            throw CreateDriverException(
+                $"ZLG_RECEIVE_FD_COUNT_{result}",
+                "ZLG USB CAN SDK returned more CAN FD frames than the supplied receive buffer.");
+        }
+
+        var frames = new ZlgUsbCanFdObject[result];
+        for (var index = 0; index < frames.Length; index++)
+        {
+            frames[index] = ToManagedCanFdFrame(nativeFrames[index]);
+        }
+
+        return new ZlgUsbCanFdReceiveResult(result, frames);
+    }
+
     public uint Transmit(nint channelHandle, IReadOnlyList<ZlgUsbCanObject> frames)
     {
         ThrowIfDisposed();
@@ -347,6 +461,30 @@ internal sealed unsafe class ZlgUsbCanNativeLibrary : IZlgUsbCanNativeApi
         fixed (ZlgUsbCanTransmitDataNative* pointer = nativeFrames)
         {
             return _transmit(
+                CheckedHandle(channelHandle),
+                pointer,
+                checked((uint)nativeFrames.Length));
+        }
+    }
+
+    public uint TransmitCanFd(nint channelHandle, IReadOnlyList<ZlgUsbCanFdObject> frames)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(frames);
+        if (frames.Count is < 1 or > 1000)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frames));
+        }
+
+        var nativeFrames = new ZlgUsbCanFdTransmitDataNative[frames.Count];
+        for (var index = 0; index < frames.Count; index++)
+        {
+            nativeFrames[index] = ToNativeCanFdFrame(frames[index]);
+        }
+
+        fixed (ZlgUsbCanFdTransmitDataNative* pointer = nativeFrames)
+        {
+            return _transmitCanFd(
                 CheckedHandle(channelHandle),
                 pointer,
                 checked((uint)nativeFrames.Length));
@@ -502,6 +640,48 @@ internal sealed unsafe class ZlgUsbCanNativeLibrary : IZlgUsbCanNativeApi
         return native;
     }
 
+    private static ZlgUsbCanFdObject ToManagedCanFdFrame(ZlgUsbCanFdReceiveDataNative native)
+    {
+        var length = Math.Min(native.Frame.DataLength, (byte)64);
+        var data = new byte[length];
+        for (var index = 0; index < data.Length; index++)
+        {
+            data[index] = native.Frame.Data[index];
+        }
+
+        return new ZlgUsbCanFdObject(
+            native.Frame.CanId,
+            native.Frame.DataLength,
+            data,
+            native.Frame.Flags,
+            native.Timestamp);
+    }
+
+    private static ZlgUsbCanFdTransmitDataNative ToNativeCanFdFrame(ZlgUsbCanFdObject frame)
+    {
+        if (frame.DataLength is < 0 or > 64 || frame.Data.Count != frame.DataLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frame));
+        }
+
+        var native = new ZlgUsbCanFdTransmitDataNative
+        {
+            Frame = new ZlgUsbCanFdFrameNative
+            {
+                CanId = frame.CanId,
+                DataLength = checked((byte)frame.DataLength),
+                Flags = frame.Flags,
+            },
+            TransmitType = frame.TransmitType,
+        };
+        for (var index = 0; index < frame.Data.Count; index++)
+        {
+            native.Frame.Data[index] = frame.Data[index];
+        }
+
+        return native;
+    }
+
     private static string DecodeFixedString(byte* pointer, int length)
     {
         var actualLength = 0;
@@ -627,9 +807,22 @@ internal sealed unsafe class ZlgUsbCanNativeLibrary : IZlgUsbCanNativeApi
         int waitTimeMilliseconds);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate uint ReceiveCanFdDelegate(
+        nint channelHandle,
+        ZlgUsbCanFdReceiveDataNative* frames,
+        uint capacity,
+        int waitTimeMilliseconds);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate uint TransmitDelegate(
         nint channelHandle,
         ZlgUsbCanTransmitDataNative* frames,
+        uint count);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate uint TransmitCanFdDelegate(
+        nint channelHandle,
+        ZlgUsbCanFdTransmitDataNative* frames,
         uint count);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]

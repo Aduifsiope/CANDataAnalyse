@@ -10,6 +10,29 @@ namespace CanDataAnalyse.Devices.CanalystII.Tests;
 
 public sealed class CanalystIIDeviceProviderTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReplacedDeviceIsRejectedAndFailedRollbackRemainsRetryable(bool failClose)
+    {
+        var native = new FakeCanalystNativeApi();
+        native.Devices.Add(CreateBoard());
+        var provider = new CanalystIIDeviceProvider(native);
+        var selected = (await provider.EnumerateAsync(CancellationToken.None)).Single();
+        native.Devices[0] = native.Devices[0] with { SerialNumber = "REPLACED" };
+        native.CloseResult = failClose ? 0u : 1u;
+        var error = Assert.ThrowsAsync<CanDeviceOperationException>(async () => await provider.OpenAsync(selected, CancellationToken.None));
+        Assert.That(error!.Error.Code, Is.EqualTo(failClose ? CanDeviceErrorCode.CloseFailed : CanDeviceErrorCode.DeviceNotFound));
+        if (failClose)
+        {
+            Assert.Throws<CanDeviceOperationException>(() => provider.Dispose());
+            var busy = Assert.ThrowsAsync<CanDeviceOperationException>(async () => await provider.OpenAsync(selected, CancellationToken.None));
+            Assert.That(busy!.Error.Code, Is.EqualTo(CanDeviceErrorCode.DeviceBusy));
+            native.CloseResult = 1;
+        }
+        provider.Dispose();
+        Assert.That(native.ClosedDeviceIndexes, Has.Count.EqualTo(failClose ? 3 : 1));
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     public async Task DriverFailureCanBeRecoveredByReconfiguringTheFaultedChannel(int channelIndex)

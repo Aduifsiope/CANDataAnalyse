@@ -84,6 +84,9 @@ public sealed class CsvIncrementalLogLineParser : IIncrementalLogLineParser
                 _accumulator.CountInferredFrameFormat();
             }
 
+            // Every valid timestamp advances the date, including non-data frames.
+            var timestamp = _timestampResolver?.ResolveCsv(parsedTimestamp)
+                ?? parsedTimestamp;
             if (parsed.Kind == CanFrameKind.Remote)
             {
                 _accumulator.CountRemoteFrame();
@@ -96,8 +99,6 @@ public sealed class CsvIncrementalLogLineParser : IIncrementalLogLineParser
                 return Evidence(IncrementalLogLineParseResult.ErrorFrame);
             }
 
-            var timestamp = _timestampResolver?.ResolveCsv(parsedTimestamp)
-                ?? parsedTimestamp;
             var outputTimestamp = _accumulator.AddDataFrame(
                 timestamp,
                 preserveAbsolute: _timestampResolver is not null || _captureEvidence);

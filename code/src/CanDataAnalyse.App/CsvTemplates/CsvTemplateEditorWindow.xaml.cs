@@ -133,6 +133,8 @@ public partial class CsvTemplateEditorWindow : Window
         ErrorFrameAliasesTextBox.Text = JoinAliases(mappings.ErrorFrameAliases);
         CanIdFormatComboBox.SelectedValue = CsvCanIdFormat.Hexadecimal;
         DataByteOrderComboBox.SelectedValue = CsvDataByteOrder.AsWritten;
+        DataPrefixCheckBox.IsChecked = false;
+        DataPrefixTextBox.Text = string.Empty;
         _selectedTimestampFormat = CsvTimestampFormat.RelativeNumber;
         RelativeTimeRadioButton.IsChecked = true;
         _selectedDataFormat = CsvDataFormat.SingleColumnHexBytes;
@@ -543,7 +545,10 @@ public partial class CsvTemplateEditorWindow : Window
             timestampFormat == CsvTimestampFormat.RelativeNumber &&
                 TimestampIntervalCheckBox.IsChecked == true
                 ? CsvTimestampValueMode.Interval
-                : CsvTimestampValueMode.Timestamp);
+                : CsvTimestampValueMode.Timestamp,
+            UseDataPrefix: _selectedDataFormat == CsvDataFormat.SingleColumnHexBytes && DataPrefixCheckBox.IsChecked == true,
+            DataPrefix: _selectedDataFormat == CsvDataFormat.SingleColumnHexBytes && DataPrefixCheckBox.IsChecked == true
+                ? DataPrefixTextBox.Text.Trim() : null);
         template.Validate();
         return template;
     }
@@ -583,6 +588,8 @@ public partial class CsvTemplateEditorWindow : Window
         ErrorFrameAliasesTextBox.Text = JoinAliases(mappings.ErrorFrameAliases);
         CanIdFormatComboBox.SelectedValue = template.CanIdFormat;
         DataByteOrderComboBox.SelectedValue = template.DataByteOrder;
+        DataPrefixCheckBox.IsChecked = template.UseDataPrefix;
+        DataPrefixTextBox.Text = template.DataPrefix ?? string.Empty;
         SetTimestampFormat(template.TimestampFormat, template.TimestampPattern);
         SetDataFormat(template.DataFormat);
         _currentTemplatePath = filePath;
@@ -593,6 +600,7 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void ClearPreview()
     {
+        CancelPreview();
         _previewRows.Clear();
         _failures.Clear();
         SuccessCountText.Text = T(
@@ -754,9 +762,11 @@ public partial class CsvTemplateEditorWindow : Window
 
     private void DataFormatRadioButton_Checked(object sender, RoutedEventArgs e)
     {
-        _selectedDataFormat = ReferenceEquals(sender, MultipleDataFormatRadioButton)
+        var format = ReferenceEquals(sender, MultipleDataFormatRadioButton)
             ? CsvDataFormat.MultipleColumnsHexBytes
             : CsvDataFormat.SingleColumnHexBytes;
+        if (_selectedDataFormat != format && IsInitialized) ClearPreview();
+        _selectedDataFormat = format;
         UpdateDataColumnInputState();
     }
 
@@ -1066,6 +1076,20 @@ public partial class CsvTemplateEditorWindow : Window
         SingleDataOrderPanel.Visibility = isMultipleColumns
             ? Visibility.Collapsed
             : Visibility.Visible;
+        SingleDataPrefixPanel.Visibility = isMultipleColumns ? Visibility.Collapsed : Visibility.Visible;
+        UpdateDataPrefixInputState();
+    }
+
+    private void DataPrefix_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateDataPrefixInputState();
+        if (IsInitialized && SuccessCountText is not null) ClearPreview();
+    }
+
+    private void UpdateDataPrefixInputState()
+    {
+        if (DataPrefixTextBox is not null)
+            DataPrefixTextBox.IsEnabled = _selectedDataFormat == CsvDataFormat.SingleColumnHexBytes && DataPrefixCheckBox.IsChecked == true;
     }
 
     private static string FormatOptional(int? value) => value?.ToString() ?? string.Empty;

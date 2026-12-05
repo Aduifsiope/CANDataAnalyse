@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>时间参数选择 · 表格样式对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf0f4;color:#202a36;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:850px;margin:32px auto;padding:0 16px}button,input{font:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid #245ed8;outline-offset:2px}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:14px}button{color:inherit;background:#fff;border:1px solid #cdd6e2;border-radius:5px;padding:8px 14px}nav button[aria-pressed=true]{background:#e2ecfe;border-color:#a6bff4;color:#154da9}
+.window{background:white;border:1px solid #d0d9e3;border-radius:7px;overflow:hidden}.titlebar{background:#f6f8fa;border-bottom:1px solid #e1e6ed;padding:8px 18px;color:#4d5e71;font-size:13px}.content{padding:20px}
+h1{font-size:21px;margin:0 0 14px;font-weight:650}.searchbar{display:flex;align-items:center;gap:12px;margin-bottom:14px}.search{position:relative;flex:1;min-width:0}.search svg{position:absolute;left:10px;top:11px;color:#647489}.search input{width:100%;height:38px;padding:0 12px 0 34px;border:1px solid #c3cfdd;border-radius:5px;color:inherit}.count{color:#57667a;white-space:nowrap}
+.table{min-height:316px;border-block:1px solid #dce3eb}.row{display:grid;grid-template-columns:24px minmax(0,1fr) 112px;gap:8px;align-items:center;padding:0 14px;min-height:44px}.head{min-height:36px;color:#465870;font-size:13px;font-weight:600;background:#f5f7fa}.val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.unit{color:#5b697a;font-size:12px}.item{width:100%;border:0;border-radius:0;text-align:left;background:white}.item:hover{background:#edf4fe}.item .name{overflow-wrap:anywhere}.item[aria-pressed=true]{background:#e6efff;color:#154790;font-weight:600}.mark{display:grid;place-items:center;color:#2058c1}.item:not([aria-pressed=true]) .mark{visibility:hidden}.item:focus-visible{outline-offset:-2px}.item:not(:last-child){border-bottom:1px solid #e9edf3}
+[data-style="2"] .item:nth-child(even):not([aria-pressed=true]):not(:hover){background:#f5f7fa}
+[data-style="3"] .table{border:0}[data-style="3"] .head{background:#fff;border-bottom:1px solid #dde5ef}[data-style="3"] .item{border:1px solid transparent;border-radius:6px;margin:3px 0}[data-style="3"] .item[aria-pressed=true]{border-color:#c9dcfc}
+.empty{padding:30px 12px;text-align:center;color:#536479}.foot{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}.pending{font-size:13px;color:#516276}.pending strong{color:#243243}.actions{display:flex;gap:8px;margin-left:auto}.primary{background:#245ed8;color:#fff;border-color:#245ed8}svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.8;fill:none;vertical-align:-3px}
+@media(max-width:540px){main{margin:14px auto;padding:0 10px}.content{padding:14px}.row{grid-template-columns:20px minmax(0,1fr) 83px;gap:4px;padding:0 6px}.actions{margin-left:0}}
+</style>
+<main>
+  <nav aria-label="表格样式"><button data-mode="1" aria-pressed="true">① 细线表格</button><button data-mode="2" aria-pressed="false">② 浅色斑马纹</button><button data-mode="3" aria-pressed="false">③ 无网格清单</button></nav>
+  <section class="window" id="preview" data-style="1">
+    <div class="titlebar">注入测试 / 响应期限</div>
+    <div class="content">
+      <h1>选择时间参数</h1>
+      <div class="searchbar"><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><input type="search" id="query" placeholder="搜索参数名称" aria-label="搜索参数名称"></div><span class="count" id="count" aria-live="polite"></span></div>
+      <div class="table"><div class="row head"><span></span><span>参数名称</span><span class="val">默认值</span></div><div id="rows"></div></div>
+      <div class="foot"><div class="pending" id="summary" aria-live="polite"></div><div class="actions"><button id="cancel">取消</button><button id="accept" class="primary">✓ 使用此参数</button></div></div>
+    </div>
+  </section>
+</main>
+<script>
+const data=[['过压保护一级保护延时',3000],['过压保护一级恢复延时',5000],['过压保护二级保护延时',2000],['过压保护二级恢复延时',5000],['欠压保护一级保护延时',3000],['欠压保护一级恢复延时',5000]];
+const $=id=>document.getElementById(id);
+let saved=data[5], pick=saved, committed=false;
+function refreshSelection(){
+  for(const row of $('rows').querySelectorAll('button')) row.setAttribute('aria-pressed', String(data[Number(row.dataset.index)]===pick));
+  const title=document.createElement('strong');title.textContent=pick?pick[0]+' · '+pick[1]+' ms':'未选择';
+  $('summary').replaceChildren(committed?'当前参数：':'待选参数：',title);
+  $('accept').disabled=!pick;
+}
+function draw(){
+  const term=$('query').value.trim(),results=data.filter(p=>p[0].includes(term));
+  $('count').textContent=results.length+' 项';
+  $('rows').replaceChildren();
+  if(!results.includes(pick))pick=null;
+  if(!results.length){const empty=document.createElement('div');empty.textContent='未找到匹配的参数';empty.className='empty';$('rows').append(empty)}
+  for(const item of results){
+    const row=document.createElement('button');row.type='button';row.className='row item';row.dataset.index=data.indexOf(item);
+    row.innerHTML='<span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></span><span class="name"></span><span class="val"></span>';
+    row.querySelector('.name').textContent=item[0];row.querySelector('.val').append(item[1]+' ');
+    const unit=document.createElement('span');unit.className='unit';unit.textContent='ms';row.querySelector('.val').append(unit);
+    row.onclick=()=>{pick=item;committed=false;refreshSelection()};row.ondblclick=()=>commit();$('rows').append(row);
+  }
+  refreshSelection();
+}
+function commit(){if(pick){saved=pick;committed=true;refreshSelection()}}
+function cancel(){pick=saved;committed=true;$('query').value='';draw()}
+$('query').oninput=()=>{committed=false;draw()};$('accept').onclick=commit;$('cancel').onclick=cancel;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()});
+for(const tab of document.querySelectorAll('[data-mode]'))tab.onclick=()=>{
+  $('preview').dataset.style=tab.dataset.mode;
+  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b===tab));
+};
+draw();
+</script>
+</html>

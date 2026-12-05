@@ -6,7 +6,10 @@ internal sealed record ZlgUsbCanDeviceProfile(
     string RuntimeComponent,
     byte ControllerType,
     string BitrateProperty,
-    IReadOnlyList<int> ArbitrationBitrates)
+    IReadOnlyList<int> ArbitrationBitrates,
+    IReadOnlyList<int> DataBitrates,
+    bool SupportsCanFd,
+    bool SupportsTermination)
 {
     public static ZlgUsbCanDeviceProfile UsbCanII { get; } = new(
         DeviceType: 4,
@@ -25,7 +28,10 @@ internal sealed record ZlgUsbCanDeviceProfile(
             500_000,
             800_000,
             1_000_000,
-        });
+        },
+        DataBitrates: Array.Empty<int>(),
+        SupportsCanFd: false,
+        SupportsTermination: false);
 
     public static ZlgUsbCanDeviceProfile UsbCanFd200U { get; } = new(
         DeviceType: 41,
@@ -42,7 +48,21 @@ internal sealed record ZlgUsbCanDeviceProfile(
             500_000,
             800_000,
             1_000_000,
-        });
+        },
+        DataBitrates: new[]
+        {
+            100_000,
+            125_000,
+            250_000,
+            500_000,
+            800_000,
+            1_000_000,
+            2_000_000,
+            4_000_000,
+            5_000_000,
+        },
+        SupportsCanFd: true,
+        SupportsTermination: true);
 
     public static IReadOnlyList<ZlgUsbCanDeviceProfile> Supported { get; } =
         new[] { UsbCanII, UsbCanFd200U };

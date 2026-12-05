@@ -103,7 +103,8 @@ public sealed class ScottPlotChartAdapter
             }
             segment.Line.Add(sample.TimeSeconds, sample.Value);
             segment.Marker.Add(sample.TimeSeconds, sample.Value);
-            segment.Samples.Enqueue(sample.SessionSequence);
+            segment.Samples.Enqueue(sample);
+            state.ReadSource = null;
             state.LastTime = sample.TimeSeconds;
             state.LastValue = sample.Value;
             state.LastSequence = sample.SessionSequence;
@@ -140,9 +141,10 @@ public sealed class ScottPlotChartAdapter
             {
                 var segment = state.Segments[index];
                 var removed = 0;
-                while (segment.Samples.TryPeek(out var sequence) && sequence < firstRetainedSequence)
+                while (segment.Samples.TryPeek(out var head) && head.SessionSequence < firstRetainedSequence)
                 {
                     segment.Samples.Dequeue();
+                    state.ReadSource = null;
                     removed++;
                 }
                 if (segment.BridgeCoordinateCount > 0 &&
@@ -206,6 +208,7 @@ public sealed class ScottPlotChartAdapter
     {
         var previous = state.Segments[^1].Line;
         var line = state.Plot.Add.DataLogger();
+        line.LineStyle.AntiAlias = previous.LineStyle.AntiAlias;
         line.Color = previous.Color;
         line.LineWidth = previous.LineWidth;
         line.ConnectStyle = ConnectStyle.StepHorizontal;
@@ -284,6 +287,16 @@ public sealed class ScottPlotChartAdapter
         return low;
     }
 
+    internal ChartSeriesSource ResolveReadSource(ChartSeriesSource source)
+    {
+        if (!_onlineSeries.TryGetValue(source.Key, out var state)) return source;
+        if (state.ReadSource is not null) return state.ReadSource;
+        var samples = state.Segments.SelectMany(segment => segment.Samples).ToArray();
+        return state.ReadSource = new ChartSeriesSource(new CanDataAnalyse.Core.SignalDecoding.SignalTimeSeries(
+            source.Series.Signal, samples.Select(s => s.TimeSeconds), samples.Select(s => s.Value),
+            samples.Select(s => s.RawValue)), source.ValueDescriptions);
+    }
+
     private sealed class OnlineSeriesRenderState
     {
         public OnlineSeriesRenderState(ChartSeriesKey key, Plot plot,
@@ -296,6 +309,7 @@ public sealed class ScottPlotChartAdapter
         }
 
         public ChartSeriesKey Key { get; }
+        public ChartSeriesSource? ReadSource { get; set; }
         public Plot Plot { get; }
         public List<OnlineSegment> Segments { get; }
         public bool UserVisible { get; set; }
@@ -308,7 +322,7 @@ public sealed class ScottPlotChartAdapter
     {
         public DataLogger Line { get; } = line;
         public DataLogger Marker { get; } = marker;
-        public Queue<long> Samples { get; } = new();
+        public Queue<OnlineSignalSample> Samples { get; } = new();
         public int BridgeCoordinateCount { get; set; }
         public long BridgeSequence { get; set; }
     }
@@ -645,6 +659,16 @@ public sealed class ScottPlotChartAdapter
             found = true;
         }
 
+        if (_overlayAxesBySeries.Count > 0 && !_overlayAxesBySeries.Values.Any(entry => entry.Axis.IsVisible))
+        {
+            foreach (var entry in _overlayAxesBySeries)
+            {
+                if (!IsRenderedSeriesVisible(entry.Key)) continue;
+                entry.Value.Axis.IsVisible = true;
+                break;
+            }
+        }
+
         foreach (var (plot, series) in _seriesByPlot)
         {
             if (series is null || !series.Source.Key.Equals(key))
@@ -967,11 +991,8 @@ public sealed class ScottPlotChartAdapter
                 isVisible);
             _markerSeriesByKey[series.Source.Key] = markerSeries;
             plot.Axes.SetLimitsX(viewport.StartSeconds, viewport.EndSeconds);
-            ApplyYRange(
-                plot,
-                ChartPlotKey.ForSeries(series.Source.Key),
-                new[] { series },
-                preservedYRanges);
+            var range = ResolveYRange(series.Source.Key, snapshot, preservedYRanges);
+            plot.Axes.SetLimitsY(range.Min, range.Max);
             AddCrosshair(plot);
             AddMeasurementLines(plot);
             _seriesByPlot.Add(plot, series);
@@ -1123,8 +1144,10 @@ public sealed class ScottPlotChartAdapter
     }
 
     private bool IsRenderedSeriesVisible(ChartSeriesKey key) =>
-        _signalPlotsBySeries.TryGetValue(key, out var signal) && signal.IsVisible ||
-        _liveLoggersBySeries.TryGetValue(key, out var logger) && logger.IsVisible;
+        _onlineSeries.TryGetValue(key, out var online)
+            ? online.UserVisible
+            : _signalPlotsBySeries.TryGetValue(key, out var signal) && signal.IsVisible ||
+              _liveLoggersBySeries.TryGetValue(key, out var logger) && logger.IsVisible;
 
     private void ApplyMeasuredStackedLayout(
         IReadOnlyList<Plot> plots,
@@ -1241,9 +1264,11 @@ public sealed class ScottPlotChartAdapter
             .Take(ChartWorkspaceController.MaxVisibleYAxes)
             .Where(seriesKeys.Contains)
             .ToList();
-        if (visibleAxisKeyList.Count == 0 && snapshot.Series.Count > 0)
+        visibleAxisKeyList.RemoveAll(key => !IsSeriesVisible(snapshot, key));
+        if (visibleAxisKeyList.Count == 0)
         {
-            visibleAxisKeyList.Add(snapshot.Series[0].Source.Key);
+            var firstVisible = snapshot.Series.FirstOrDefault(series => IsSeriesVisible(snapshot, series.Source.Key));
+            if (firstVisible is not null) visibleAxisKeyList.Add(firstVisible.Source.Key);
         }
 
         var visibleAxisKeys = visibleAxisKeyList.ToHashSet();
@@ -1262,12 +1287,9 @@ public sealed class ScottPlotChartAdapter
             var range = ResolveYRange(key, snapshot, preservedYRanges);
             axis.Range.Set(range.Min, range.Max);
             ApplyYAxisTickGenerator(axis, key, snapshot, range);
-            if (isVisibleAxis)
-            {
-                var color = ParseColor(series.Source.Series.Signal.Color);
-                TrySetAxisLabel(axis, FormatSignalLabel(series.Source.Series.Signal));
-                plot.Axes.Color(axis, color);
-            }
+            var color = ParseColor(series.Source.Series.Signal.Color);
+            TrySetAxisLabel(axis, FormatSignalLabel(series.Source.Series.Signal));
+            plot.Axes.Color(axis, color);
 
             axes.Add(key, axis);
             _overlayAxesBySeries.Add(key, (plot, axis));
@@ -1489,7 +1511,12 @@ public sealed class ScottPlotChartAdapter
     {
         var color = ParseColor(series.Source.Series.Signal.Color);
         var logger = plot.Add.DataLogger();
-        if (_onlineRelativeTime) logger.ManageAxisLimits = false;
+        if (_onlineRelativeTime)
+        {
+            logger.ManageAxisLimits = false;
+            // Dense live stairs otherwise spend seconds tessellating an antialiased Skia path.
+            logger.LineStyle.AntiAlias = false;
+        }
         logger.Color = color;
         logger.LineWidth = (float)lineWidth;
         logger.MarkerSize = 0;

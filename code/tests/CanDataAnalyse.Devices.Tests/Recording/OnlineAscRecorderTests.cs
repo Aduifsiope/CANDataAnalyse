@@ -132,6 +132,36 @@ public sealed class OnlineAscRecorderTests
     }
 
     [Test]
+    public async Task IntegrityAlertRaisedAfterStartMarksRecordingIncompleteEvenWithoutSequenceGap()
+    {
+        var path = TemporaryPath();
+        var header = Header();
+        using var hub = new OnlineCanFrameHub(_ => { });
+        var alertVersion = 0;
+        OnlineCanSessionSnapshot Snapshot() => EmptySnapshot() with
+        {
+            IntegrityAlertVersion = Volatile.Read(ref alertVersion),
+        };
+
+        try
+        {
+            await using var recorder = await OnlineAscRecorder.StartAsync(hub, header, Options(path), Snapshot);
+            Volatile.Write(ref alertVersion, 1);
+
+            var live = recorder.GetSnapshot();
+            var stopped = await recorder.StopAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(live.IsComplete, Is.False);
+                Assert.That(stopped.IsComplete, Is.False);
+                Assert.That(stopped.Diagnostic, Is.Not.Empty);
+            });
+        }
+        finally { DeleteVolumes(path); }
+    }
+
+    [Test]
     public async Task SnapshotReportsLiveDurationFileBytesAndFreezesAfterStopping()
     {
         var path = TemporaryPath();
@@ -219,8 +249,8 @@ public sealed class OnlineAscRecorderTests
                 Assert.That(lines.Any(line => line.StartsWith("Begin Triggerblock ")), Is.True);
                 Assert.That(lines[^1], Is.EqualTo("End TriggerBlock"));
                 Assert.That(lines.Any(line => line.StartsWith("// CANDataAnalyse:")), Is.False);
-                Assert.That(lines, Does.Contain("0 1 123 Rx d 2 AA BB"));
-                Assert.That(lines, Does.Contain("0.0001 1 123 Rx d 2 AA BB"));
+                Assert.That(lines, Does.Contain("               0 1   123       Rx d 2 AA BB"));
+                Assert.That(lines, Does.Contain("          0.0001 1   123       Rx d 2 AA BB"));
                 Assert.That(parsed.Count(row => row.Kind == IncrementalLogLineParseKind.DataFrame), Is.EqualTo(2));
                 Assert.That(parser.BuildSummary(LogParseStatus.Completed).ErrorLines, Is.Zero);
                 Assert.That(OnlineAscStandardCodec.ReadVolume(result.CurrentPath)
@@ -289,7 +319,7 @@ public sealed class OnlineAscRecorderTests
             var parsed = parser.ParseLine(fdLine);
             Assert.Multiple(() =>
             {
-                Assert.That(fdLine, Does.Contain("CANFD 1 Rx 1028D4D2x 1 0 8 8"));
+                Assert.That(fdLine, Does.Contain("CANFD 1   Rx 1028D4D2x 1 0 8 8"));
                 Assert.That(parsed.Kind, Is.EqualTo(IncrementalLogLineParseKind.DataFrame));
                 Assert.That(OnlineAscStandardCodec.ReadVolume(volume).Single().Frame.Id,
                     Is.EqualTo(0x1028D4D2u));
@@ -406,7 +436,7 @@ public sealed class OnlineAscRecorderTests
     }
 
     [Test]
-    public async Task KnownDeviceDropAutomaticallyClosesIdleRecordingWithoutUiPolling()
+    public async Task KnownDeviceDropMarksIncompleteButContinuesDrainingUntilStopped()
     {
         var path = TemporaryPath();
         var header = Header();
@@ -424,22 +454,25 @@ public sealed class OnlineAscRecorderTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             while (recorder.GetSnapshot().FrameCount != 1)
                 await Task.Delay(5, timeout.Token);
-            var metadata = OnlineAscStandardCodec.MetadataPath(recorder.GetSnapshot().CurrentPath);
             Interlocked.Exchange(ref drops, 1);
-            // No UI snapshot access should be required to trigger integrity handling.
-            bool HasIncompleteEnd()
-            {
-                using var stream = new FileStream(metadata, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var reader = new StreamReader(stream);
-                return reader.ReadToEnd().Contains("\"Complete\":false", StringComparison.Ordinal);
-            }
-            while (!HasIncompleteEnd())
+            while (recorder.GetSnapshot().IsComplete)
                 await Task.Delay(20, timeout.Token);
-            var result = await recorder.StopAsync();
-            Assert.That(result.IsRecording, Is.False);
-            Assert.That(result.IsComplete, Is.False);
+            Assert.That(recorder.GetSnapshot().IsRecording, Is.True,
+                "An integrity warning must not discard valid frames still queued for recording.");
             hub.Publish(Frame(header, 2, 0, CanFrameDirection.Receive));
-            Assert.That((await recorder.StopAsync()).FrameCount, Is.EqualTo(1));
+            while (recorder.GetSnapshot().FrameCount != 2)
+                await Task.Delay(5, timeout.Token);
+            var result = await recorder.StopAsync();
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.IsRecording, Is.False);
+                Assert.That(result.IsComplete, Is.False);
+                Assert.That(result.FrameCount, Is.EqualTo(2));
+                var metadata = File.ReadAllText(OnlineAscStandardCodec.MetadataPath(result.CurrentPath));
+                Assert.That(metadata, Does.Contain("\"SessionSequence\":1"));
+                Assert.That(metadata, Does.Contain("\"SessionSequence\":2"));
+                Assert.That(metadata, Does.Contain("\"Complete\":false"));
+            });
         }
         finally { DeleteVolumes(path); }
     }

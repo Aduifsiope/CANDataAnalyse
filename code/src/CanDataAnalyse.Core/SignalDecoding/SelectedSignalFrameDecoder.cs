@@ -89,6 +89,15 @@ public sealed class SelectedSignalFrameDecoder
 
         foreach (var series in selectedSeries)
         {
+            if (!CanSignalMultiplexingEvaluator.IsActive(
+                    frame,
+                    series.Message!,
+                    series.Definition!,
+                    _signalDecoder))
+            {
+                continue;
+            }
+
             var decoded = _signalDecoder.Decode(frame, series.Definition!);
             if (!decoded.IsSupported ||
                 decoded.PhysicalValue is null ||
@@ -162,7 +171,7 @@ public sealed class SelectedSignalFrameDecoder
                 signal => signal.Name.Equals(selection.SignalName, StringComparison.Ordinal));
         }
 
-        return new SeriesAccumulator(selection, definition);
+        return new SeriesAccumulator(selection, message, definition);
     }
 
     private static SignalTimeSeries CreateSnapshot(
@@ -211,13 +220,17 @@ public sealed class SelectedSignalFrameDecoder
     {
         public SeriesAccumulator(
             SelectedSignal selection,
+            CanMessageDefinition? message,
             CanSignalDefinition? definition)
         {
             Selection = selection;
+            Message = message;
             Definition = definition;
         }
 
         public SelectedSignal Selection { get; }
+
+        public CanMessageDefinition? Message { get; }
 
         public CanSignalDefinition? Definition { get; }
 

@@ -8,6 +8,9 @@ public interface ICanDeviceProvider
 {
     CanAdapterDescriptor Adapter { get; }
 
+    IReadOnlyList<CanSupportedDeviceType> SupportedDeviceTypes =>
+        Array.Empty<CanSupportedDeviceType>();
+
     ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
         CancellationToken cancellationToken);
 
@@ -44,6 +47,13 @@ public interface ICanDeviceConnection : IAsyncDisposable
         CancellationToken cancellationToken);
 
     ValueTask<CanOperationResult> CloseAsync(CancellationToken cancellationToken);
+}
+
+public interface IBufferedCanDeviceConnection
+{
+    ValueTask<CanReceiveBatch> DrainBufferedReceiveAsync(
+        int channelIndex,
+        CancellationToken cancellationToken);
 }
 
 public sealed record CanDeviceRuntimeStatus(

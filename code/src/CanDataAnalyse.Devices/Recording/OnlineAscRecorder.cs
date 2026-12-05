@@ -62,6 +62,7 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
     private readonly OnlineAscRecordingOptions _options;
     private readonly Func<OnlineCanSessionSnapshot> _sessionSnapshot;
     private readonly long _initialKnownDrops;
+    private readonly long _initialIntegrityAlertVersion;
     private readonly OnlineCanFrameSubscription _subscription;
     private readonly Task _worker;
     private readonly CancellationTokenSource _backlogCancellation = new();
@@ -109,7 +110,9 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
         _options = options;
         _sessionSnapshot = sessionSnapshot;
         _reportDiagnostic = reportDiagnostic;
-        _initialKnownDrops = CountKnownDrops(sessionSnapshot());
+        var initialSession = sessionSnapshot();
+        _initialKnownDrops = CountKnownDrops(initialSession);
+        _initialIntegrityAlertVersion = initialSession.IntegrityAlertVersion;
         try
         {
             OpenVolume(1);
@@ -297,8 +300,12 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
                 MarkIncomplete($"Recorder subscription rejected {_subscription.RejectedCount} frame(s), starting at sequence {_subscription.FirstRejectedSequence}.");
             try
             {
-                if (CountKnownDrops(_sessionSnapshot()) > _initialKnownDrops)
+                var finalSession = _sessionSnapshot();
+                if (CountKnownDrops(finalSession) > _initialKnownDrops)
                     MarkIncomplete("The device or session reported dropped receive frames during recording.");
+                if (finalSession.IntegrityAlertVersion > _initialIntegrityAlertVersion)
+                    MarkIncomplete(finalSession.LatestIntegrityAlert?.DiagnosticMessage ??
+                        "The session reported an integrity discontinuity during recording.");
                 CloseVolume();
             }
             catch (Exception exception)
@@ -512,32 +519,22 @@ public sealed class OnlineAscRecorder : IAsyncDisposable
 
     private bool RefreshIntegrity()
     {
-        lock (_gate) if (!_isRecording) return _isComplete;
+        lock (_gate) if (!_isRecording) return false;
+        var session = _sessionSnapshot();
         var rejected = _subscription.RejectedCount;
-        var knownDrops = CountKnownDrops(_sessionSnapshot());
-        bool complete;
-        lock (_gate)
-        {
-            if (!_isRecording) return _isComplete;
-            if (rejected > 0)
-            {
-                _isComplete = false;
-                _diagnostic ??= $"Recorder subscription rejected {rejected} frame(s), starting at sequence {_subscription.FirstRejectedSequence}.";
-            }
-            if (knownDrops > _initialKnownDrops)
-            {
-                _isComplete = false;
-                _diagnostic ??= "The device or session reported dropped receive frames during recording.";
-            }
-            complete = _isComplete;
-        }
-        // Detach only this recording; the hardware stream and display remain active.
-        if (!complete)
-        {
-            MarkIncomplete(_diagnostic!);
-            _subscription.Dispose();
-        }
-        return complete;
+        var knownDrops = CountKnownDrops(session);
+
+        // Integrity loss changes the result, but queued frames are still valid evidence and
+        // must be drained before the recorder closes.
+        if (session.IntegrityAlertVersion > _initialIntegrityAlertVersion)
+            MarkIncomplete(session.LatestIntegrityAlert?.DiagnosticMessage ??
+                "The session reported an integrity discontinuity during recording.");
+        else if (knownDrops > _initialKnownDrops)
+            MarkIncomplete("The device or session reported dropped receive frames during recording.");
+        else if (rejected > 0)
+            MarkIncomplete($"Recorder subscription rejected {rejected} frame(s), starting at sequence {_subscription.FirstRejectedSequence}.");
+
+        lock (_gate) return _isRecording;
     }
 
     private static long CountKnownDrops(OnlineCanSessionSnapshot snapshot) =>

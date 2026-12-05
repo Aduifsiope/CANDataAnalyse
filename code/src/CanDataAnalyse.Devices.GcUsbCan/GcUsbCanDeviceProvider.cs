@@ -17,6 +17,7 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
     private readonly Func<IGcUsbCanNativeApi> _nativeFactory;
     private readonly IHostClock _clock;
     private readonly HashSet<(uint Type, int Index)> _openDevices = new();
+    private readonly HashSet<(uint Type, int Index)> _rollbackDevices = new();
     private IGcUsbCanNativeApi? _native;
     private bool _disposed;
 
@@ -45,6 +46,14 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
 
     public CanAdapterDescriptor Adapter { get; } = new(AdapterType, "Guangcheng USBCAN");
 
+    public IReadOnlyList<CanSupportedDeviceType> SupportedDeviceTypes { get; } =
+    [
+        new(AdapterType, "Guangcheng USBCAN", "GCAN USBCAN-I", 1,
+            CanProtocolCapabilities.ClassicCan, false),
+        new(AdapterType, "Guangcheng USBCAN", "GCAN USBCAN-II", 2,
+            CanProtocolCapabilities.ClassicCan, false),
+    ];
+
     public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
         CancellationToken cancellationToken)
     {
@@ -68,6 +77,8 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
                         break;
                     }
 
+                    _openDevices.Add((type, index));
+                    _rollbackDevices.Add((type, index));
                     GcUsbCanBoardInfo board;
                     uint readResult;
                     try
@@ -76,12 +87,7 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
                     }
                     finally
                     {
-                        if (native.Close(type, index) != 1)
-                        {
-                            _openDevices.Add((type, index));
-                            throw Error(CanDeviceErrorCode.CloseFailed, "GC_PROBE_CLOSE_FAILED",
-                                "GC USBCAN discovery could not release a probed device.");
-                        }
+                        CloseRollbackDevice(type, index);
                     }
 
                     if (readResult != 1 || board.ChannelCount != ChannelCount(type))
@@ -129,42 +135,31 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
                     "GC USBCAN could not be opened."));
             }
 
-            GcUsbCanBoardInfo board;
-            uint readResult;
+            _openDevices.Add((type, index));
+            _rollbackDevices.Add((type, index));
             try
             {
-                readResult = native.ReadBoard(type, index, out board!);
+            var readResult = native.ReadBoard(type, index, out var board);
+            if (readResult != 1 || board.ChannelCount != ChannelCount(type))
+            {
+                throw Error(CanDeviceErrorCode.InternalError, "GC_BOARD_INFO_INVALID",
+                    "GC USBCAN board information is unavailable or inconsistent.");
+            }
+
+            var actual = CreateDescriptor(board);
+            if (!StringComparer.Ordinal.Equals(actual.DeviceInstanceId, device.DeviceInstanceId))
+                throw Error(CanDeviceErrorCode.DeviceNotFound, "GC_DEVICE_CHANGED",
+                    "The selected GC device changed after enumeration. Refresh the device list.");
+            ICanDeviceConnection connection = new GcUsbCanDeviceConnection(
+                native, type, index, actual, _clock, ReleaseDevice);
+            _rollbackDevices.Remove((type, index));
+            return ValueTask.FromResult(connection);
             }
             catch
             {
-                if (native.Close(type, index) != 1)
-                {
-                    _openDevices.Add((type, index));
-                }
-
+                CloseRollbackDevice(type, index);
                 throw;
             }
-
-            if (readResult != 1 || board.ChannelCount != ChannelCount(type))
-            {
-                var closeResult = native.Close(type, index);
-                if (closeResult != 1)
-                {
-                    _openDevices.Add((type, index));
-                }
-
-                return ValueTask.FromException<ICanDeviceConnection>(Error(
-                    closeResult == 1 ? CanDeviceErrorCode.InternalError : CanDeviceErrorCode.CloseFailed,
-                    closeResult == 1 ? "GC_BOARD_INFO_INVALID" : "GC_OPEN_ROLLBACK_CLOSE_FAILED",
-                    closeResult == 1
-                        ? "GC USBCAN board information is unavailable or inconsistent."
-                        : "GC USBCAN could not release the failed open attempt."));
-            }
-
-            _openDevices.Add((type, index));
-            ICanDeviceConnection connection = new GcUsbCanDeviceConnection(
-                native, type, index, CreateDescriptor(board), _clock, ReleaseDevice);
-            return ValueTask.FromResult(connection);
         }
     }
 
@@ -177,6 +172,7 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
                 return;
             }
 
+            foreach (var identity in _rollbackDevices.ToArray()) CloseRollbackDevice(identity.Type, identity.Index);
             _disposed = true;
             if (_openDevices.Count == 0)
             {
@@ -184,6 +180,25 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
                 _native = null;
             }
         }
+    }
+
+    private void CloseRollbackDevice(uint type, int index)
+    {
+        try
+        {
+            if (_native!.Close(type, index) == 1)
+            {
+                _rollbackDevices.Remove((type, index));
+                _openDevices.Remove((type, index));
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            throw Error(CanDeviceErrorCode.CloseFailed, "GC_OPEN_ROLLBACK_CLOSE_FAILED", exception.Message);
+        }
+        throw Error(CanDeviceErrorCode.CloseFailed, "GC_OPEN_ROLLBACK_CLOSE_FAILED",
+            "The failed open attempt still owns the device. Retry disposal.");
     }
 
     private static CanDeviceDescriptor CreateDescriptor(GcUsbCanBoardInfo board)
@@ -199,7 +214,7 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
             AdapterType,
             $"{AdapterType}:{board.DeviceType}:{board.DeviceIndex}:{serial}",
             $"GCAN {model} ({hardware}) [{serial}]",
-            CreateCapabilities(board.ChannelCount),
+            CreateCapabilities(board.ChannelCount, board.DeviceType),
             new CanDeviceVersionInfo(
                 hardware, serial,
                 FormatVersion(board.HardwareVersion),
@@ -208,7 +223,7 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
                 FormatVersion(board.InterfaceVersion)));
     }
 
-    private static CanDeviceCapabilities CreateCapabilities(int channelCount) => new(
+    private static CanDeviceCapabilities CreateCapabilities(int channelCount, uint deviceType) => new(
         channelCount,
         CanProtocolCapabilities.ClassicCan,
         new HashSet<CanChannelMode>
@@ -222,7 +237,8 @@ public sealed class GcUsbCanDeviceProvider : ICanDeviceProvider, IDisposable
             receiveTimestampAvailable: true,
             sendConfirmationTimestampAvailable: false,
             tickDurationNumerator: 1,
-            tickDurationDenominator: 10_000,
+            // Captured USBCAN-II frames advance about 200,000 ticks per 200 ms.
+            tickDurationDenominator: deviceType == UsbCanII ? 1_000_000UL : 10_000UL,
             counterBitWidth: 32,
             scope: CanDeviceTimestampScope.Unknown,
             resetBehavior: CanDeviceTimestampResetBehavior.Unknown),

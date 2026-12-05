@@ -67,6 +67,13 @@ public sealed class OnlineCanFrameSubscription : IDisposable
 
     internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
+    internal void RecordDroppedFrame(OnlineCanFrame frame)
+    {
+        if (Interlocked.Increment(ref _rejectedCount) == 1)
+            Interlocked.Exchange(ref _firstRejectedSequence, frame.SessionSequence);
+        Interlocked.Exchange(ref _lastRejectedSequence, frame.SessionSequence);
+    }
+
     internal bool TryPublish(OnlineCanFrame frame)
     {
         lock (_deliveryGate)
@@ -143,6 +150,7 @@ public sealed class OnlineCanFrameHub : IOnlineCanFrameSource, IDisposable
                 throw new InvalidOperationException($"A subscription named '{consumerName}' already exists.");
             }
 
+            OnlineCanFrameSubscription? subscription = null;
             var channel = Channel.CreateBounded<OnlineCanFrame>(new BoundedChannelOptions(capacity)
             {
                 SingleReader = true,
@@ -150,8 +158,8 @@ public sealed class OnlineCanFrameHub : IOnlineCanFrameSource, IDisposable
                 FullMode = deliveryClass == OnlineFrameDeliveryClass.Display
                     ? BoundedChannelFullMode.DropOldest
                     : BoundedChannelFullMode.Wait,
-            });
-            var subscription = new OnlineCanFrameSubscription(
+            }, dropped => subscription!.RecordDroppedFrame(dropped));
+            subscription = new OnlineCanFrameSubscription(
                 consumerName,
                 deliveryClass,
                 channel,

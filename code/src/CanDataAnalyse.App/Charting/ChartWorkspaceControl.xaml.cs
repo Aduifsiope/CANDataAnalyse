@@ -112,6 +112,7 @@ public partial class ChartWorkspaceControl : UserControl
     public void SetSources(IEnumerable<ChartSeriesSource> sources, bool relativeTime = false)
     {
         _onlineActive = false;
+        _controller.ReadSourceProvider = null;
         _relativeTimeDisplay = relativeTime;
         _onlineCalendarTime = false;
         _onlineTimeAnchor = null;
@@ -240,6 +241,7 @@ public partial class ChartWorkspaceControl : UserControl
         var preservedYRanges = wasOnline ? _adapter?.CaptureYRanges() : null;
         _onlineSnapshotProvider = snapshotProvider;
         _onlineActive = true;
+        _controller.ReadSourceProvider = source => _adapter?.ResolveReadSource(source) ?? source;
         _relativeTimeDisplay = false;
         _adapter?.SetOnlineRelativeTime(true);
         if (_onlineCalendarTime) _adapter?.SetOnlineTimeAnchor(_onlineTimeAnchor);
@@ -257,6 +259,7 @@ public partial class ChartWorkspaceControl : UserControl
                 overrideManualYAxisRanges: false);
             _adapter.ResetOnlineSamples(samples,
                 key => !_controller.HasManualYAxisRange(key));
+            if (followLatest) _adapter.FollowOnlineLatest();
             RememberOnlineViewport();
         }
         UpdateOnlineValueItems(samples);
@@ -291,6 +294,8 @@ public partial class ChartWorkspaceControl : UserControl
             samples, followLatest, key => !_controller.HasManualYAxisRange(key));
         if (samples.Count == 0) _adapter.RefreshOnlineViewport();
         UpdateOnlineValueItems(samples);
+        if (_measurementCursorEnabled)
+            RefreshMeasurementCursorValues(updatePlot: false);
         RememberOnlineViewport();
     }
 
@@ -301,7 +306,7 @@ public partial class ChartWorkspaceControl : UserControl
             latestBySignal[ChartSeriesKey.From(sample.Signal)] = sample;
         foreach (var (key, sample) in latestBySignal)
         {
-            if (_signalItemsByKey.TryGetValue(key, out var item))
+            if (_signalItemsByKey.TryGetValue(key, out var item) && item.IsVisible)
                 item.UpdateOnlineValue(sample.TimeSeconds, sample.Value,
                     FormatCursorTime(sample.TimeSeconds));
         }
@@ -489,8 +494,15 @@ public partial class ChartWorkspaceControl : UserControl
         ExportAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void FitXAxis_Click(object sender, RoutedEventArgs e) =>
+    private void FitXAxis_Click(object sender, RoutedEventArgs e)
+    {
         ResetAndRender(preserveYRanges: true);
+        if (_onlineActive)
+        {
+            RememberOnlineViewport();
+            UserViewportChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     private void FitYAxis_Click(object sender, RoutedEventArgs e)
     {
@@ -1344,6 +1356,12 @@ public partial class ChartWorkspaceControl : UserControl
         _lastRenderedViewport = viewport;
     }
 
+    private void StatisticsToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (_onlineActive && sender is Border border)
+            border.GetBindingExpression(ToolTipProperty)?.UpdateTarget();
+    }
+
     private void RefreshSignalItems(bool resetValues)
     {
         _isRefreshingSignalItems = true;
@@ -1360,6 +1378,7 @@ public partial class ChartWorkspaceControl : UserControl
                     ? existing
                     : new ChartSignalValueItem(legend);
                 item.ApplyLegend(legend);
+                item.OnlineStatistics = _onlineActive ? () => _controller.ReadStatistics(item.Key) : null;
                 item.SetYAxisButtonVisibility(_controller.Mode == ChartDisplayMode.Overlay);
                 item.ApplyYAxisRange(
                     _controller.GetYAxisRange(legend.Key),

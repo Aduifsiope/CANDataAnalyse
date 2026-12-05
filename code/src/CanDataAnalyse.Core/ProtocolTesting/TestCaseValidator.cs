@@ -2,7 +2,12 @@ using CanDataAnalyse.Core.Domain;
 
 namespace CanDataAnalyse.Core.ProtocolTesting;
 
-public sealed record TestCaseIssue(string Code, Guid? RuleId, string FieldPath);
+public sealed record TestCaseIssue(string Code, Guid? RuleId, string FieldPath)
+{
+    public TestParameterUnitMismatch? UnitMismatch { get; init; }
+}
+
+public sealed record TestParameterUnitMismatch(string ParameterName, string ActualUnit, string ExpectedUnit, string? AlternativeUnit = null);
 
 public static class TestCaseValidator
 {
@@ -75,6 +80,9 @@ public static class TestCaseValidator
 
         private void Add(string code, string path, Guid? rule = null) => Issues.Add(new(code, rule, path));
 
+        private void AddUnitMismatch(TestParameterDefinition parameter, string expectedUnit, string path, Guid? rule = null) =>
+            Issues.Add(new("PARAMETER_UNIT_MISMATCH", rule, path) { UnitMismatch = new(parameter.Name, parameter.Unit, expectedUnit) });
+
         public void Check(string actualHash)
         {
             if (!CheckCommon(actualHash)) return;
@@ -141,7 +149,7 @@ public static class TestCaseValidator
             var number = Operand(parameter.DefaultValue, parameter.Type, signal, parameter.EnumSignal,
                 parameter.Unit, path + ".DefaultValue", null, allowReference: false);
             if (parameter.Type == TestParameterType.Duration && parameter.Unit != "ms")
-                Add("PARAMETER_UNIT_MISMATCH", path + ".Unit");
+                AddUnitMismatch(parameter, "ms", path + ".Unit");
             if (parameter.Type == TestParameterType.DbcEnum)
             {
                 if (parameter.Minimum is not null || parameter.Maximum is not null || !string.IsNullOrEmpty(parameter.Unit))
@@ -270,7 +278,7 @@ public static class TestCaseValidator
                 if (type == TestParameterType.DbcEnum && parameter.EnumSignal != reference)
                     Add("PARAMETER_ENUM_BINDING_MISMATCH", path, rule);
                 if (type != TestParameterType.DbcEnum && parameter.Unit != unit)
-                    Add("PARAMETER_UNIT_MISMATCH", path, rule);
+                    AddUnitMismatch(parameter, unit, path, rule);
                 return Operand(parameter.DefaultValue, type, signal, reference, unit, path, rule, allowReference: false);
             }
             if (type == TestParameterType.DbcEnum)
@@ -316,20 +324,30 @@ internal static class TestCaseStructure
     private static string? InjectionError(TestInjectionSuite? suite)
     {
         if (suite is null) return null;
-        if (suite.ProtocolVersion is null || suite.Parameters is null || suite.Tests is null) return "InjectionSuite";
+        if (suite.ProtocolVersion is null || suite.Parameters is null || suite.Tests is null || suite.DataAvailability is null) return "InjectionSuite";
         if (suite.Parameters.Any(p => p is null || p.Name is null || p.Unit is null || p.Description is null))
             return "InjectionSuite.Parameters";
+        var responseIds = new HashSet<Guid>();
         for (var i = 0; i < suite.Tests.Count; i++)
         {
             var item = suite.Tests[i];
             var path = $"InjectionSuite.Tests[{i}]";
             if (item is null || item.Id == Guid.Empty || item.Name is null || item.Preparation is null ||
-                item.Steps is null || item.PreparationConditions is null || item.PreparationConditions.Any(c => !ValidCondition(c)))
+                item.Steps is null || item.PreparationTimeoutMilliseconds is null || item.PreparationConditions is null || item.PreparationConditions.Any(c => !ValidCondition(c)))
                 return path;
             if (item.Preparation.Concat(item.Steps).Any(s => s is null || s.Id == Guid.Empty || s.DelayAfterPreviousMilliseconds is null))
                 return path + ".Steps";
-            if (item.Response is { } response && (!ValidCondition(response.Target) || response.ResponseMilliseconds is null))
-                return path + ".Response";
+            if (item.Responses is null || item.Responses.Any(response => response is null ||
+                !ValidCondition(response.Target) || response.ResponseMilliseconds is null))
+                return path + ".Responses";
+            for (var j = 0; j < item.Responses.Count; j++)
+            {
+                var response = item.Responses[j];
+                if (response.Id == Guid.Empty || !responseIds.Add(response.Id))
+                    return $"{path}.Responses[{j}].Id";
+                if (response.TriggerStepId != Guid.Empty && !item.Steps.Any(step => step.Id == response.TriggerStepId))
+                    return $"{path}.Responses[{j}].TriggerStepId";
+            }
         }
         return null;
     }

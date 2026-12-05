@@ -24,6 +24,9 @@ public sealed class ChartWorkspaceController
     public IReadOnlyList<ChartSeriesKey> VisibleYAxisKeys => _visibleYAxisKeys.AsReadOnly();
 
     public string? LastYAxisToggleError { get; private set; }
+    internal Func<ChartSeriesSource, ChartSeriesSource>? ReadSourceProvider { get; set; }
+    private ChartSeriesSource ReadSource(ChartSeriesSource source) => ReadSourceProvider?.Invoke(source) ?? source;
+    internal string ReadStatistics(ChartSeriesKey key) => FormatStatistics(ReadSource(GetSource(key)).Statistics);
 
     public bool HasVisibleSeries =>
         _sources.Any(source =>
@@ -56,7 +59,7 @@ public sealed class ChartWorkspaceController
                         signal.Unit,
                         signal.Color,
                         IsVisible(source.Key),
-                        FormatStatistics(source.Statistics),
+                        FormatStatistics(ReadSource(source).Statistics),
                         GetYAxisTickAlignmentOrDefault(source.Key));
                 })
                 .ToArray();
@@ -394,7 +397,22 @@ public sealed class ChartWorkspaceController
     public IReadOnlyList<ChartCursorSample> GetCursorSamples(double timestampSeconds)
     {
         return GetVisibleSources()
+            .Select(source => ReadSource(source))
             .Select(source => _builder.FindNearestSample(source, timestampSeconds))
+            .Where(sample => sample is not null)
+            .Select(sample => sample!)
+            .ToArray();
+    }
+
+    private IReadOnlyList<ChartCursorSample> GetRetainedCursorSamples(double timestampSeconds)
+    {
+        return GetVisibleSources()
+            .Select(source => ReadSource(source))
+            .Select(source => source.Series.Timestamps.Count == 0 ||
+                timestampSeconds < source.Series.Timestamps[0] ||
+                timestampSeconds > source.Series.Timestamps[^1]
+                    ? null
+                    : _builder.FindNearestSample(source, timestampSeconds))
             .Where(sample => sample is not null)
             .Select(sample => sample!)
             .ToArray();
@@ -403,7 +421,7 @@ public sealed class ChartWorkspaceController
     public IReadOnlyList<ChartCursorSample> GetLatestSamples()
     {
         return GetVisibleSources()
-            .Select(CreateLatestSample)
+            .Select(source => CreateLatestSample(ReadSource(source)))
             .Where(sample => sample is not null)
             .Select(sample => sample!)
             .ToArray();
@@ -414,10 +432,10 @@ public sealed class ChartWorkspaceController
         double? cursorBSeconds)
     {
         var samplesA = cursorASeconds.HasValue
-            ? GetCursorSamples(cursorASeconds.Value).ToDictionary(sample => sample.Source.Key)
+            ? GetRetainedCursorSamples(cursorASeconds.Value).ToDictionary(sample => sample.Source.Key)
             : new Dictionary<ChartSeriesKey, ChartCursorSample>();
         var samplesB = cursorBSeconds.HasValue
-            ? GetCursorSamples(cursorBSeconds.Value).ToDictionary(sample => sample.Source.Key)
+            ? GetRetainedCursorSamples(cursorBSeconds.Value).ToDictionary(sample => sample.Source.Key)
             : new Dictionary<ChartSeriesKey, ChartCursorSample>();
         var series = GetVisibleSources()
             .Select(source => new ChartDualCursorSeriesMeasurement(
@@ -465,13 +483,14 @@ public sealed class ChartWorkspaceController
 
         foreach (var source in GetVisibleSources())
         {
-            if (_builder.ValidateSource(source) is not null)
+            var readSource = ReadSource(source);
+            if (_builder.ValidateSource(readSource) is not null)
             {
                 continue;
             }
 
             var range = CalculateRange(
-                source,
+                readSource,
                 (timestamp, _) =>
                     timestamp >= viewport.StartSeconds &&
                     timestamp <= viewport.EndSeconds);

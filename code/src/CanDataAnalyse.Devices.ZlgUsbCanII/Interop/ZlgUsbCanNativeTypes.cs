@@ -108,3 +108,28 @@ internal struct ZlgUsbCanReceiveDataNative
     public ZlgUsbCanFrameNative Frame;
     public ulong Timestamp;
 }
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct ZlgUsbCanFdFrameNative
+{
+    public uint CanId;
+    public byte DataLength;
+    public byte Flags;
+    public byte Reserved0;
+    public byte Reserved1;
+    public fixed byte Data[64];
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ZlgUsbCanFdTransmitDataNative
+{
+    public ZlgUsbCanFdFrameNative Frame;
+    public uint TransmitType;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ZlgUsbCanFdReceiveDataNative
+{
+    public ZlgUsbCanFdFrameNative Frame;
+    public ulong Timestamp;
+}

@@ -11,6 +11,8 @@ public sealed record StoredProtocolRun(string DirectoryPath, ProtocolRunSummary 
 public interface IProtocolResultFileFactory
 {
     Stream CreateNew(string path);
+    Stream OpenAppend(string path) => new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read,
+        65536, FileOptions.Asynchronous | FileOptions.WriteThrough);
 }
 
 internal sealed record ProtocolResultHeader(int FormatVersion, Guid RunId, string CaseContentHash)

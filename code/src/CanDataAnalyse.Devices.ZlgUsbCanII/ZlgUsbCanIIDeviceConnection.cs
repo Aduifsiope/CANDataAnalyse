@@ -7,7 +7,7 @@ using CanDataAnalyse.Devices.Time;
 
 namespace CanDataAnalyse.Devices.ZlgUsbCanII;
 
-internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
+internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection, IBufferedCanDeviceConnection
 {
     private const int ReceiveBatchCapacity = 2500;
     private const int EmptyPollDelayMilliseconds = 2;
@@ -15,6 +15,8 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
     private const uint RemoteFrameFlag = 0x40000000;
     private const uint ErrorFrameFlag = 0x20000000;
     private const uint IdentifierMask = 0x1FFFFFFF;
+    private const byte CanFdBitRateSwitch = 0x01;
+    private const byte CanFdErrorStateIndicator = 0x02;
     private readonly object _gate = new();
     private readonly IZlgUsbCanNativeApi _native;
     private readonly ZlgUsbCanDeviceProfile _profile;
@@ -26,6 +28,7 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
     private readonly Dictionary<int, nint> _channelHandles = new();
     private readonly HashSet<int> _runningChannels = new();
     private readonly long[] _batchSequences;
+    private readonly List<CanDeviceFrame>[] _receiveBuffers;
     private bool _closed;
     private bool _closeFailed;
 
@@ -48,6 +51,9 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _onClosed = onClosed ?? throw new ArgumentNullException(nameof(onClosed));
         _batchSequences = new long[device.Capabilities.ChannelCount];
+        _receiveBuffers = Enumerable.Range(0, device.Capabilities.ChannelCount)
+            .Select(_ => new List<CanDeviceFrame>())
+            .ToArray();
     }
 
     public CanDeviceDescriptor Device { get; }
@@ -90,6 +96,22 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
                     "ZLG_FILTER_MODE_NOT_VERIFIED"));
             }
 
+            if (_profile.SupportsCanFd)
+            {
+                var protocolResult = _native.SetProtocol(
+                    _deviceHandle,
+                    _profile,
+                    configuration.ChannelIndex,
+                    configuration.Protocol);
+                if (protocolResult != ZlgUsbCanNativeLibrary.StatusOk)
+                {
+                    return ValueTask.FromResult(NativeFailure(
+                        protocolResult,
+                        "SET_PROTOCOL",
+                        CanDeviceErrorCode.ConfigurationNotSupported));
+                }
+            }
+
             var bitrateResult = _native.SetBaudRate(
                 _deviceHandle,
                 _profile,
@@ -101,6 +123,22 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
                     bitrateResult,
                     "SET_BAUD_RATE",
                     CanDeviceErrorCode.ConfigurationNotSupported));
+            }
+
+            if (configuration.Protocol == CanProtocolType.CanFd)
+            {
+                var dataBitrateResult = _native.SetDataBitrate(
+                    _deviceHandle,
+                    _profile,
+                    configuration.ChannelIndex,
+                    configuration.DataBitrate!.Value);
+                if (dataBitrateResult != ZlgUsbCanNativeLibrary.StatusOk)
+                {
+                    return ValueTask.FromResult(NativeFailure(
+                        dataBitrateResult,
+                        "SET_DATA_BAUD_RATE",
+                        CanDeviceErrorCode.ConfigurationNotSupported));
+                }
             }
 
             var channelHandle = _native.InitializeChannel(
@@ -118,6 +156,22 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
                     CanDeviceErrorCode.ConfigurationNotSupported,
                     $"ZLG {_profile.ModelName} channel initialization returned an invalid handle.",
                     "ZLG_INIT_INVALID_HANDLE"));
+            }
+
+            if (configuration.TerminationEnabled is { } terminationEnabled)
+            {
+                var terminationResult = _native.SetTermination(
+                    _deviceHandle,
+                    _profile,
+                    configuration.ChannelIndex,
+                    terminationEnabled);
+                if (terminationResult != ZlgUsbCanNativeLibrary.StatusOk)
+                {
+                    return ValueTask.FromResult(NativeFailure(
+                        terminationResult,
+                        "SET_TERMINATION",
+                        CanDeviceErrorCode.ConfigurationNotSupported));
+                }
             }
 
             _channelHandles[configuration.ChannelIndex] = channelHandle;
@@ -168,6 +222,7 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
                     CanDeviceErrorCode.ChannelStateInvalid));
             }
 
+            _receiveBuffers[channelIndex].Clear();
             _runningChannels.Add(channelIndex);
             return ValueTask.FromResult(CanOperationResult.Success());
         }
@@ -196,6 +251,16 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
                 return ValueTask.FromResult(ChannelStateInvalid());
             }
 
+            var bufferedFrameCount = _receiveBuffers[channelIndex].Count;
+            if (bufferedFrameCount > 0)
+            {
+                return ValueTask.FromResult(CanOperationResult.Failure(
+                    CanDeviceErrorCode.DeviceBusy,
+                    $"ZLG {_profile.ModelName} still has {bufferedFrameCount} received frame(s) waiting for delivery.",
+                    "ZLG_RECEIVE_BUFFER_NOT_DRAINED",
+                    true));
+            }
+
             var result = _native.ResetChannel(channelHandle);
             if (result != ZlgUsbCanNativeLibrary.StatusOk)
             {
@@ -210,6 +275,41 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
         }
     }
 
+    public ValueTask<CanReceiveBatch> DrainBufferedReceiveAsync(
+        int channelIndex,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (_closed)
+            {
+                throw new CanDeviceOperationException(DeviceNotOpen().Error!);
+            }
+
+            if (!_runningChannels.Contains(channelIndex))
+            {
+                throw new CanDeviceOperationException(ChannelStateInvalid().Error!);
+            }
+
+            var bufferedFrames = _receiveBuffers[channelIndex];
+            if (bufferedFrames.Count == 0)
+            {
+                return ValueTask.FromResult(CanReceiveBatch.Empty(channelIndex));
+            }
+
+            var count = Math.Min(bufferedFrames.Count, ReceiveBatchCapacity);
+            var drainedFrames = bufferedFrames.GetRange(0, count);
+            bufferedFrames.RemoveRange(0, count);
+            return ValueTask.FromResult(CreateBatch(
+                channelIndex,
+                _clock.Capture(),
+                drainedFrames,
+                bufferedFrames.Count,
+                0));
+        }
+    }
+
     public async ValueTask<CanReceiveBatch> ReceiveAsync(
         int channelIndex,
         CancellationToken cancellationToken)
@@ -217,34 +317,66 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
         var channelHandle = GetRunningChannelHandle(channelIndex);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var pending = _native.GetReceiveCount(channelHandle);
-        ThrowIfReceiveFailed(pending, "GET_RECEIVE_COUNT");
-        if (pending == 0)
+        var configuration = GetConfiguration(channelIndex);
+        var classicPending = _native.GetReceiveCount(channelHandle, CanProtocolType.ClassicCan);
+        ThrowIfReceiveFailed(classicPending, "GET_RECEIVE_COUNT");
+        var canFdPending = configuration.Protocol == CanProtocolType.CanFd
+            ? _native.GetReceiveCount(channelHandle, CanProtocolType.CanFd)
+            : 0;
+        ThrowIfReceiveFailed(canFdPending, "GET_RECEIVE_FD_COUNT");
+        var bufferedFrames = _receiveBuffers[channelIndex];
+        if (classicPending == 0 && canFdPending == 0 && bufferedFrames.Count == 0)
         {
             ThrowIfOffline("EMPTY_POLL");
             await Task.Delay(EmptyPollDelayMilliseconds, cancellationToken).ConfigureAwait(false);
             return CanReceiveBatch.Empty(channelIndex);
         }
 
-        var capacity = checked((int)Math.Min(pending, ReceiveBatchCapacity));
-        var received = _native.Receive(channelHandle, capacity, 0);
-        ThrowIfReceiveFailed(received.NativeResult, "RECEIVE");
-        if (received.NativeResult == 0)
+        var classicCapacity = checked((int)Math.Min(
+            classicPending,
+            canFdPending > 0 ? ReceiveBatchCapacity / 2 : ReceiveBatchCapacity));
+        var fdCapacity = checked((int)Math.Min(
+            canFdPending,
+            classicPending > 0 ? ReceiveBatchCapacity / 2 : ReceiveBatchCapacity));
+        var unusedCapacity = ReceiveBatchCapacity - classicCapacity - fdCapacity;
+        if (unusedCapacity > 0)
         {
-            ThrowIfOffline("RECEIVE_EMPTY");
-            return CanReceiveBatch.Empty(channelIndex);
+            var additionalClassic = checked((int)Math.Min(
+                classicPending - (uint)classicCapacity,
+                unusedCapacity));
+            classicCapacity += additionalClassic;
+            unusedCapacity -= additionalClassic;
+            fdCapacity += checked((int)Math.Min(
+                canFdPending - (uint)fdCapacity,
+                unusedCapacity));
         }
-
-        if (received.NativeResult != received.Frames.Count)
+        var received = classicCapacity > 0
+            ? _native.Receive(channelHandle, classicCapacity, 0)
+            : new ZlgUsbCanReceiveResult(0, Array.Empty<ZlgUsbCanObject>());
+        var receivedCanFd = fdCapacity > 0
+            ? _native.ReceiveCanFd(channelHandle, fdCapacity, 0)
+            : new ZlgUsbCanFdReceiveResult(0, Array.Empty<ZlgUsbCanFdObject>());
+        ThrowIfReceiveFailed(received.NativeResult, "RECEIVE");
+        ThrowIfReceiveFailed(receivedCanFd.NativeResult, "RECEIVE_FD");
+        if (received.NativeResult != received.Frames.Count ||
+            receivedCanFd.NativeResult != receivedCanFd.Frames.Count)
         {
             throw CreateException(
                 CanDeviceErrorCode.ReceiveFailed,
-                $"ZLG_RECEIVE_COUNT_{received.NativeResult}_{received.Frames.Count}",
+                $"ZLG_RECEIVE_COUNT_{received.NativeResult}_{received.Frames.Count}_" +
+                $"{receivedCanFd.NativeResult}_{receivedCanFd.Frames.Count}",
                 $"ZLG {_profile.ModelName} returned an inconsistent receive count.",
                 false);
         }
 
-        List<CanDeviceFrame> frames = new(received.Frames.Count);
+        var classicReadThrough = received.Frames.Count > 0
+            ? received.Frames[^1].Timestamp
+            : (ulong?)null;
+        var canFdReadThrough = receivedCanFd.Frames.Count > 0
+            ? receivedCanFd.Frames[^1].Timestamp
+            : (ulong?)null;
+
+        List<CanDeviceFrame> frames = new(received.Frames.Count + receivedCanFd.Frames.Count);
         var errorFrameCount = 0;
         try
         {
@@ -258,6 +390,16 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
 
                 frames.Add(ToDeviceFrame(nativeFrame));
             }
+            foreach (var nativeFrame in receivedCanFd.Frames)
+            {
+                if ((nativeFrame.CanId & ErrorFrameFlag) != 0)
+                {
+                    errorFrameCount++;
+                    continue;
+                }
+
+                frames.Add(ToCanFdDeviceFrame(nativeFrame));
+            }
         }
         catch (Exception exception) when (exception is ArgumentException or
             ArgumentOutOfRangeException or InvalidOperationException)
@@ -270,13 +412,37 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
         }
 
         var arrivalTime = _clock.Capture();
-        var remaining = _native.GetReceiveCount(channelHandle);
+        frames.Sort((left, right) => Nullable.Compare(left.DeviceTimestampRaw, right.DeviceTimestampRaw));
+        var remaining = _native.GetReceiveCount(channelHandle, CanProtocolType.ClassicCan);
         ThrowIfReceiveFailed(remaining, "GET_RECEIVE_COUNT_AFTER_RECEIVE");
+        var remainingCanFd = configuration.Protocol == CanProtocolType.CanFd
+            ? _native.GetReceiveCount(channelHandle, CanProtocolType.CanFd)
+            : 0;
+        ThrowIfReceiveFailed(remainingCanFd, "GET_RECEIVE_FD_COUNT_AFTER_RECEIVE");
+        bufferedFrames.AddRange(frames);
+        bufferedFrames.Sort((left, right) => Nullable.Compare(left.DeviceTimestampRaw, right.DeviceTimestampRaw));
+
+        var missingClassicWatermark = remaining > 0 && classicReadThrough is null;
+        var missingCanFdWatermark = remainingCanFd > 0 && canFdReadThrough is null;
+        ulong? safeThrough = missingClassicWatermark || missingCanFdWatermark
+            ? null
+            : remaining > 0 && remainingCanFd > 0
+                ? Math.Min(classicReadThrough!.Value, canFdReadThrough!.Value)
+                : remaining > 0 ? classicReadThrough
+                : remainingCanFd > 0 ? canFdReadThrough
+                : null;
+
+        var releaseCount = safeThrough is { } watermark
+            ? bufferedFrames.TakeWhile(frame => frame.DeviceTimestampRaw <= watermark).Count()
+            : remaining == 0 && remainingCanFd == 0 ? bufferedFrames.Count : 0;
+        releaseCount = Math.Min(releaseCount, ReceiveBatchCapacity);
+        var releasedFrames = bufferedFrames.GetRange(0, releaseCount);
+        bufferedFrames.RemoveRange(0, releaseCount);
         return CreateBatch(
             channelIndex,
             arrivalTime,
-            frames,
-            checked((int)Math.Min(remaining, int.MaxValue)),
+            releasedFrames,
+            checked((int)Math.Min((ulong)remaining + remainingCanFd + (ulong)bufferedFrames.Count, int.MaxValue)),
             errorFrameCount);
     }
 
@@ -308,20 +474,25 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
                     ChannelStateInvalid().Error!));
             }
 
-            if (request.Frame.Protocol != CanProtocolType.ClassicCan)
+            if (request.Frame.Protocol == CanProtocolType.CanFd &&
+                configuration.Protocol != CanProtocolType.CanFd)
             {
                 return ValueTask.FromResult(CanSendConfirmation.Failed(
                     CanOperationResult.Failure(
                         CanDeviceErrorCode.ConfigurationNotSupported,
-                        $"ZLG {_profile.ModelName} is limited to Classic CAN transmission in M22B.",
-                        "ZLG_CAN_FD_NOT_SUPPORTED").Error!));
+                        $"ZLG {_profile.ModelName} channel is not configured for CAN FD.",
+                        "ZLG_CAN_FD_CHANNEL_NOT_CONFIGURED").Error!));
             }
 
             var submissionTime = _clock.Capture();
             request.ReportSubmission(submissionTime);
-            var result = _native.Transmit(
-                channelHandle,
-                new[] { ToNativeFrame(request.Frame) });
+            var result = request.Frame.Protocol == CanProtocolType.CanFd
+                ? _native.TransmitCanFd(
+                    channelHandle,
+                    new[] { ToNativeCanFdFrame(request.Frame) })
+                : _native.Transmit(
+                    channelHandle,
+                    new[] { ToNativeFrame(request.Frame) });
             if (result == 1)
             {
                 return ValueTask.FromResult(CanSendConfirmation.Succeeded(
@@ -481,6 +652,23 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
         }
     }
 
+    private CanChannelConfiguration GetConfiguration(int channelIndex)
+    {
+        lock (_gate)
+        {
+            if (_configurations.TryGetValue(channelIndex, out var configuration))
+            {
+                return configuration;
+            }
+        }
+
+        throw CreateException(
+            CanDeviceErrorCode.ChannelStateInvalid,
+            "ZLG_CHANNEL_NOT_CONFIGURED",
+            $"The ZLG {_profile.ModelName} channel is not configured.",
+            true);
+    }
+
     private void ThrowIfReceiveFailed(uint result, string operation)
     {
         if (result != ZlgUsbCanNativeLibrary.InvalidReceiveCount)
@@ -552,6 +740,29 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
                 frame.Timestamp);
     }
 
+    private CanDeviceFrame ToCanFdDeviceFrame(ZlgUsbCanFdObject frame)
+    {
+        var isExtended = (frame.CanId & ExtendedFrameFlag) != 0;
+        var isRemote = (frame.CanId & RemoteFrameFlag) != 0;
+        var id = frame.CanId & IdentifierMask;
+        if (isRemote || frame.DataLength is < 0 or > 64 ||
+            frame.Data.Count != frame.DataLength ||
+            (!isExtended && id > 0x7FF))
+        {
+            throw new ArgumentException(
+                $"ZLG {_profile.ModelName} returned an invalid CAN FD frame.");
+        }
+
+        return CanDeviceFrame.CreateCanFdDataFrame(
+            id,
+            isExtended ? CanFrameFormat.Extended : CanFrameFormat.Standard,
+            ToCanFdDlc(frame.DataLength),
+            frame.Data.ToArray(),
+            bitRateSwitch: (frame.Flags & CanFdBitRateSwitch) != 0,
+            errorStateIndicator: (frame.Flags & CanFdErrorStateIndicator) != 0,
+            deviceTimestampRaw: frame.Timestamp);
+    }
+
     private static ZlgUsbCanObject ToNativeFrame(CanDeviceFrame frame)
     {
         var canId = frame.Id;
@@ -571,6 +782,38 @@ internal sealed class ZlgUsbCanIIDeviceConnection : ICanDeviceConnection
             frame.Data.ToArray(),
             Timestamp: 0);
     }
+
+    private static ZlgUsbCanFdObject ToNativeCanFdFrame(CanDeviceFrame frame)
+    {
+        var canId = frame.Id;
+        if (frame.Format == CanFrameFormat.Extended)
+        {
+            canId |= ExtendedFrameFlag;
+        }
+
+        var flags = (byte)0;
+        if (frame.BitRateSwitch) flags |= CanFdBitRateSwitch;
+        if (frame.ErrorStateIndicator) flags |= CanFdErrorStateIndicator;
+        return new ZlgUsbCanFdObject(
+            canId,
+            frame.Data.Count,
+            frame.Data.ToArray(),
+            flags,
+            Timestamp: 0);
+    }
+
+    private static int ToCanFdDlc(int dataLength) => dataLength switch
+    {
+        >= 0 and <= 8 => dataLength,
+        12 => 9,
+        16 => 10,
+        20 => 11,
+        24 => 12,
+        32 => 13,
+        48 => 14,
+        64 => 15,
+        _ => throw new ArgumentOutOfRangeException(nameof(dataLength)),
+    };
 
     private static byte MapMode(CanChannelMode mode) => mode switch
     {

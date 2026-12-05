@@ -106,12 +106,12 @@ public sealed class CanFdLocalWorkflowTests
         string dbcPath,
         string ascPath)
     {
-        var method = typeof(MainWindow).GetMethod(
+        var method = typeof(AnalysisWorkspaceControl).GetMethod(
             "ImportFromFileButtonAsync",
             BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new MissingMethodException(nameof(MainWindow), "ImportFromFileButtonAsync");
         var task = (Task?)method.Invoke(
-            window,
+            window.AnalysisWorkspace,
             new object[] { new[] { dbcPath, ascPath } });
         await (task ?? throw new InvalidOperationException("Import did not return a task."));
     }
@@ -139,12 +139,15 @@ public sealed class CanFdLocalWorkflowTests
         method.Invoke(chart, new object[] { chart, new RoutedEventArgs() });
     }
 
-    private static T GetField<T>(object target, string fieldName) where T : class =>
-        (T)(target.GetType().GetField(
+    private static T GetField<T>(object target, string fieldName) where T : class
+    {
+        if (target is MainWindow main) target = main.AnalysisWorkspace;
+        return (T)(target.GetType().GetField(
             fieldName,
             BindingFlags.Instance | BindingFlags.NonPublic)
             ?.GetValue(target)
             ?? throw new MissingFieldException(target.GetType().Name, fieldName));
+    }
 
     private static BitmapFrame ReadPng(string path)
     {

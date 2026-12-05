@@ -8,6 +8,29 @@ namespace CanDataAnalyse.Devices.Tests.Time;
 public sealed class DeviceTimestampDomainTrackerTests
 {
     [Test]
+    public void DelayedOtherChannelFrameRetainsItsOwnWrapCount()
+    {
+        var capability = CanDeviceTimestampCapability.CreateCounter(
+            receiveTimestampAvailable: true,
+            sendConfirmationTimestampAvailable: false,
+            tickDurationNumerator: 1,
+            tickDurationDenominator: 1_000,
+            counterBitWidth: 8,
+            scope: CanDeviceTimestampScope.Device,
+            resetBehavior: CanDeviceTimestampResetBehavior.DevicePowerCycle);
+        var tracker = new DeviceTimestampDomainTracker("device-1", capability);
+        tracker.Resolve(0, CanFrameDirection.Receive, 250, DateTimeOffset.UnixEpoch);
+        tracker.Resolve(0, CanFrameDirection.Receive, 2, DateTimeOffset.UnixEpoch);
+        var delayed = tracker.Resolve(1, CanFrameDirection.Receive, 254, DateTimeOffset.UnixEpoch);
+        Assert.Multiple(() =>
+        {
+            Assert.That(delayed.WrapCount, Is.Zero);
+            Assert.That(delayed.RelativeTimeSeconds, Is.EqualTo(0.004).Within(1e-12));
+            Assert.That(tracker.GetSnapshots().Single().WrapCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
     public void ConvertsCanalystResolutionWithoutAccumulatingHostTime()
     {
         var tracker = new DeviceTimestampDomainTracker("device-1", CanalystCapability());
@@ -95,7 +118,7 @@ public sealed class DeviceTimestampDomainTrackerTests
     }
 
     [Test]
-    public void NewEpochDoesNotInheritPreviousEpochWrapCount()
+    public void DelayedFrameAfterWrapIsDiscardedWithoutChangingTheEpoch()
     {
         var capability = CanDeviceTimestampCapability.CreateCounter(
             receiveTimestampAvailable: true,
@@ -110,23 +133,29 @@ public sealed class DeviceTimestampDomainTrackerTests
         tracker.Resolve(0, CanFrameDirection.Receive, 1, DateTimeOffset.UnixEpoch);
         Assert.That(tracker.GetSnapshots().Single().WrapCount, Is.EqualTo(1));
 
-        var newEpoch = tracker.Resolve(
+        var delayed = tracker.Resolve(
             0,
             CanFrameDirection.Receive,
             0,
             DateTimeOffset.UnixEpoch.AddSeconds(1));
+        var resumed = tracker.Resolve(
+            0,
+            CanFrameDirection.Receive,
+            2,
+            DateTimeOffset.UnixEpoch.AddSeconds(2));
         var domain = tracker.GetSnapshots().Single();
 
         Assert.Multiple(() =>
         {
-            Assert.That(newEpoch.Epoch, Is.EqualTo(1));
-            Assert.That(newEpoch.RelativeTimeSeconds, Is.Zero);
-            Assert.That(newEpoch.ZeroRawTimestamp, Is.Zero);
-            Assert.That(newEpoch.WrapCount, Is.Zero);
-            Assert.That(domain.ZeroRawTimestamp, Is.Zero);
-            Assert.That(domain.WrapCount, Is.Zero);
+            Assert.That(delayed.DiscardFrame, Is.True);
+            Assert.That(delayed.RelativeTimeSeconds, Is.Null);
+            Assert.That(resumed.DiscardFrame, Is.False);
+            Assert.That(resumed.Epoch, Is.Zero);
+            Assert.That(resumed.RelativeTimeSeconds, Is.EqualTo(0.004).Within(1e-12));
+            Assert.That(domain.ZeroRawTimestamp, Is.EqualTo(254));
+            Assert.That(domain.WrapCount, Is.EqualTo(1));
             Assert.That(domain.Continuity,
-                Is.EqualTo(CanDeviceTimeDomainContinuity.ContinuityLost));
+                Is.EqualTo(CanDeviceTimeDomainContinuity.Continuous));
         });
     }
 
@@ -234,7 +263,7 @@ public sealed class DeviceTimestampDomainTrackerTests
     }
 
     [Test]
-    public void UnexpectedBackwardCounterOnSameChannelStartsNewEpoch()
+    public void UnexpectedBackwardCounterIsDiscardedAndTheOriginalTimelineContinues()
     {
         var tracker = new DeviceTimestampDomainTracker("device-1", CanalystCapability());
         tracker.Resolve(
@@ -248,18 +277,28 @@ public sealed class DeviceTimestampDomainTrackerTests
             10_010,
             DateTimeOffset.UnixEpoch);
 
-        var reset = tracker.Resolve(
+        var stale = tracker.Resolve(
             0,
             CanFrameDirection.Receive,
             5,
             DateTimeOffset.UnixEpoch.AddSeconds(1));
+        var resumed = tracker.Resolve(
+            0,
+            CanFrameDirection.Receive,
+            10_011,
+            DateTimeOffset.UnixEpoch.AddSeconds(2));
+        var domain = tracker.GetSnapshots().Single();
 
         Assert.Multiple(() =>
         {
-            Assert.That(reset.Epoch, Is.EqualTo(1));
-            Assert.That(reset.RelativeTimeSeconds, Is.Zero);
-            Assert.That(reset.Diagnostic?.Code,
+            Assert.That(stale.DiscardFrame, Is.True);
+            Assert.That(stale.RelativeTimeSeconds, Is.Null);
+            Assert.That(stale.Diagnostic?.Code,
                 Is.EqualTo(CanSessionDiagnosticCode.DeviceTimestampContinuityLost));
+            Assert.That(resumed.DiscardFrame, Is.False);
+            Assert.That(resumed.Epoch, Is.Zero);
+            Assert.That(resumed.RelativeTimeSeconds, Is.EqualTo(0.0011).Within(1e-12));
+            Assert.That(domain.Continuity, Is.EqualTo(CanDeviceTimeDomainContinuity.Continuous));
         });
     }
 

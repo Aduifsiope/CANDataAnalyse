@@ -9,6 +9,51 @@ namespace CanDataAnalyse.Core.Tests.SignalDecoding;
 public sealed class SignalDecodingIntegrationTests
 {
     [Test]
+    public void DecodesOnlyTheActiveSingleLevelMultiplexBranch()
+    {
+        var dbcPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.dbc");
+        File.WriteAllText(dbcPath, """
+            BO_ 256 CellUpload: 8 ECU
+             SG_ FrameSequence M : 0|8@1+ (1,0) [0|255] "" ECU
+             SG_ HeaderValue m0 : 8|8@1+ (1,0) [0|255] "" ECU
+             SG_ CellVoltage m1 : 8|16@1+ (1,0) [0|65535] "mV" ECU
+            SG_MUL_VAL_ 256 CellVoltage FrameSequence 1-255;
+            """);
+
+        try
+        {
+            var database = new DbcParserLibAdapter().ParseFile(dbcPath).Database;
+            var selected = new[]
+            {
+                Select(database, 0x100, "HeaderValue"),
+                Select(database, 0x100, "CellVoltage"),
+            };
+            var decoder = new SelectedSignalFrameDecoder(database, selected);
+
+            decoder.ProcessFrame(CanFrame.CreateDataFrame(0, 0x100, CanFrameFormat.Standard,
+                new byte[] { 0, 42, 0 }));
+            decoder.ProcessFrame(CanFrame.CreateDataFrame(1, 0x100, CanFrameFormat.Standard,
+                new byte[] { 1, 0x68, 0x10 }));
+            decoder.ProcessFrame(CanFrame.CreateDataFrame(2, 0x100, CanFrameFormat.Standard,
+                new byte[] { 2, 0x69, 0x10 }));
+
+            var result = decoder.BuildResult();
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Series.Single(series => series.Signal.SignalName == "HeaderValue").Values,
+                    Is.EqualTo(new[] { 42d }));
+                Assert.That(result.Series.Single(series => series.Signal.SignalName == "CellVoltage").Values,
+                    Is.EqualTo(new[] { 4200d, 4201d }));
+                Assert.That(result.Summary.DecodeFailureCount, Is.Zero);
+            });
+        }
+        finally
+        {
+            File.Delete(dbcPath);
+        }
+    }
+
+    [Test]
     public void DecodesMotorolaSignalFromParsedMinimalDbc()
     {
         var dbcPath = Path.Combine(

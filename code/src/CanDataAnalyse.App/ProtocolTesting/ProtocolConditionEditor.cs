@@ -7,7 +7,7 @@ namespace CanDataAnalyse.App.ProtocolTesting;
 
 internal sealed class ProtocolConditionEditor : UserControl
 {
-    public ComboBox SignalBox { get; } = new() { MinHeight = 30 };
+    public ProtocolSignalSelector SignalBox { get; } = new() { MinHeight = 30 };
     public ComboBox ComparisonBox { get; } = ProtocolTestUi.Choices(Enum.GetValues<TestComparison>(), "Test.Compare.");
     public ComboBox ValidityBox { get; } = ProtocolTestUi.Choices(Enum.GetValues<TestDataValidityMode>(), "Test.Validity.");
     public TextBox ValidityValueBox { get; } = ProtocolTestUi.Box(number: true);
@@ -15,7 +15,8 @@ internal sealed class ProtocolConditionEditor : UserControl
     public ProtocolOperandEditor UpperValueEditor { get; private set; } = null!;
     public ProtocolOperandEditor ToleranceEditor { get; private set; } = null!;
     private readonly TestSignalCondition original;
-    private readonly IReadOnlyList<TestParameterDefinition> parameters;
+    private readonly bool injectionForm;
+    private IReadOnlyList<TestParameterDefinition> parameters;
     private readonly ContentControl valueHost = new();
     private readonly ContentControl upperValueHost = new();
     private readonly ContentControl toleranceHost = new();
@@ -27,16 +28,17 @@ internal sealed class ProtocolConditionEditor : UserControl
     public event EventHandler? Edited;
 
     public ProtocolConditionEditor(TestSignalCondition condition, IReadOnlyList<ProtocolSignalChoice> signals,
-        IReadOnlyList<TestParameterDefinition> parameters)
+        IReadOnlyList<TestParameterDefinition> parameters, bool injectionForm = false)
     {
+        this.injectionForm = injectionForm;
         original = condition; this.parameters = parameters;
+        if (injectionForm) BmsInjectionDesignUi.StylePicker(SignalBox.OpenButton);
         var selected = signals.FirstOrDefault(s => s.Reference == condition.Signal);
         var choices = signals.Cast<object>().ToList();
         object? selection = selected;
         if (selected is null && condition.Signal is { } reference)
         { selection = new ProtocolUnresolvedSignal(reference); choices.Add(selection); }
         SignalBox.ItemsSource = choices; SignalBox.SelectedItem = selection;
-        SignalBox.ItemContainerStyle = ProtocolTestUi.AvailabilityStyle(SignalBox.ItemContainerStyle);
         ComparisonBox.SelectedValue = condition.Comparison;
         var itemStyle = new Style(typeof(ComboBoxItem), ComparisonBox.ItemContainerStyle);
         foreach (var comparison in new[] { TestComparison.Greater, TestComparison.GreaterOrEqual, TestComparison.Less, TestComparison.LessOrEqual, TestComparison.Inside, TestComparison.Outside })
@@ -46,21 +48,22 @@ internal sealed class ProtocolConditionEditor : UserControl
             trigger.Conditions.Add(new(new Binding("SelectedItem.IsEnum") { Source = SignalBox }, true));
             trigger.Setters.Add(new Setter(IsEnabledProperty, false)); itemStyle.Triggers.Add(trigger);
         }
-        ComparisonBox.ItemContainerStyle = itemStyle;
+        ComparisonBox.ItemContainerStyle = injectionForm ? BmsInjectionDesignUi.StyleDropdownOptions(itemStyle) : itemStyle;
         ValidityBox.SelectedValue = condition.DataValidity.Mode;
         ValidityValueBox.Text = ProtocolTestUi.Numeric(condition.DataValidity.ManualMilliseconds);
         var body = new StackPanel();
-        body.Children.Add(ProtocolTestUi.Row("Test.Signal", SignalBox));
-        body.Children.Add(ProtocolTestUi.Row("Test.Comparison", ComparisonBox));
-        valueRow = ProtocolTestUi.Row("Test.Value", valueHost); body.Children.Add(valueRow);
-        upperValueRow = ProtocolTestUi.Row("Test.UpperValue", upperValueHost); body.Children.Add(upperValueRow);
-        body.Children.Add(ProtocolTestUi.Row("Test.Tolerance", toleranceHost));
-        var validityRow = ProtocolTestUi.Row("Test.Validity", ValidityBox);
+        body.Children.Add(Field("Test.Signal", SignalBox, ProtocolTestUi.SignalWidth));
+        body.Children.Add(Field("Test.Comparison", ComparisonBox, ProtocolTestUi.ChoiceWidth));
+        valueRow = Field("Test.Value", valueHost, ProtocolTestUi.OperandWidth); body.Children.Add(valueRow);
+        upperValueRow = Field("Test.UpperValue", upperValueHost, ProtocolTestUi.OperandWidth); body.Children.Add(upperValueRow);
+        body.Children.Add(Field("Test.Tolerance", toleranceHost, ProtocolTestUi.OperandWidth));
+        var validityRow = Field("Test.Validity", ValidityBox, ProtocolTestUi.ChoiceWidth);
+        if (!injectionForm) validityRow.RowDefinitions.Add(new() { Height = GridLength.Auto });
         validityRow.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        validityRow.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        Grid.SetColumn(validitySource, 1); Grid.SetRow(validitySource, 1); validityRow.Children.Add(validitySource);
+        Grid.SetColumn(validitySource, injectionForm ? 0 : 1);
+        Grid.SetRow(validitySource, validityRow.RowDefinitions.Count - 1); validityRow.Children.Add(validitySource);
         body.Children.Add(validityRow);
-        manualValidityRow = ProtocolTestUi.Row("Test.ValidityMilliseconds", ValidityValueBox); body.Children.Add(manualValidityRow);
+        manualValidityRow = Field("Test.ValidityMilliseconds", ValidityValueBox, ProtocolTestUi.NumberWidth); body.Children.Add(manualValidityRow);
         Content = body;
         BuildOperands(condition.Value, condition.Tolerance, condition.UpperValue);
         Refresh();
@@ -72,6 +75,15 @@ internal sealed class ProtocolConditionEditor : UserControl
         ComparisonBox.SelectionChanged += (_, _) => { Refresh(); Edited?.Invoke(this, EventArgs.Empty); };
         ValidityBox.SelectionChanged += (_, _) => { Refresh(); Edited?.Invoke(this, EventArgs.Empty); };
         ValidityValueBox.TextChanged += (_, _) => Edited?.Invoke(this, EventArgs.Empty);
+
+        Grid Field(string key, FrameworkElement editor, double maxWidth) => injectionForm
+            ? BmsInjectionDesignUi.FormField(key, editor, maxWidth) : ProtocolTestUi.Row(key, editor, maxWidth);
+    }
+    internal void UpdateParameterDeclarations(IReadOnlyList<TestParameterDefinition> declarations)
+    {
+        parameters = declarations;
+        ValueEditor.UpdateParameterDeclarations(parameters); UpperValueEditor.UpdateParameterDeclarations(parameters);
+        ToleranceEditor.UpdateParameterDeclarations(parameters);
     }
     public bool TryRead(out TestSignalCondition condition, IDictionary<string, string>? recovery = null, string path = "")
     {
@@ -122,7 +134,6 @@ internal sealed class ProtocolConditionEditor : UserControl
         validitySource.Visibility = string.IsNullOrEmpty(validitySource.Text) ? Visibility.Collapsed : Visibility.Visible;
         toleranceHost.IsEnabled = ComparisonBox.SelectedValue is TestComparison.Equal or TestComparison.NotEqual &&
             SignalBox.SelectedItem is not ProtocolSignalChoice { Signal.ValueDescriptions.Count: > 0 };
-        SignalBox.ToolTip = SignalBox.SelectedItem?.ToString() ?? SignalBox.Text;
     }
     public void FocusIssue(string field)
     {
@@ -131,7 +142,7 @@ internal sealed class ProtocolConditionEditor : UserControl
         if (field.StartsWith("Tolerance", StringComparison.Ordinal)) { ToleranceEditor.FocusValue(); return; }
         var editor = field.StartsWith("DataValidity", StringComparison.Ordinal)
             ? ValidityBox.SelectedValue is TestDataValidityMode.Manual ? (FrameworkElement)ValidityValueBox : ValidityBox
-            : field.StartsWith("Comparison", StringComparison.Ordinal) ? ComparisonBox : SignalBox;
+            : field.StartsWith("Comparison", StringComparison.Ordinal) ? ComparisonBox : SignalBox.OpenButton;
         editor.BringIntoView(); editor.Focus();
     }
     private void BuildOperands(TestOperand value, TestOperand tolerance, TestOperand? upper)
@@ -139,9 +150,9 @@ internal sealed class ProtocolConditionEditor : UserControl
         loading = true;
         var signal = SignalBox.SelectedItem as ProtocolSignalChoice;
         var type = signal?.Signal.ValueDescriptions.Count > 0 || value.Enumeration is not null ? TestParameterType.DbcEnum : TestParameterType.Number;
-        ValueEditor = new(value, type, signal, parameters);
-        UpperValueEditor = new(upper ?? new(), TestParameterType.Number, signal, parameters);
-        ToleranceEditor = new(tolerance, TestParameterType.Number, signal, parameters);
+        ValueEditor = new(value, type, signal, parameters, injectionForm: injectionForm);
+        UpperValueEditor = new(upper ?? new(), TestParameterType.Number, signal, parameters, injectionForm: injectionForm);
+        ToleranceEditor = new(tolerance, TestParameterType.Number, signal, parameters, injectionForm: injectionForm);
         ValueEditor.Edited += (_, _) => Edited?.Invoke(this, EventArgs.Empty);
         UpperValueEditor.Edited += (_, _) => Edited?.Invoke(this, EventArgs.Empty);
         ToleranceEditor.Edited += (_, _) => Edited?.Invoke(this, EventArgs.Empty);

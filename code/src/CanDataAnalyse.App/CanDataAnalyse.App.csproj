@@ -3,6 +3,7 @@
     <ProjectReference Include="..\CanDataAnalyse.Core\CanDataAnalyse.Core.csproj" />
     <ProjectReference Include="..\CanDataAnalyse.Devices\CanDataAnalyse.Devices.csproj" />
     <ProjectReference Include="..\CanDataAnalyse.Devices.CanalystII\CanDataAnalyse.Devices.CanalystII.csproj" />
+    <ProjectReference Include="..\CanDataAnalyse.Devices.ChuangXinUsbCanFd\CanDataAnalyse.Devices.ChuangXinUsbCanFd.csproj" />
     <ProjectReference Include="..\CanDataAnalyse.Devices.GcUsbCan\CanDataAnalyse.Devices.GcUsbCan.csproj" />
     <ProjectReference Include="..\CanDataAnalyse.Devices.ZlgUsbCanII\CanDataAnalyse.Devices.ZlgUsbCanII.csproj" />
   </ItemGroup>

@@ -61,6 +61,8 @@ public sealed class CsvPreviewParser
                     parsedTimestamp = elapsedIntervalSeconds;
                 }
 
+                var resolvedTimestamp = timestampResolver.ResolveCsv(parsedTimestamp);
+
                 if (parsed.Kind != CanFrameKind.Data)
                 {
                     // Remote and error frames validate the template too, but
@@ -70,7 +72,7 @@ public sealed class CsvPreviewParser
                 }
 
                 var frame = CanFrame.CreateDataFrame(
-                    timestampResolver.ResolveCsv(parsedTimestamp),
+                    resolvedTimestamp,
                     parsed.Id,
                     parsed.Format,
                     parsed.Data);

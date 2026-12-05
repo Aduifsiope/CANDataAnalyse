@@ -35,9 +35,23 @@ public sealed class CanSignalDecoder : ISignalDecoder
         var rawValue = signal.IsSigned
             ? SignExtend(raw, signal.Length)
             : raw <= long.MaxValue ? (long?)raw : null;
-        var numericRaw = signal.IsSigned
-            ? rawValue!.Value
-            : (double)raw;
+        double numericRaw;
+        if (signal.ValueKind == SignalValueKind.Float32)
+        {
+            if (signal.Length != 32)
+                return new SignalDecodeResult(false, null, "A Float32 signal must be 32 bits long.");
+            numericRaw = BitConverter.Int32BitsToSingle(unchecked((int)(uint)raw));
+        }
+        else if (signal.ValueKind == SignalValueKind.Float64)
+        {
+            if (signal.Length != 64)
+                return new SignalDecodeResult(false, null, "A Float64 signal must be 64 bits long.");
+            numericRaw = BitConverter.Int64BitsToDouble(unchecked((long)raw));
+        }
+        else
+        {
+            numericRaw = signal.IsSigned ? rawValue!.Value : (double)raw;
+        }
         var physicalValue = numericRaw * signal.Factor + signal.Offset;
         if (!double.IsFinite(physicalValue))
         {

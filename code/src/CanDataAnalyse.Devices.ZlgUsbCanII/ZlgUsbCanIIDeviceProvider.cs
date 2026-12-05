@@ -14,6 +14,7 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
     private readonly Func<IZlgUsbCanNativeApi> _nativeFactory;
     private readonly IHostClock _clock;
     private readonly HashSet<(uint DeviceType, int DeviceIndex)> _openDevices = new();
+    private readonly Dictionary<(uint DeviceType, int DeviceIndex), nint> _rollbackDevices = new();
     private IZlgUsbCanNativeApi? _native;
     private bool _disposed;
 
@@ -50,15 +51,28 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
 
     public CanAdapterDescriptor Adapter { get; } = new(AdapterType, "ZLG USB CAN");
 
+    public IReadOnlyList<CanSupportedDeviceType> SupportedDeviceTypes { get; } =
+    [
+        new(AdapterType, "ZLG USB CAN", "USBCAN-II", 2,
+            CanProtocolCapabilities.ClassicCan, false),
+        new(AdapterType, "ZLG USB CAN", "USBCANFD-200U", 2,
+            CanProtocolCapabilities.ClassicCan | CanProtocolCapabilities.CanFd, true,
+            "CAN FD 数据域最高 5 Mbps。"),
+    ];
+
     public ValueTask<IReadOnlyList<CanDeviceDescriptor>> EnumerateAsync(
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        IReadOnlyList<CanDeviceDescriptor> devices = GetNative().FindDevices()
+        lock (_gate)
+        {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        IReadOnlyList<CanDeviceDescriptor> devices = GetNativeLocked().FindDevices()
             .Select(CreateDescriptor)
             .ToArray();
         return ValueTask.FromResult(devices);
+        }
     }
 
     public ValueTask<ICanDeviceConnection> OpenAsync(
@@ -83,6 +97,7 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
 
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             var identity = (profile.DeviceType, deviceIndex);
             if (_openDevices.Contains(identity))
             {
@@ -104,6 +119,10 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
                     true));
             }
 
+            _openDevices.Add(identity);
+            _rollbackDevices.Add(identity, deviceHandle);
+            try
+            {
             var infoResult = native.ReadDeviceInfo(
                 deviceHandle,
                 profile,
@@ -111,12 +130,11 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
                 out var boardInfo);
             if (infoResult != ZlgUsbCanNativeLibrary.StatusOk)
             {
-                _ = native.CloseDevice(deviceHandle);
-                return ValueTask.FromException<ICanDeviceConnection>(CreateException(
+                throw CreateException(
                     CanDeviceErrorCode.InternalError,
                     $"ZLG_READ_DEVICE_INFO_{infoResult:X8}",
                     $"ZLG {profile.ModelName} device information could not be read.",
-                    true));
+                    true);
             }
 
             var openedDevice = CreateDescriptor(boardInfo);
@@ -124,15 +142,13 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
                     device.DeviceInstanceId,
                     openedDevice.DeviceInstanceId))
             {
-                _ = native.CloseDevice(deviceHandle);
-                return ValueTask.FromException<ICanDeviceConnection>(CreateException(
+                throw CreateException(
                     CanDeviceErrorCode.DeviceNotFound,
                     "ZLG_DEVICE_CHANGED",
                     "The selected ZLG device changed after enumeration. Refresh the device list.",
-                    true));
+                    true);
             }
 
-            _openDevices.Add(identity);
             ICanDeviceConnection connection = new ZlgUsbCanIIDeviceConnection(
                 native,
                 profile,
@@ -141,24 +157,49 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
                 openedDevice,
                 _clock,
                 ReleaseDevice);
+            _rollbackDevices.Remove(identity);
             return ValueTask.FromResult(connection);
+            }
+            catch
+            {
+                CloseRollbackDevice(identity);
+                throw;
+            }
         }
     }
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
         lock (_gate)
         {
-            _native?.Dispose();
-            _native = null;
-            _openDevices.Clear();
+            if (_disposed) return;
+            foreach (var identity in _rollbackDevices.Keys.ToArray()) CloseRollbackDevice(identity);
+            _disposed = true;
+            if (_openDevices.Count == 0)
+            {
+                _native?.Dispose();
+                _native = null;
+            }
         }
+    }
+
+    private void CloseRollbackDevice((uint DeviceType, int DeviceIndex) identity)
+    {
+        try
+        {
+            if (_native!.CloseDevice(_rollbackDevices[identity]) == ZlgUsbCanNativeLibrary.StatusOk)
+            {
+                _rollbackDevices.Remove(identity);
+                _openDevices.Remove(identity);
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            throw CreateException(CanDeviceErrorCode.CloseFailed, "ZLG_OPEN_ROLLBACK_CLOSE_FAILED", exception.Message, true);
+        }
+        throw CreateException(CanDeviceErrorCode.CloseFailed, "ZLG_OPEN_ROLLBACK_CLOSE_FAILED",
+            "The failed open attempt still owns the device. Retry disposal.", true);
     }
 
     private static CanDeviceDescriptor CreateDescriptor(ZlgUsbCanBoardInfo board)
@@ -191,13 +232,17 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
     private static CanDeviceCapabilities CreateCapabilities(ZlgUsbCanDeviceProfile profile) =>
         new(
             channelCount: 2,
-            protocols: CanProtocolCapabilities.ClassicCan,
+            protocols: profile.SupportsCanFd
+                ? CanProtocolCapabilities.ClassicCan | CanProtocolCapabilities.CanFd
+                : CanProtocolCapabilities.ClassicCan,
             channelModes: new HashSet<CanChannelMode>
             {
                 CanChannelMode.Normal,
                 CanChannelMode.ListenOnly,
             },
-            bitrates: CanBitrateCapabilities.Fixed(profile.ArbitrationBitrates),
+            bitrates: CanBitrateCapabilities.Fixed(
+                profile.ArbitrationBitrates,
+                profile.DataBitrates),
             deviceTimestamp: CanDeviceTimestampCapability.CreateCounter(
                 receiveTimestampAvailable: true,
                 sendConfirmationTimestampAvailable: false,
@@ -214,7 +259,8 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
                 VerifiedMaximumJitter: null,
                 VerificationNote:
                     $"Pending controlled-bus jitter verification for ZLG {profile.ModelName}."),
-            transmitQueueCapacity: 256);
+            transmitQueueCapacity: 256,
+            supportsTermination: profile.SupportsTermination);
 
     private IZlgUsbCanNativeApi GetNative()
     {
@@ -232,6 +278,11 @@ public sealed class ZlgUsbCanIIDeviceProvider : ICanDeviceProvider, IDisposable
         lock (_gate)
         {
             _openDevices.Remove((deviceType, deviceIndex));
+            if (_disposed && _openDevices.Count == 0)
+            {
+                _native?.Dispose();
+                _native = null;
+            }
         }
     }
 
